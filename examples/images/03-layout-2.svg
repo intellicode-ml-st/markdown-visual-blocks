@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="145.99" viewBox="0 0 800 145.99" font-family="system-ui, sans-serif" font-size="14" data-mdv-engine="0.0.1"><rect x="0" y="0" width="800" height="145.99" fill="#ffffff"/><rect x="16" y="16" width="148.8" height="113.99" fill="#d3d3d3" stroke="#333333" stroke-width="1.5"/><text x="90.4" y="73" text-anchor="middle" dominant-baseline="central" fill="#222222">메뉴</text><rect x="188.8" y="16" width="595.2" height="43.6" fill="#d0e7f9" stroke="#333333" stroke-width="1.5"/><text x="486.4" y="37.8" text-anchor="middle" dominant-baseline="central" fill="#222222">머리말</text><rect x="188.8" y="83.6" width="595.2" height="46.39" fill="none" stroke="#333333" stroke-width="1.5"/><style>
+.mdv-md { font: 14px/1.6 system-ui, sans-serif; color: #222222; overflow-wrap: break-word; }
+.mdv-md p, .mdv-md ul, .mdv-md ol, .mdv-md pre, .mdv-md table, .mdv-md blockquote { margin: 0 0 8px; }
+.mdv-md h1, .mdv-md h2, .mdv-md h3, .mdv-md h4 { margin: 0 0 8px; line-height: 1.3; }
+.mdv-md h1 { font-size: 22px; } .mdv-md h2 { font-size: 18px; } .mdv-md h3 { font-size: 16px; } .mdv-md h4 { font-size: 14px; }
+.mdv-md ul, .mdv-md ol { padding-left: 22px; }
+.mdv-md a { color: #0969da; text-decoration: none; }
+.mdv-md code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(127, 127, 127, 0.18); padding: 1px 4px; border-radius: 3px; }
+.mdv-md pre { background: #f3f4f6; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; }
+.mdv-md pre code { background: none; padding: 0; }
+.mdv-md blockquote { padding-left: 10px; border-left: 3px solid #c8ccd1; color: #555555; }
+.mdv-md table { border-collapse: collapse; }
+.mdv-md th, .mdv-md td { border: 1px solid #c8ccd1; padding: 3px 8px; }
+.mdv-md img { max-width: 100%; }
+.mdv-md &gt; :first-child { margin-top: 0; } .mdv-md &gt; :last-child { margin-bottom: 0; }
+</style><foreignObject x="200.8" y="95.6" width="571.2" height="22.390625"><div xmlns="http://www.w3.org/1999/xhtml" style="box-sizing: border-box; width: 571.2px; height: 22.3906px; overflow: hidden;"><div class="mdv-slot-body mdv-md" style="display: flow-root;"><p dir="auto" style="margin-top: 0px; margin-bottom: 0px;">본문 자리입니다.
+여기에는 <strong>Markdown</strong>을 그대로 씁니다.</p>
+</div></div></foreignObject></svg>

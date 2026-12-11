@@ -43,7 +43,7 @@ describe('Markdown 원문에서 전용 블록 찾기', () => {
 
 describe('이미지 파일의 크기 읽기', () => {
   it('PNG', () => {
-    const png = readFileSync(fileURLToPath(new URL('../../../examples/fig-a.png', import.meta.url)));
+    const png = readFileSync(fileURLToPath(new URL('./fixtures/fig-a.png', import.meta.url)));
     const info = readImageInfo(png)!;
     expect(info.mime).toBe('image/png');
     expect(info.width).toBeGreaterThan(0);

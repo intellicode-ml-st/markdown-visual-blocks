@@ -20,7 +20,7 @@ function golden(name: string, actual: string): void {
 }
 
 const example = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../../../examples/${name}`, import.meta.url)), 'utf8');
+  readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
 
 function blocksOf(markdown: string): SourceBlock[] {
   const lines = markdown.split('\n');

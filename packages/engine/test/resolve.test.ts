@@ -179,9 +179,9 @@ describe('블록 간 참조 (define, use)', () => {
 });
 
 describe('기준 예제: 회의록 양식 (정의 하나, 사용 둘)', () => {
-  it('examples/reference.md 의 전용 블록이 모두 경고 없이 그려진다', () => {
+  it('fixtures/reference.md 의 전용 블록이 모두 경고 없이 그려진다', () => {
     const text = readFileSync(
-      fileURLToPath(new URL('../../../examples/reference.md', import.meta.url)),
+      fileURLToPath(new URL('./fixtures/reference.md', import.meta.url)),
       'utf8',
     );
     const lines = text.split('\n');
