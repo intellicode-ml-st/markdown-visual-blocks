@@ -33,8 +33,14 @@ export function imagePaths(markdown: string, single = false): string[] {
 const mark = (index: number): string => `<!--mdv-figure-${index}-->`;
 
 /** 이미지 참조의 주소. 빈칸과 괄호가 있어도 Markdown 의 링크가 끊기지 않게 한다 */
-const linkTarget = (name: string): string =>
-  encodeURI(name).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+// 경로의 부분마다 인코딩한다. encodeURI 는 #, ?, : 를 남겨 링크가 잘린다. 괄호는 encodeURIComponent 도 남긴다
+export const linkTarget = (name: string): string =>
+  name
+    .split('/')
+    .map((part) =>
+      encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`),
+    )
+    .join('/');
 
 /**
  * imageName: md 형식에서, 그림을 문서에 넣지 않고 이미지 파일의 참조로 바꾼다.

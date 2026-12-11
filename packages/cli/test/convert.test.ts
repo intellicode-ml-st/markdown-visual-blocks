@@ -1,6 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
-import { convertMarkdown, imagePaths, pickBlocks, renderImages } from '../src/convert';
+import { convertMarkdown, imagePaths, linkTarget, pickBlocks, renderImages } from '../src/convert';
 
 const F = '```';
 const doc = (...blocks: string[]): string =>
@@ -47,6 +47,15 @@ describe('명령줄의 문서 변환', () => {
     const page = convertMarkdown(text, 'html', {}, (n) => `a-${n}.svg`);
     expect(page.images).toEqual([]);
     expect(page.markdown).toContain('<!--mdv-figure-1-->');
+  });
+
+  it('이미지 참조의 주소: #, ?, :, 빈칸, 괄호가 있어도 주소가 잘리지 않는다', () => {
+    const target = linkTarget('보고서#1 ?(a):b-mdv-1.svg');
+    expect(target).not.toMatch(/[#?:() ]/);
+    expect(decodeURIComponent(target)).toBe('보고서#1 ?(a):b-mdv-1.svg');
+    expect(linkTarget('그림/a#b.svg')).toBe(`${encodeURIComponent('그림')}/a%23b.svg`);
+    const html = new MarkdownIt().render(`![x](${target})`);
+    expect(html).toContain(`src="${target}"`);
   });
 
   it('html 형식: 자리 표시를 두었다가 본문을 바꾼 뒤 그림으로 바꾼다', () => {

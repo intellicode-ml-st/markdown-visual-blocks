@@ -146,6 +146,8 @@ const linked = flags.has('--image') && flags.has('--md');
 const image = flags.has('--image') && !linked;
 // 블록을 고르는 것은 이미지에서만 뜻이 있다. 문서 변환은 언제나 문서 전체다
 if ((numbers.length > 0 || line !== undefined) && !image) bad = true;
+// 단독 파일(.mdv)에는 감쌀 문서가 없다. 이미지로만 저장한다
+if (linked && files.some((f) => f.endsWith('.mdv'))) bad = true;
 if (command !== 'convert' || files.length === 0 || bad) {
   console.error(USAGE);
   process.exit(command === '--help' || command === 'help' ? 0 : 2);
@@ -168,9 +170,13 @@ if (flags.has('--watch')) {
   console.log('바뀌는 것을 기다리는 중. 끝내려면 Ctrl+C.');
   for (const file of files) {
     let timer: NodeJS.Timeout | undefined;
+    // 앞선 실행이 끝난 뒤에 다음 실행을 시작한다. 겹치면 늦게 끝난 오래된 결과가 마지막에 저장될 수 있다
+    let pending: Promise<void> = Promise.resolve();
     watch(file, () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void run(file), 150);
+      timer = setTimeout(() => {
+        pending = pending.then(() => run(file));
+      }, 150);
     });
   }
 } else if (failed) {

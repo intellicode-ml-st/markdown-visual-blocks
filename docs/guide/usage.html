@@ -605,6 +605,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <ul>
 <li>변환본에는 <code>![그림 N](문서-mdv-N.svg)</code> 한 줄이 들어갑니다. 변환본과 이미지 파일을 같은 폴더에 함께 올립니다.</li>
 <li>이미지 파일의 이름과 번호는 <code>--image</code>와 같습니다.</li>
+<li>단독 파일(<code>.mdv</code>)에는 쓰지 않습니다. 감쌀 문서가 없으므로 <code>--image</code>만 줍니다.</li>
 <li>그리지 못한 블록과 설정 블록은 코드 블록으로 남고, 숨긴 정의 블록은 빠집니다. <code>--md</code>와 같습니다.</li>
 <li>명령줄은 화면이 없어 <code>md</code> 영역의 서식(굵게, 목록 등)을 그리지 못하고 글자 그대로 넣습니다. 서식이 필요하면 VS Code에서 블록 이미지를 저장해 그 파일로 바꿔 넣습니다.</li>
 </ul>
@@ -666,7 +667,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <p>블록 이미지 저장의 SVG는 <code>md</code> 영역을 <code>foreignObject</code>로 담습니다. 브라우저에서는 그대로 보이지만 일부 문서 편집기와 벡터 편집기는 그 부분을 그리지 못합니다. 그런 곳에는 PNG를 씁니다.</p>
 <h2 id="h-16">6. 자주 쓰는 모양</h2>
 <h3 id="h-17">흐름도</h3>
-<div class="mdv-block" data-mdv-id="b203" data-mdv-line="205" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+<div class="mdv-block" data-mdv-id="b204" data-mdv-line="206" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   round #s 시작
   box #w 작업
   diamond #q 끝났는가
@@ -677,7 +678,7 @@ q -&gt; e : 예
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-18">좌우 설명</h3>
-<div class="mdv-block" data-mdv-id="b216" data-mdv-line="218" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
+<div class="mdv-block" data-mdv-id="b217" data-mdv-line="219" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
   md {padding: 4 12}
     **지금**
     - 좌표를 직접 적는다
@@ -687,26 +688,26 @@ q -&gt; e : 예
     - 구조만 적는다
     - 배치는 자동이다
 </code></pre>
-</div><div class="mdv-fragments" hidden><div data-mdv-slot="b216:0" data-mdv-kind="md"><p><strong>지금</strong></p>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b217:0" data-mdv-kind="md"><p><strong>지금</strong></p>
 <ul>
 <li>좌표를 직접 적는다</li>
 <li>고칠 때마다 다시 맞춘다</li>
 </ul>
-</div><div data-mdv-slot="b216:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
+</div><div data-mdv-slot="b217:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
 <ul>
 <li>구조만 적는다</li>
 <li>배치는 자동이다</li>
 </ul>
 </div></div></div>
 <h3 id="h-19">층 구조</h3>
-<div class="mdv-block" data-mdv-id="b230" data-mdv-line="232" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
+<div class="mdv-block" data-mdv-id="b231" data-mdv-line="233" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
   box 화면 {width: 360, fill: lightblue}
   box 서비스 {width: 360, fill: lightgreen}
   box 저장소 {width: 360, fill: lightyellow}
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-20">묶음과 연결</h3>
-<div class="mdv-block" data-mdv-id="b239" data-mdv-line="241" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
+<div class="mdv-block" data-mdv-id="b240" data-mdv-line="242" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
   group 앞단
     box #web 웹
     box #app 앱
