@@ -15,6 +15,8 @@ export interface Converted {
   warnings: string[];
   /** 그림으로 바뀐 블록 수 */
   figures: number;
+  /** 이미지 참조로 바꿨을 때, 따로 저장할 그림들. number 는 문서에서 몇 번째 전용 블록인지 (1부터) */
+  images: { number: number; svg: string }[];
 }
 
 /** 블록들이 쓰는 로컬 이미지의 경로. main.ts 가 읽어서 표로 만들어 넘긴다 */
@@ -30,7 +32,29 @@ export function imagePaths(markdown: string, single = false): string[] {
 
 const mark = (index: number): string => `<!--mdv-figure-${index}-->`;
 
-export function convertMarkdown(markdown: string, format: Format, images: ImageTable = {}): Converted {
+/** 이미지 참조의 주소. 빈칸과 괄호가 있어도 Markdown 의 링크가 끊기지 않게 한다 */
+// 경로의 부분마다 인코딩한다. encodeURI 는 #, ?, : 를 남겨 링크가 잘린다. 괄호는 encodeURIComponent 도 남긴다
+export const linkTarget = (name: string): string =>
+  name
+    .split('/')
+    .map((part) =>
+      encodeURIComponent(part).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`),
+    )
+    .join('/');
+
+/**
+ * imageName: md 형식에서, 그림을 문서에 넣지 않고 이미지 파일의 참조로 바꾼다.
+ * 블록 번호를 받아 그 파일의 이름(문서에서 본 상대 경로)을 돌려준다. 저장할 그림은 images 로 돌려준다.
+ * Markdown 안의 SVG 를 지우는 곳(GitHub 등)에 올릴 때 쓴다
+ */
+export function convertMarkdown(
+  markdown: string,
+  format: Format,
+  images: ImageTable = {},
+  imageName?: (number: number) => string,
+): Converted {
+  const linked = format === 'md' ? imageName : undefined;
+  const saved: Converted['images'] = [];
   const blocks: FoundBlock[] = findBlocks(markdown);
   const results = render({ blocks, mode: 'standalone', document: true, images }).blocks;
   const lines = markdown.split(/\r?\n/);
@@ -52,7 +76,12 @@ export function convertMarkdown(markdown: string, format: Format, images: ImageT
       figures.set(i, figure);
       // 인용문이나 목록 안의 블록은 그 앞머리를 지켜 넣는다. 그림이 인용문과 목록 밖으로 빠지지 않는다
       const blank = block.rest.trimEnd();
-      const body = format === 'md' ? figure : mark(i);
+      if (linked) saved.unshift({ number: i + 1, svg: result.svg });
+      const body = linked
+        ? `![그림 ${i + 1}](${linkTarget(linked(i + 1))})`
+        : format === 'md'
+          ? figure
+          : mark(i);
       lines.splice(block.open, count, blank, block.lead + body, blank);
     }
     // 그리지 못한 블록은 원문 코드 블록으로 남는다
@@ -66,6 +95,7 @@ export function convertMarkdown(markdown: string, format: Format, images: ImageT
         : body.replace(/<!--mdv-figure-(\d+)-->/g, (all, n: string) => figures.get(Number(n)) ?? all),
     warnings,
     figures: figures.size,
+    images: saved,
   };
 }
 

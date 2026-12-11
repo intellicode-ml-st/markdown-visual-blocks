@@ -1,7 +1,8 @@
 /**
  * mdv 명령. 지금은 convert 하나다.
- *   mdv convert <문서.md>... [--md] [--watch]
+ *   mdv convert <문서.md>... [--md] [--image] [--watch]
  * 문서 옆에 이름_converted.html (또는 --md 일 때 이름_converted.md)을 만든다. 원문은 건드리지 않는다.
+ * --md --image 는 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다.
  */
 import MarkdownIt from 'markdown-it';
 import { readFileSync, watch, writeFileSync } from 'node:fs';
@@ -11,13 +12,15 @@ import { convertedPage } from '@mdv/web';
 import { convertedPath, readImageInfo } from '@mdv/markdown';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
 
-const USAGE = `사용법: mdv convert <파일>... [--md | --image] [--block N[,N...]] [--line L] [--watch]
+const USAGE = `사용법: mdv convert <파일>... [--md] [--image] [--block N[,N...]] [--line L] [--watch]
   (기본)       문서 전체를 이름_converted.html 로 만든다
   --md         본문을 Markdown 으로 둔 이름_converted.md 를 만든다
   --image      전용 블록을 이미지로 저장한다: 이름-mdv-N.svg 와 .png (N 은 문서에서 몇 번째 블록인지)
                단독 파일(.mdv)은 이름.svg 와 .png
-  --block N    --image 에서 N 번째 블록만. 쉼표로 여러 개: --block 2,4
-  --line L     --image 에서 L 번째 줄이 든 블록만
+  --md --image 이름_converted.md 를 만들되, 그림을 문서에 넣지 않고 이름-mdv-N.svg 와 .png 로 저장해
+               그 참조를 넣는다. Markdown 안의 SVG 를 지우는 곳(GitHub 등)에 올릴 때 쓴다
+  --block N    --image 만 줄 때, N 번째 블록만. 쉼표로 여러 개: --block 2,4
+  --line L     --image 만 줄 때, L 번째 줄이 든 블록만
   --watch      파일이 바뀔 때마다 다시 만든다`;
 
 /** PNG 의 배율. 화면에서 저장하는 것과 같다 */
@@ -43,9 +46,24 @@ function loadImages(markdown: string, folder: string, single = false): ImageTabl
   return table;
 }
 
-function convertFile(file: string, format: Format): void {
+async function convertFile(file: string, format: Format, linked = false): Promise<void> {
   const markdown = readFileSync(file, 'utf8');
-  const converted = convertMarkdown(markdown, format, loadImages(markdown, dirname(file)));
+  // 이미지 파일의 이름은 --image 가 만드는 것과 같다
+  const base = file.replace(/\.[^./\\]+$/, '');
+  const converted = convertMarkdown(
+    markdown,
+    format,
+    loadImages(markdown, dirname(file)),
+    linked ? (n) => `${basename(base)}-mdv-${n}.svg` : undefined,
+  );
+  let pngs = 0;
+  for (const image of converted.images) {
+    const target = `${base}-mdv-${image.number}`;
+    writeFileSync(`${target}.svg`, image.svg);
+    const png = await toPng(image.svg);
+    if (png) writeFileSync(`${target}.png`, png);
+    if (png) pngs++;
+  }
   const target = format === 'md' ? convertedPath(file).replace(/\.html$/, '.md') : convertedPath(file);
   const title = basename(file).replace(/\.[^.]+$/, '');
   const output =
@@ -57,8 +75,11 @@ function convertFile(file: string, format: Format): void {
         );
   writeFileSync(target, output);
   for (const warning of converted.warnings) console.error(`${basename(file)}: ${warning}`);
+  const saved = linked
+    ? `, 이미지 파일 ${converted.images.length}개${pngs < converted.images.length ? ' (PNG 변환기가 없어 SVG 만 저장)' : ''}`
+    : '';
   console.log(
-    `${target} (그림 ${converted.figures}개${converted.warnings.length ? `, 경고 ${converted.warnings.length}건` : ''})`,
+    `${target} (그림 ${converted.figures}개${saved}${converted.warnings.length ? `, 경고 ${converted.warnings.length}건` : ''})`,
   );
 }
 
@@ -120,10 +141,13 @@ for (let i = 0; i < rest.length; i++) {
   else if (arg.startsWith('--')) bad = true;
   else files.push(resolve(arg));
 }
-const image = flags.has('--image');
+// --md --image: 문서 변환이다. 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다
+const linked = flags.has('--image') && flags.has('--md');
+const image = flags.has('--image') && !linked;
 // 블록을 고르는 것은 이미지에서만 뜻이 있다. 문서 변환은 언제나 문서 전체다
 if ((numbers.length > 0 || line !== undefined) && !image) bad = true;
-if (image && flags.has('--md')) bad = true;
+// 단독 파일(.mdv)에는 감쌀 문서가 없다. 이미지로만 저장한다
+if (linked && files.some((f) => f.endsWith('.mdv'))) bad = true;
 if (command !== 'convert' || files.length === 0 || bad) {
   console.error(USAGE);
   process.exit(command === '--help' || command === 'help' ? 0 : 2);
@@ -134,7 +158,7 @@ let failed = false;
 const run = async (file: string): Promise<void> => {
   try {
     if (image) await imageFile(file, numbers, line);
-    else convertFile(file, format);
+    else await convertFile(file, format, linked);
   } catch (error) {
     failed = true;
     console.error(`${file}: 변환하지 못함. ${error instanceof Error ? error.message : String(error)}`);
@@ -146,9 +170,13 @@ if (flags.has('--watch')) {
   console.log('바뀌는 것을 기다리는 중. 끝내려면 Ctrl+C.');
   for (const file of files) {
     let timer: NodeJS.Timeout | undefined;
+    // 앞선 실행이 끝난 뒤에 다음 실행을 시작한다. 겹치면 늦게 끝난 오래된 결과가 마지막에 저장될 수 있다
+    let pending: Promise<void> = Promise.resolve();
     watch(file, () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void run(file), 150);
+      timer = setTimeout(() => {
+        pending = pending.then(() => run(file));
+      }, 150);
     });
   }
 } else if (failed) {

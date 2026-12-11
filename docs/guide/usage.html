@@ -402,7 +402,7 @@ nav .pages {
 <script>(function(){var t;try{t=localStorage.getItem('mdv-guide-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})()</script>
 </head>
 <body>
-<nav><div class="brand">MD 비주얼 블록</div><div class="pages"><a class="page" href="syntax.html">문법 가이드</a><a class="page on" href="usage.html">사용 가이드</a><a class="page" href="playground.html">플레이그라운드</a></div><button class="theme" id="theme" type="button"></button><div class="toc"><a class="l2" href="#h-2">1. 무엇을 하는 도구인가</a><a class="l2" href="#h-3">2. 설치와 띄우기</a><a class="l3" href="#h-4">Obsidian에서 쓰기</a><a class="l3" href="#h-5">코드를 고친 뒤에는 다시 띄워야 합니다</a><a class="l2" href="#h-6">3. 미리보기 열기</a><a class="l2" href="#h-7">4. 문서에 넣기</a><a class="l2" href="#h-8">5. 이미지 파일로 만들기</a><a class="l3" href="#h-9">단독 파일 빌드</a><a class="l3" href="#h-10">블록 이미지 저장</a><a class="l3" href="#h-11">문서를 HTML로 변환</a><a class="l3" href="#h-14">세 가지의 차이</a><a class="l2" href="#h-15">6. 자주 쓰는 모양</a><a class="l3" href="#h-16">흐름도</a><a class="l3" href="#h-17">좌우 설명</a><a class="l3" href="#h-18">층 구조</a><a class="l3" href="#h-19">묶음과 연결</a><a class="l2" href="#h-20">7. 문제가 생기면</a><a class="l3" href="#h-21">편집기의 오류 표시</a><a class="l2" href="#h-22">8. 알려진 충돌과 한계</a><a class="l2" href="#h-23">9. 아직 되지 않는 것</a></div></nav>
+<nav><div class="brand">MD 비주얼 블록</div><div class="pages"><a class="page" href="syntax.html">문법 가이드</a><a class="page on" href="usage.html">사용 가이드</a><a class="page" href="playground.html">플레이그라운드</a></div><button class="theme" id="theme" type="button"></button><div class="toc"><a class="l2" href="#h-2">1. 무엇을 하는 도구인가</a><a class="l2" href="#h-3">2. 설치와 띄우기</a><a class="l3" href="#h-4">Obsidian에서 쓰기</a><a class="l3" href="#h-5">코드를 고친 뒤에는 다시 띄워야 합니다</a><a class="l2" href="#h-6">3. 미리보기 열기</a><a class="l2" href="#h-7">4. 문서에 넣기</a><a class="l2" href="#h-8">5. 이미지 파일로 만들기</a><a class="l3" href="#h-9">단독 파일 빌드</a><a class="l3" href="#h-10">블록 이미지 저장</a><a class="l3" href="#h-11">문서를 HTML로 변환</a><a class="l3" href="#h-15">세 가지의 차이</a><a class="l2" href="#h-16">6. 자주 쓰는 모양</a><a class="l3" href="#h-17">흐름도</a><a class="l3" href="#h-18">좌우 설명</a><a class="l3" href="#h-19">층 구조</a><a class="l3" href="#h-20">묶음과 연결</a><a class="l2" href="#h-21">7. 문제가 생기면</a><a class="l3" href="#h-22">편집기의 오류 표시</a><a class="l2" href="#h-23">8. 알려진 충돌과 한계</a><a class="l2" href="#h-24">9. 아직 되지 않는 것</a></div></nav>
 <main class="doc"><h1 id="h-1">사용 가이드</h1>
 <p>MD 비주얼 블록(가칭)은 Markdown 문서의 코드 블록 안에 적은 구조를 그림으로 그려 주는 도구입니다. VS Code 확장과 Obsidian 플러그인이 있습니다. 확장이 붙지 않는 곳을 위해 문서를 HTML로 바꾸거나 블록을 이미지로 저장하는 명령줄 도구도 있습니다. 문법은 <a href="syntax.html">문법 가이드</a>에 있고, 설치 없이 바로 적어 보려면 <a href="playground.html">플레이그라운드</a>를 엽니다.</p>
 <blockquote>
@@ -595,10 +595,21 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <ul>
 <li>파일 이름은 VS Code의 블록 이미지 저장과 같습니다: <code>문서이름-mdv-N.svg</code>와 <code>.png</code>. N은 문서에서 몇 번째 전용 블록인지입니다(설정 블록과 정의 블록도 셉니다).</li>
 <li>문서의 <code>define</code>, <code>use</code>, <code>config</code>가 적용됩니다. 그림이 없는 블록(설정, 숨긴 정의)은 건너뜁니다.</li>
-<li><code>--block</code>과 <code>--line</code>은 <code>--image</code>와 함께만 씁니다.</li>
+<li><code>--block</code>과 <code>--line</code>은 <code>--image</code>와 함께만 씁니다(<code>--md --image</code>에는 쓰지 않습니다. 문서 전체를 바꾸기 때문입니다).</li>
 <li>PNG는 화면에서 저장한 것과 글꼴이 다를 수 있습니다. 브라우저가 아니라 별도의 변환기(<code>@resvg/resvg-js</code>)로 그리기 때문입니다. 변환기가 없으면 SVG만 저장합니다.</li>
 </ul>
-<h3 id="h-14">세 가지의 차이</h3>
+<h4 id="h-14">GitHub에 올릴 변환본</h4>
+<p>GitHub은 Markdown 안에 넣은 SVG를 지웁니다. 그래서 <code>--md</code>의 변환본은 GitHub에서 그림이 보이지 않습니다. <code>--md</code>와 <code>--image</code>를 함께 주면 그림을 이미지 파일로 저장하고, 변환본의 블록 자리에는 그 파일의 참조를 넣습니다.</p>
+<pre><code>node packages/cli/dist/mdv.mjs convert 문서.md --md --image   # 문서_converted.md, 문서-mdv-N.svg, 문서-mdv-N.png
+</code></pre>
+<ul>
+<li>변환본에는 <code>![그림 N](문서-mdv-N.svg)</code> 한 줄이 들어갑니다. 변환본과 이미지 파일을 같은 폴더에 함께 올립니다.</li>
+<li>이미지 파일의 이름과 번호는 <code>--image</code>와 같습니다.</li>
+<li>단독 파일(<code>.mdv</code>)에는 쓰지 않습니다. 감쌀 문서가 없으므로 <code>--image</code>만 줍니다.</li>
+<li>그리지 못한 블록과 설정 블록은 코드 블록으로 남고, 숨긴 정의 블록은 빠집니다. <code>--md</code>와 같습니다.</li>
+<li>명령줄은 화면이 없어 <code>md</code> 영역의 서식(굵게, 목록 등)을 그리지 못하고 글자 그대로 넣습니다. 서식이 필요하면 VS Code에서 블록 이미지를 저장해 그 파일로 바꿔 넣습니다.</li>
+</ul>
+<h3 id="h-15">세 가지의 차이</h3>
 <table>
 <thead>
 <tr>
@@ -654,9 +665,9 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </tbody>
 </table>
 <p>블록 이미지 저장의 SVG는 <code>md</code> 영역을 <code>foreignObject</code>로 담습니다. 브라우저에서는 그대로 보이지만 일부 문서 편집기와 벡터 편집기는 그 부분을 그리지 못합니다. 그런 곳에는 PNG를 씁니다.</p>
-<h2 id="h-15">6. 자주 쓰는 모양</h2>
-<h3 id="h-16">흐름도</h3>
-<div class="mdv-block" data-mdv-id="b190" data-mdv-line="192" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+<h2 id="h-16">6. 자주 쓰는 모양</h2>
+<h3 id="h-17">흐름도</h3>
+<div class="mdv-block" data-mdv-id="b204" data-mdv-line="206" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   round #s 시작
   box #w 작업
   diamond #q 끝났는가
@@ -666,8 +677,8 @@ w -&gt; q
 q -&gt; e : 예
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
-<h3 id="h-17">좌우 설명</h3>
-<div class="mdv-block" data-mdv-id="b203" data-mdv-line="205" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
+<h3 id="h-18">좌우 설명</h3>
+<div class="mdv-block" data-mdv-id="b217" data-mdv-line="219" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
   md {padding: 4 12}
     **지금**
     - 좌표를 직접 적는다
@@ -677,26 +688,26 @@ q -&gt; e : 예
     - 구조만 적는다
     - 배치는 자동이다
 </code></pre>
-</div><div class="mdv-fragments" hidden><div data-mdv-slot="b203:0" data-mdv-kind="md"><p><strong>지금</strong></p>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b217:0" data-mdv-kind="md"><p><strong>지금</strong></p>
 <ul>
 <li>좌표를 직접 적는다</li>
 <li>고칠 때마다 다시 맞춘다</li>
 </ul>
-</div><div data-mdv-slot="b203:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
+</div><div data-mdv-slot="b217:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
 <ul>
 <li>구조만 적는다</li>
 <li>배치는 자동이다</li>
 </ul>
 </div></div></div>
-<h3 id="h-18">층 구조</h3>
-<div class="mdv-block" data-mdv-id="b217" data-mdv-line="219" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
+<h3 id="h-19">층 구조</h3>
+<div class="mdv-block" data-mdv-id="b231" data-mdv-line="233" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
   box 화면 {width: 360, fill: lightblue}
   box 서비스 {width: 360, fill: lightgreen}
   box 저장소 {width: 360, fill: lightyellow}
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
-<h3 id="h-19">묶음과 연결</h3>
-<div class="mdv-block" data-mdv-id="b226" data-mdv-line="228" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
+<h3 id="h-20">묶음과 연결</h3>
+<div class="mdv-block" data-mdv-id="b240" data-mdv-line="242" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
   group 앞단
     box #web 웹
     box #app 앱
@@ -708,8 +719,8 @@ app -&gt; api
 api -&gt; db
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
-<h2 id="h-20">7. 문제가 생기면</h2>
-<h3 id="h-21">편집기의 오류 표시</h3>
+<h2 id="h-21">7. 문제가 생기면</h2>
+<h3 id="h-22">편집기의 오류 표시</h3>
 <p>VS Code에서는 미리보기를 열지 않아도 잘못 적은 줄에 물결 밑줄이 생기고, &quot;문제&quot; 창(<code>Cmd+Shift+M</code>)에 목록으로 나옵니다. Markdown 문서의 <code>mdv</code> 블록과 단독 파일(<code>.mdv</code>) 모두 됩니다.</p>
 <ul>
 <li>그림을 그리지 못하게 하는 것은 오류(빨강), 나머지는 경고(노랑)입니다. 번호(<code>MDV1001</code> 등)는 미리보기의 진단과 같습니다.</li>
@@ -758,7 +769,7 @@ api -&gt; db
 </tr>
 </tbody>
 </table>
-<h2 id="h-22">8. 알려진 충돌과 한계</h2>
+<h2 id="h-23">8. 알려진 충돌과 한계</h2>
 <table>
 <thead>
 <tr>
@@ -797,7 +808,7 @@ api -&gt; db
 </tr>
 </tbody>
 </table>
-<h2 id="h-23">9. 아직 되지 않는 것</h2>
+<h2 id="h-24">9. 아직 되지 않는 것</h2>
 <table>
 <thead>
 <tr>

@@ -1,6 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
-import { convertMarkdown, imagePaths, pickBlocks, renderImages } from '../src/convert';
+import { convertMarkdown, imagePaths, linkTarget, pickBlocks, renderImages } from '../src/convert';
 
 const F = '```';
 const doc = (...blocks: string[]): string =>
@@ -19,6 +19,43 @@ describe('명령줄의 문서 변환', () => {
     const at = lines.indexOf(line);
     expect([lines[at - 1], lines[at + 1]]).toEqual(['', '']);
     expect(out.finish(out.markdown)).toBe(out.markdown);
+  });
+
+  it('md 형식에 이미지 이름을 주면: 블록 자리에 이미지 참조가 들어가고 그림은 따로 돌려준다', () => {
+    const text = doc('config\nfill: lightyellow', 'box 가', 'define 카드\nhide: yes\nbox $이름', 'box 나\n없는종류 다');
+    const out = convertMarkdown(text, 'md', {}, (n) => `내 문서 (1)-mdv-${n}.svg`);
+    // 번호는 문서에서 몇 번째 전용 블록인지다. 그려지지 않는 블록(설정, 숨김)도 센다. --image 의 파일 이름과 같다
+    expect(out.images.map((i) => i.number)).toEqual([2, 4]);
+    expect(out.images.every((i) => i.svg.startsWith('<svg'))).toBe(true);
+    expect(out.figures).toBe(2);
+    // 문서에는 SVG 도 HTML 도 없다. 빈칸과 괄호는 링크가 끊기지 않게 바뀐다
+    expect(out.markdown).not.toContain('<svg');
+    expect(out.markdown).not.toContain('<div');
+    const lines = out.markdown.split('\n');
+    const at = lines.indexOf('![그림 2](%EB%82%B4%20%EB%AC%B8%EC%84%9C%20%281%29-mdv-2.svg)');
+    expect(at).toBeGreaterThan(0);
+    expect([lines[at - 1], lines[at + 1]]).toEqual(['', '']);
+    const html = new MarkdownIt().render(out.markdown);
+    expect(html.match(/<img src="[^"]*-mdv-\d\.svg" alt="그림 \d">/g)).toHaveLength(2);
+    // 설정 블록은 원문으로 남고, 숨긴 블록은 빠지고, 경고는 그대로 나온다
+    expect(out.markdown).toContain(`${F}mdv\nconfig\nfill: lightyellow\n${F}`);
+    expect(out.markdown).not.toContain('define 카드');
+    expect(out.warnings.length).toBeGreaterThan(0);
+    // 이름을 주지 않으면 전과 같다
+    expect(convertMarkdown(text, 'md').images).toEqual([]);
+    // html 형식에서는 이름을 줘도 그림을 문서에 넣는다
+    const page = convertMarkdown(text, 'html', {}, (n) => `a-${n}.svg`);
+    expect(page.images).toEqual([]);
+    expect(page.markdown).toContain('<!--mdv-figure-1-->');
+  });
+
+  it('이미지 참조의 주소: #, ?, :, 빈칸, 괄호가 있어도 주소가 잘리지 않는다', () => {
+    const target = linkTarget('보고서#1 ?(a):b-mdv-1.svg');
+    expect(target).not.toMatch(/[#?:() ]/);
+    expect(decodeURIComponent(target)).toBe('보고서#1 ?(a):b-mdv-1.svg');
+    expect(linkTarget('그림/a#b.svg')).toBe(`${encodeURIComponent('그림')}/a%23b.svg`);
+    const html = new MarkdownIt().render(`![x](${target})`);
+    expect(html).toContain(`src="${target}"`);
   });
 
   it('html 형식: 자리 표시를 두었다가 본문을 바꾼 뒤 그림으로 바꾼다', () => {
@@ -111,6 +148,15 @@ describe('인용문과 목록 안의 블록', () => {
     expect(html).toMatch(/<ul>\s*<li>\s*<div class="mdv-figure">/);
     expect(figuresIn(html)).toBe(2);
     expect(html).not.toContain('<pre>');
+  });
+
+  it('이미지 참조도 인용문과 목록 안에 남는다', () => {
+    const text = `> ${F}mdv\n> box 가\n> ${F}\n\n1. 하나\n\n   ${F}mdv\n   box 나\n   ${F}\n\n2. 둘`;
+    const { markdown } = convertMarkdown(text, 'md', {}, (n) => `a-mdv-${n}.svg`);
+    const html = new MarkdownIt().render(markdown);
+    expect(html).toMatch(/<blockquote>\s*<p><img src="a-mdv-1\.svg"/);
+    expect(html).toMatch(/<li>\s*<p>하나<\/p>\s*<p><img src="a-mdv-2\.svg"/);
+    expect(html.match(/<ol>/g)).toHaveLength(1);
   });
 
   it('HTML 형식에서도 자리 표시가 같은 자리에 놓인다', () => {
