@@ -193,12 +193,10 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
           depth,
         );
         if (inner.length === 0) return [];
-        const stack = registry.defaultStack();
-        if (inner.length > 1 && stack === undefined) throw new Error('기본 세로 묶음 성질을 가진 종류가 등록되지 않았다');
         const root: AstNode =
           inner.length === 1
             ? inner[0]!
-            : { kind: stack!, text: '', attrs: {}, children: inner, line: node.line };
+            : { kind: registry.defaultStack(), text: '', attrs: {}, children: inner, line: node.line };
         root.attrs = { ...(node.inherited ?? {}), ...root.attrs, ...node.attrs };
         if (node.name !== undefined) root.name = node.name;
         if (node.size !== undefined) root.size = node.size;

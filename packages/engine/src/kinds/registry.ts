@@ -103,10 +103,13 @@ export class KindRegistry {
     return this.kinds.get(name);
   }
 
-  /** 기본 세로 묶음 성질을 켠 종류의 이름. 없으면 undefined */
-  defaultStack(): string | undefined {
+  /**
+   * 기본 세로 묶음 성질을 켠 종류의 이름. 없으면 등록부 구성의 프로그래밍 오류다
+   * (사용자 입력이 닿지 않는다. register 가 예제 없는 종류를 거절하는 것과 같다)
+   */
+  defaultStack(): string {
     for (const def of this.kinds.values()) if (def.defaultStack) return def.name;
-    return undefined;
+    throw new Error('기본 세로 묶음 성질을 가진 종류가 등록되지 않았다');
   }
 
   names(): string[] {
