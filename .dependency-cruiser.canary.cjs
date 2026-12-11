@@ -30,9 +30,9 @@ module.exports = {
     },
     {
       name: 'canary-tools-import',
-      comment: '개발용 미리보기의 화면은 화면 공통부를 실제로 가져다 쓴다. 개발 도구가 검사 범위에 들어 있는지 본다',
+      comment: '플레이그라운드는 화면 공통부를 실제로 가져다 쓴다. 개발 도구가 검사 범위에 들어 있는지 본다. main 에도 있는 도구를 겨냥한다',
       severity: 'error',
-      from: { path: '^tools/preview/' },
+      from: { path: '^tools/guide/' },
       to: { path: '^packages/web/src/index\\.ts$' },
     },
   ],

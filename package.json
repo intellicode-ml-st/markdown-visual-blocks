@@ -17,7 +17,8 @@
     "guide": "node tools/guide/build.mjs",
     "package": "npm run build && cd packages/vscode && vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../mdv.vsix",
     "preview": "node tools/preview/run.mjs",
-    "preview:check": "node tools/preview/check.mjs"
+    "preview:check": "node tools/preview/check.mjs",
+    "publish:main": "node tools/publish-main.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

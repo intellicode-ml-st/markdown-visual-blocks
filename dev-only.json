@@ -1,0 +1,4 @@
+{
+  "paths": ["tools/preview/", "tools/publish-main.mjs", "dev-only.json"],
+  "scripts": ["preview", "preview:check", "publish:main"]
+}
