@@ -1,12 +1,20 @@
-# Markdown Visual Blocks (mdv)
+# Markdown Visual Blocks
 
-Markdown 문서의 코드 블록 안에 **구조만 적으면** 도식과 영역 배치가 그려지는 도구입니다. 좌표와 크기는 적지 않습니다. 배치는 도구가 합니다.
+**Markdown 문서 안에서, 구조만 적어 도식과 화면 배치를 그립니다.**
 
 > 개발 중인 판입니다(0.0.1). 문법과 동작이 바뀔 수 있습니다.
 
-## 이렇게 씁니다
+## 무엇을 제공하나
 
-문서에 언어 이름이 `mdv`인 코드 블록을 둡니다.
+Markdown은 내용을 위에서 아래로 한 줄로만 늘어놓습니다. 개념을 그림으로 그리거나, 화면을 나눠 글과 표와 이미지를 나란히 놓으려면 HTML을 직접 쓰거나 다른 도구로 그림을 만들어 붙여야 합니다.
+
+이 도구는 그 일을 **코드 블록 하나**로 하게 해 줍니다. 언어 이름이 `mdv`인 코드 블록에 구조를 적으면, 미리보기에서 그 자리에 그림이 그려집니다.
+
+- **개념 도식**: 상자, 화살표, 표로 그리는 그림
+- **영역 배치**: 화면을 행과 단으로 나누고, 칸마다 글·표·이미지를 넣기. 칸 안에는 보통의 Markdown을 그대로 적습니다
+- **양식 재사용**: 배치를 한 번 정의해 두고 내용만 바꿔 여러 번 쓰기
+
+좌표와 크기는 적지 않습니다. 배치는 도구가 합니다.
 
 ````markdown
 ```mdv
@@ -20,75 +28,132 @@ p -> e
 ```
 ````
 
-미리보기에서는 그 자리에 그림이 그려집니다.
-
 ![위 블록이 그려진 모습](examples/overview.svg)
 
-두 가지에 씁니다.
+## 무엇이 좋아지나
 
-- **개념 도식**: 상자와 화살표
-- **영역 배치**: 화면을 칸으로 나눠 글, 표, 이미지를 넣기. 칸 안에는 보통의 Markdown을 그대로 적습니다
+### 칸을 합친 표
 
-도구가 없는 곳(GitHub, 다른 편집기)에서는 블록이 평범한 코드 블록으로 보입니다. 문서가 깨지지 않습니다.
+**전**: Markdown 표는 칸을 합치지 못합니다. HTML로 적어야 하고, 무엇을 그린 것인지 원문에서 읽히지 않습니다.
 
-## 쓸 수 있는 곳
+```html
+<table>
+  <tr><th rowspan="2">구분</th><th colspan="2">1분기</th><th colspan="2">2분기</th></tr>
+  <tr><th>목표</th><th>실적</th><th>목표</th><th>실적</th></tr>
+  <tr><th>매출</th><td>100</td><td>104</td><td>120</td><td style="background:#f4c7c3">97</td></tr>
+  <tr><th>이익</th><td>20</td><td>23</td><td>25</td><td>26</td></tr>
+</table>
+```
 
-| 곳 | 되는 것 |
-|---|---|
-| VS Code | 기본 Markdown 미리보기에 그리기, 편집기의 오류 표시, 블록을 이미지로 저장, 문서를 HTML로 변환, 단독 파일(`.mdv`) 빌드 |
-| Obsidian | 읽기 화면과 편집 화면에 그리기, 문서를 HTML로 변환 |
-| 명령줄 | 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 |
-| 브라우저 | 설치 없이 적어 보는 플레이그라운드 (`docs/guide/playground.html`) |
+**후**: 표를 보이는 모양대로 적습니다. `<`는 왼쪽 칸과, `^`는 위 칸과 합칩니다.
+
+````markdown
+```mdv
+style warn {fill: lightred}
+table {head: 2, side: 1, widths: 20% * * * *}
+  | 구분 | 1분기 | <    | 2분기 | <        |
+  | ^    | 목표  | 실적 | 목표  | 실적     |
+  | 매출 | 100   | 104  | 120   | .warn 97 |
+  | 이익 | 20    | 23   | 25    | 26       |
+```
+````
+
+![위 블록이 그려진 모습](examples/compare.svg)
+
+### 도식
+
+| | 전 | 후 |
+|---|---|---|
+| 그리기 | 그림 도구에서 그리고, 이미지로 내보내고, 문서에 링크를 건다 | 문서 안에 몇 줄을 적는다 |
+| 고치기 | 원본 파일을 찾아 다시 그리고 다시 내보낸다 | 그 줄을 고친다. 미리보기가 바로 바뀐다 |
+| 변경 이력 | 이미지 파일이라 무엇이 바뀌었는지 보이지 않는다 | 글자라서 바뀐 줄이 그대로 보인다 |
+| 원본 | 그림의 원본이 문서와 따로 돌아다닌다 | 문서가 곧 원본이다 |
+
+### 그 밖에 기대할 수 있는 것
+
+- **문서가 깨지지 않습니다.** 이 도구가 없는 곳(GitHub, 다른 편집기)에서는 블록이 평범한 코드 블록으로 보입니다. 잘못 적은 줄이 있으면 어느 줄이 왜 틀렸는지 알려 주고, 그리지 못할 때는 원문을 그대로 둡니다.
+- **어디서 열어도 같은 구조입니다.** 배치를 화면에 맡기지 않고 도구가 전부 계산합니다. 같은 문서는 다른 PC에서도 같은 구조로 그려집니다.
+- **쓰던 미리보기를 그대로 씁니다.** 따로 만든 뷰어가 아니라 VS Code와 Obsidian의 기본 미리보기에 그립니다. 수식이나 다른 확장이 그리는 것과 함께 쓸 수 있습니다.
+- **도구가 없는 사람에게도 보낼 수 있습니다.** 문서를 HTML로 바꾸거나 블록을 이미지(SVG, PNG)로 저장합니다.
+- **테마를 따릅니다.** 색을 적지 않은 선과 글자는 밝은 테마와 어두운 테마에 맞춰 그려집니다.
+
+## 지원 대상
+
+| 대상 | 되는 것 | 조건 |
+|---|---|---|
+| VS Code | 기본 Markdown 미리보기에 그리기, 편집기의 오류 표시, 블록을 이미지로 저장, 문서를 HTML로 변환, 단독 파일(`.mdv`)을 이미지로 빌드 | 1.90 이상 |
+| Obsidian | 읽기 화면과 편집 화면에 그리기, 문서를 HTML로 변환 | 1.4.0 이상. 데스크톱에서 확인했습니다 |
+| 명령줄 | 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 | Node.js |
+| 브라우저 | 설치 없이 적어 보는 플레이그라운드 | `docs/guide/playground.html`을 열면 됩니다 |
+
+지원하지 않는 것도 적어 둡니다.
+
+- VS Code의 Markdown Preview Enhanced처럼 **자체 미리보기를 가진 확장**에는 그려지지 않습니다. 기본 미리보기를 쓰거나, 변환본(HTML)을 만들어 봅니다.
+- **GitHub 화면**에서는 그려지지 않습니다. 코드 블록으로 보입니다. 그림으로 보이게 하려면 블록을 이미지로 저장해 넣습니다.
+- 막대 차트 같은 **수치 그래프**는 그리지 않습니다.
 
 ## 설치
 
 아직 마켓플레이스에 올리지 않았습니다. 저장소를 받아 직접 만듭니다. Node.js가 필요합니다.
 
 ```sh
+git clone https://github.com/intellicode-ml-st/markdown-visual-blocks.git
+cd markdown-visual-blocks
 npm install
-npm run package   # 전부 빌드하고 mdv.vsix 를 만든다
+npm run package
 ```
 
-- **VS Code** (1.90 이상): 명령 팔레트의 **Extensions: Install from VSIX...**에서 `mdv.vsix`를 고릅니다. 그림은 기본 미리보기(**Markdown: Open Preview to the Side**)에서 보입니다.
-- **Obsidian**: `packages/obsidian/dist`의 `main.js`와 `manifest.json`을 보관소의 `.obsidian/plugins/mdv/`에 넣고, 커뮤니티 플러그인에서 켭니다.
-- **명령줄**: `packages/cli/dist/mdv.mjs`를 Node.js로 실행합니다.
+끝나면 세 가지가 만들어집니다.
 
-```sh
-node packages/cli/dist/mdv.mjs convert 문서.md              # 문서_converted.html
-node packages/cli/dist/mdv.mjs convert 문서.md --md         # 문서_converted.md
-node packages/cli/dist/mdv.mjs convert 문서.md --image      # 블록마다 SVG와 PNG
-node packages/cli/dist/mdv.mjs convert 그림.mdv --image     # 단독 파일 하나를 이미지로
-```
-
-## 문서
-
-- [사용 가이드](docs/guide/usage.md): 설치, 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
-- [문법 가이드](docs/guide/syntax.md): 종류, 속성, 표, 조각과 양식, 진단 번호
-- [문법 명세](docs/syntax-spec.md): 문법의 규칙을 정한 문서
-- [예제](examples): `showcase.md`, `table.md`, `reference.md` 등
-
-## 저장소의 구성
-
-| 폴더 | 내용 |
+| 만들어진 것 | 쓰는 곳 |
 |---|---|
-| `packages/engine` | 핵심 엔진. 글자를 받아 SVG를 낸다. 실행 시 의존성이 없고 상태를 갖지 않는다 |
-| `packages/web` | 화면 공통부. 미리보기에 그리기, 문서 변환, 이미지 합성 |
-| `packages/markdown` | 문서 공통부. Markdown 처리기에 끼어드는 지점, 블록 찾기, 진단 |
-| `packages/vscode` | VS Code 확장 |
-| `packages/obsidian` | Obsidian 플러그인 |
-| `packages/cli` | 명령줄 도구 |
-| `tools/guide` | 가이드와 플레이그라운드를 만드는 스크립트 |
-| `docs` | 가이드, 문법 명세, 설계 문서 |
+| `mdv.vsix` | VS Code |
+| `packages/obsidian/dist/main.js`, `manifest.json` | Obsidian |
+| `packages/cli/dist/mdv.mjs` | 명령줄 |
 
-엔진은 바깥을 모릅니다. 호스트의 기능을 부르는 코드는 각 어댑터에만 있습니다. 이 규칙은 `npm run arch`가 검사합니다. 설계의 배경은 [architecture.md](docs/architecture.md)에 있습니다.
+### VS Code
 
-## 개발
+1. 명령 팔레트(`Cmd+Shift+P` 또는 `Ctrl+Shift+P`)에서 **Extensions: Install from VSIX...**를 고릅니다.
+2. `mdv.vsix`를 고릅니다.
+3. Markdown 문서를 열고 명령 팔레트에서 **Markdown: Open Preview to the Side**를 실행합니다.
+
+### Obsidian
+
+1. 보관소 폴더 안에 `.obsidian/plugins/mdv/` 폴더를 만듭니다.
+2. `packages/obsidian/dist`의 `main.js`와 `manifest.json`을 그 폴더에 넣습니다.
+3. Obsidian의 **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 켭니다. 목록에 없으면 Obsidian을 다시 띄웁니다.
+
+### 명령줄
+
+설치할 것은 없습니다. 만들어진 파일을 Node.js로 실행합니다.
 
 ```sh
-npm run check     # 타입 검사, 린트, 테스트, 의존 규칙 검사
-npm run build     # 확장, 플러그인, 명령줄 도구, 가이드를 빌드
-npm run guide     # 가이드와 플레이그라운드만 다시 만든다
+node packages/cli/dist/mdv.mjs convert 문서.md            # 문서_converted.html
+node packages/cli/dist/mdv.mjs convert 문서.md --md       # 문서_converted.md
+node packages/cli/dist/mdv.mjs convert 문서.md --image    # 블록마다 SVG와 PNG
+node packages/cli/dist/mdv.mjs convert 그림.mdv --image   # 단독 파일 하나를 이미지로
 ```
+
+## 삭제
+
+삭제해도 문서는 그대로입니다. `mdv` 블록은 다시 평범한 코드 블록으로 보입니다.
+
+- **VS Code**: 확장 보기(`Cmd+Shift+X` 또는 `Ctrl+Shift+X`)에서 **MD Visual Block**을 찾아 **제거**를 누릅니다.
+- **Obsidian**: **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 끄고, 보관소의 `.obsidian/plugins/mdv/` 폴더를 지웁니다.
+- **명령줄**: 받은 저장소 폴더를 지웁니다. 다른 곳에 설치되는 것은 없습니다.
+
+도구가 만든 파일은 함께 지워지지 않습니다. 필요 없으면 직접 지웁니다.
+
+- 문서 옆의 변환본: `이름_converted.html`, `이름_converted.md`
+- 저장한 이미지: `이름-mdv-N.svg`, `이름-mdv-N.png`, 단독 파일의 `이름.svg`, `이름.png`
+
+VS Code와 Obsidian은 변환본이 있는 문서를 저장할 때 변환본을 다시 만듭니다. 변환본 파일을 지우면 그만둡니다.
+
+## 더 읽을 것
+
+- [사용 가이드](docs/guide/usage.md): 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
+- [문법 가이드](docs/guide/syntax.md): 종류, 속성, 표, 양식, 진단 번호
+- [예제](examples): `showcase.md`, `table.md`, `reference.md`
 
 ## 라이선스
 
