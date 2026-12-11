@@ -11,6 +11,7 @@ import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
 import { convertedPath, readImageInfo } from '@mdv/markdown';
 import { toPng as renderPng } from './png';
+import { serialRunner } from './serial';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
 
 const USAGE = `사용법: mdv convert <파일>... [--md] [--image] [--block N[,N...]] [--line L] [--watch]
@@ -160,11 +161,11 @@ if (flags.has('--watch')) {
   for (const file of files) {
     let timer: NodeJS.Timeout | undefined;
     // 앞선 실행이 끝난 뒤에 다음 실행을 시작한다. 겹치면 늦게 끝난 오래된 결과가 마지막에 저장될 수 있다
-    let pending: Promise<void> = Promise.resolve();
+    const enqueue = serialRunner();
     watch(file, () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        pending = pending.then(() => run(file));
+        void enqueue(() => run(file));
       }, 150);
     });
   }
