@@ -8,6 +8,7 @@ export const rows: KindDefinition = {
   countsAsDepth: false,
   shape: false,
   flow: 'column',
+  defaultStack: true,
   anchor: rectAnchor,
   draw: () => '',
   helpExample: 'rows\n  box 위\n  box 아래',
