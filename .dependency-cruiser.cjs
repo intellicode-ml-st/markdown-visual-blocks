@@ -13,6 +13,8 @@ const MARKDOWN = '^packages/markdown/src/';
 /** Obsidian 어댑터 */
 const OBSIDIAN = '^packages/obsidian/src/';
 const STAGES = '^packages/engine/src/stages/';
+/** 개발 도구. 제품에 싣지 않는다 (architecture.md "개발 도구로 더해진 것: 개발용 미리보기") */
+const TOOLS = '^tools/';
 
 module.exports = {
   forbidden: [
@@ -85,6 +87,20 @@ module.exports = {
       severity: 'error',
       from: { pathNot: OBSIDIAN },
       to: { path: '^obsidian$' },
+    },
+    {
+      name: 'rule8-packages-do-not-know-tools',
+      comment: '의존 규칙 8: 제품 패키지는 개발 도구를 가져다 쓰지 않는다',
+      severity: 'error',
+      from: { path: '^packages/' },
+      to: { path: TOOLS },
+    },
+    {
+      name: 'rule8-tools-engine-only-through-entry',
+      comment: '의존 규칙 8: 개발 도구는 엔진을 엔진 진입점으로만 쓴다 (규칙 3과 같은 뜻)',
+      severity: 'error',
+      from: { path: TOOLS },
+      to: { path: ENGINE, pathNot: '^packages/engine/src/index\\.ts$' },
     },
     {
       name: 'rule7-engine-has-no-file-access-or-runtime-deps',

@@ -19,6 +19,7 @@ const SOURCES = [
   'packages/vscode/src',
   'packages/obsidian/src',
   'packages/cli/src',
+  'tools',
 ];
 
 const fail = (code, message) => {
