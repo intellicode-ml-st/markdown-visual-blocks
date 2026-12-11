@@ -1,0 +1,132 @@
+/**
+ * 플레이그라운드. 왼쪽에 적으면 오른쪽에 바로 그린다.
+ * 미리보기와 같은 연결부(Markdown 처리)와 화면 실행부를 브라우저 안에서 그대로 돌린다.
+ */
+import MarkdownIt from 'markdown-it';
+import { convertDocument, convertedPage, mountAll, refitAll, watch } from '../../packages/web/src/index';
+import { extendMarkdownIt } from '../../packages/markdown/src/index';
+
+interface Example {
+  label: string;
+  source: string;
+}
+
+const STORE = 'mdv-playground';
+const md = extendMarkdownIt(new MarkdownIt({ html: false, linkify: true }));
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const input = $<HTMLTextAreaElement>('pg-input');
+const output = $('pg-out');
+const picker = $<HTMLSelectElement>('pg-examples-list');
+const status = $('pg-status');
+const examples = JSON.parse($('pg-examples').textContent ?? '[]') as Example[];
+
+/** 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다 */
+const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
+
+function draw(): void {
+  const text = input.value;
+  try {
+    if (isDocument(text)) {
+      output.innerHTML = md.render(text);
+      status.textContent = 'Markdown 문서로 읽었습니다. 줄 번호는 문서 기준입니다.';
+    } else {
+      // 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다
+      output.innerHTML = md
+        .render('`````mdv\n' + text + '\n`````\n')
+        .replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
+      status.textContent = '블록 하나의 내용으로 읽었습니다. ```mdv 울타리를 적으면 문서로 읽습니다.';
+    }
+    mountAll(document);
+  } catch (error) {
+    output.textContent = String(error);
+  }
+}
+
+let timer = 0;
+function changed(): void {
+  window.clearTimeout(timer);
+  timer = window.setTimeout(() => {
+    draw();
+    try {
+      localStorage.setItem(STORE, input.value);
+    } catch {
+      // 저장소를 못 쓰는 환경에서는 저장만 건너뛴다
+    }
+  }, 150);
+}
+
+function load(text: string): void {
+  input.value = text;
+  draw();
+}
+
+examples.forEach((example, i) => {
+  const option = document.createElement('option');
+  option.value = String(i);
+  option.textContent = example.label;
+  picker.appendChild(option);
+});
+picker.addEventListener('change', () => {
+  const example = examples[Number(picker.value)];
+  if (example) load(example.source);
+  picker.value = '';
+});
+
+input.addEventListener('input', changed);
+input.addEventListener('keydown', (event) => {
+  // Tab 은 공백 두 칸. 문법이 탭 문자를 받지 않는다
+  if (event.key !== 'Tab' || event.shiftKey) return;
+  event.preventDefault();
+  input.setRangeText('  ', input.selectionStart, input.selectionEnd, 'end');
+  changed();
+});
+
+$('pg-link').addEventListener('click', () => {
+  const url = `${location.href.split('#')[0]}#src=${encodeURIComponent(input.value)}`;
+  history.replaceState(null, '', url);
+  void navigator.clipboard?.writeText(url).then(
+    () => (status.textContent = '이 내용을 여는 주소를 복사했습니다.'),
+    () => (status.textContent = '주소 창의 주소를 복사해 쓰십시오.'),
+  );
+});
+
+/** 지금 내용을 HTML 파일 하나로 내려받는다. 전용 블록은 그림으로 들어간다 (ADR-024) */
+$('pg-convert').addEventListener('click', () => {
+  const text = input.value;
+  const source = isDocument(text) ? text : '`````mdv\n' + text + '\n`````\n';
+  status.textContent = '변환하는 중입니다.';
+  convertDocument(document, md.render(source))
+    .then(({ html, warnings }) => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([convertedPage('playground', html)], { type: 'text/html' }));
+      link.download = 'playground_converted.html';
+      link.click();
+      URL.revokeObjectURL(link.href);
+      status.textContent = `playground_converted.html 을 내려받았습니다.${warnings > 0 ? ` (경고 ${warnings}건)` : ''}`;
+    })
+    .catch((error: unknown) => (status.textContent = `변환하지 못했습니다. ${String(error)}`));
+});
+
+function initial(): string {
+  const hash = /^#src=(.*)$/s.exec(location.hash);
+  if (hash) {
+    try {
+      return decodeURIComponent(hash[1] ?? '');
+    } catch {
+      // 깨진 주소는 무시한다
+    }
+  }
+  try {
+    const saved = localStorage.getItem(STORE);
+    if (saved) return saved;
+  } catch {
+    // 위와 같다
+  }
+  return examples[0]?.source ?? 'box 안녕하세요';
+}
+
+watch(document);
+window.addEventListener('resize', () => refitAll(document));
+window.addEventListener('hashchange', () => load(initial()));
+load(initial());

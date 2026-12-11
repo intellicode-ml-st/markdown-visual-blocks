@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import { findSlots, render } from '@mdv/engine';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { composeSvg } from '../src/capture';
+import { convertDocument } from '../src/convert';
+import { configure, mountAll, resultOf } from '../src/mount';
+
+const esc = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+/** 미리보기 연결부가 만드는 블록 자리와 같은 HTML */
+function blockHtml(id: string, line: number, source: string): string {
+  const fragments = findSlots([{ id, source, startLine: line }])
+    .map((s) => `<div data-mdv-slot="${s.slotId}" data-mdv-kind="${s.kind}"><p>${esc(s.source)}</p></div>`)
+    .join('');
+  return (
+    `<div class="mdv-block" data-mdv-id="${id}" data-mdv-line="${line}" data-mdv-source="${esc(source)}">` +
+    `<div class="mdv-source"><pre><code>${esc(source)}</code></pre></div>` +
+    `<div class="mdv-fragments" hidden>${fragments}</div></div>`
+  );
+}
+
+const svgOf = (wrapper: Element): string => wrapper.querySelector('.mdv-host')?.shadowRoot?.innerHTML ?? '';
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  configure({});
+});
+
+describe('문서 변환은 화면 실행부의 전체 설정을 바꾸지 않는다', () => {
+  const page = `<h1>제목</h1>${blockHtml('b2', 3, 'box 가')}<p>글</p>`;
+
+  it('변환하는 동안 다시 그려진 미리보기는 호스트의 색으로 그려진다', async () => {
+    document.body.innerHTML = blockHtml('b2', 3, 'box 가');
+    const preview = document.body.firstElementChild as HTMLElement;
+    mountAll(document);
+    expect(svgOf(preview)).toContain('currentColor');
+
+    const converting = convertDocument(document, page);
+    // 변환이 기다리는 사이에 미리보기의 내용이 바뀌어 다시 그려진다
+    preview.dataset.mdvSource = 'box 나';
+    mountAll(document);
+    expect(svgOf(preview)).toContain('currentColor');
+    expect(svgOf(preview)).not.toContain('#222222');
+
+    const { html } = await converting;
+    // 변환본은 고정한 색이다
+    expect(html).toContain('mdv-figure');
+    expect(html).toContain('#222222');
+    expect(html).not.toContain('currentColor');
+    // 미리보기는 그대로다
+    expect(svgOf(preview)).toContain('currentColor');
+  });
+
+  it('두 변환이 겹쳐도, 끝난 뒤의 미리보기는 호스트의 색이다', async () => {
+    const [first, second] = await Promise.all([
+      convertDocument(document, page),
+      convertDocument(document, page),
+    ]);
+    expect(first.html).toContain('#222222');
+    expect(second.html).toBe(first.html);
+
+    document.body.innerHTML = blockHtml('b2', 3, 'box 다');
+    mountAll(document);
+    expect(svgOf(document.body.firstElementChild!)).toContain('currentColor');
+  });
+
+  it('문서 전체를 그리는 실행은 재는 자리의 복사본을 건드리지 않는다', async () => {
+    document.body.innerHTML = blockHtml('b2', 3, 'box 가');
+    mountAll(document);
+    const converting = convertDocument(document, page);
+    const copies = Array.from(document.querySelectorAll<HTMLElement>('.mdv-block')).slice(1);
+    expect(copies).toHaveLength(1);
+    const before = resultOf(copies[0]!);
+    // 문서 전체를 억지로 다시 그려도 복사본의 결과는 그대로다
+    mountAll(document, new Set(Array.from(document.querySelectorAll<HTMLElement>('.mdv-block'))));
+    expect(resultOf(copies[0]!)).toBe(before);
+    expect(svgOf(copies[0]!)).not.toContain('currentColor');
+    await converting;
+  });
+});
+
+describe('그림에 칸의 내용을 넣기', () => {
+  it('칸 내용의 $ 표기가 그대로 남는다', () => {
+    const source = 'md\n  값';
+    const block = render({ blocks: [{ id: 'b', source, startLine: 1 }], mode: 'embedded' }).blocks[0]!;
+    expect(block.slots).toHaveLength(1);
+    const texts = ['$$x^2$$', "가 $& 나 $' 다 $` 라", '$1 $<name>'];
+    for (const text of texts) {
+      const slot = document.createElement('div');
+      const body = document.createElement('div');
+      body.textContent = text;
+      slot.appendChild(body);
+      const svg = composeSvg(block, new Map([[block.slots[0]!.slotId, slot]]));
+      expect(svg, text).toContain(
+        `>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>`,
+      );
+      expect(svg.match(/<\/svg>/g), text).toHaveLength(1);
+      expect(svg.endsWith('</svg>')).toBe(true);
+    }
+  });
+});

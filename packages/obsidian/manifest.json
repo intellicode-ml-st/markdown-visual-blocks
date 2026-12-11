@@ -1,0 +1,9 @@
+{
+  "id": "mdv",
+  "name": "MD Visual Block",
+  "version": "0.0.1",
+  "minAppVersion": "1.4.0",
+  "description": "Markdown 코드 블록 안에서 영역 분할 배치와 개념 도식을 그린다",
+  "author": "local",
+  "isDesktopOnly": false
+}

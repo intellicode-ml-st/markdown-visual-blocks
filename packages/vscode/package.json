@@ -1,0 +1,55 @@
+{
+  "name": "mdv",
+  "displayName": "MD Visual Block",
+  "description": "Markdown 코드 블록 안에서 영역 분할 배치와 개념 도식을 그린다",
+  "version": "0.0.1",
+  "publisher": "local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onLanguage:mdv"
+  ],
+  "contributes": {
+    "markdown.markdownItPlugins": true,
+    "markdown.previewScripts": [
+      "./dist/preview.js"
+    ],
+    "languages": [
+      {
+        "id": "mdv",
+        "aliases": [
+          "MD Visual Block"
+        ],
+        "extensions": [
+          ".mdv"
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "mdv.buildFile",
+        "title": "MDV: 단독 파일을 이미지로 빌드"
+      },
+      {
+        "command": "mdv.saveBlockImage",
+        "title": "MDV: 커서가 있는 블록을 이미지로 저장"
+      },
+      {
+        "command": "mdv.convertDocument",
+        "title": "MDV: 문서를 HTML로 변환"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@mdv/engine": "*",
+    "@mdv/markdown": "*",
+    "@mdv/web": "*"
+  }
+}

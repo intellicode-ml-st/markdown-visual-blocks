@@ -1,0 +1,9 @@
+/**
+ * 문서 공통부. Markdown 원문을 다루는 것 중 호스트와 화면을 모르는 것들이다.
+ * 어댑터들(VS Code, Obsidian, 명령줄)과 가이드 도구가 함께 쓴다.
+ */
+export { extendMarkdownIt, LANGUAGE, type HookOptions, type MarkdownItLike } from './hook';
+export { findBlocks, type FoundBlock } from './fences';
+export { readImageInfo } from './imageSize';
+export { convertedPath } from './converted';
+export { diagnose, type Diagnosis } from './diagnose';

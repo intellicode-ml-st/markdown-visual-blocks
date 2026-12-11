@@ -1,0 +1,10 @@
+{
+  "name": "@mdv/obsidian",
+  "version": "0.0.1",
+  "private": true,
+  "devDependencies": {
+    "@mdv/engine": "*",
+    "@mdv/markdown": "*",
+    "@mdv/web": "*"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.vsix
+.DS_Store
+.vsc
+
+# 시험 보관소에 복사해 둔 빌드 결과와 Obsidian 의 화면 상태
+obsidian-test-vault/.obsidian/plugins/mdv/main.js
+obsidian-test-vault/.obsidian/workspace*.json
+# 확인하다 생긴 변환본
+*_converted.html
+*_converted.md

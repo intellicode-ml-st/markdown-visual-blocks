@@ -1,0 +1,394 @@
+:root {
+  --bg: #ffffff;
+  --fg: #24292f;
+  --muted: #57606a;
+  --line: #d8dee4;
+  --soft: #f6f8fa;
+  --accent: #0969da;
+  color-scheme: light;
+}
+/* 화면 모드는 머리의 스크립트가 data-theme 으로 정한다: 저장해 둔 선택, 없으면 시스템 설정 */
+:root[data-theme='dark'] {
+  --bg: #0d1117;
+  --fg: #e6edf3;
+  --muted: #9da7b3;
+  --line: #30363d;
+  --soft: #161b22;
+  --accent: #58a6ff;
+  color-scheme: dark;
+}
+.theme {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+nav .theme {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 16px;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    15px/1.65 system-ui,
+    -apple-system,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+}
+nav {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 250px;
+  overflow-y: auto;
+  padding: 20px 14px;
+  border-right: 1px solid var(--line);
+  background: var(--soft);
+}
+nav a {
+  display: block;
+  color: var(--fg);
+  text-decoration: none;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+nav a:hover {
+  background: var(--line);
+}
+.brand {
+  font-weight: 700;
+  font-size: 16px;
+  padding: 0 8px 10px;
+}
+.pages {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pages a {
+  flex: 1;
+  text-align: center;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  padding: 5px 4px;
+}
+.pages a.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.toc a {
+  font-size: 13.5px;
+}
+.toc a.l3 {
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+main {
+  margin-left: 250px;
+  padding: 28px 40px 120px;
+  max-width: 1180px;
+}
+h1 {
+  font-size: 28px;
+  margin: 0 0 8px;
+}
+h2 {
+  font-size: 21px;
+  margin: 48px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+h3 {
+  font-size: 16.5px;
+  margin: 28px 0 8px;
+}
+p,
+ul,
+ol {
+  margin: 8px 0;
+}
+a {
+  color: var(--accent);
+}
+code {
+  font:
+    13px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+main > pre {
+  margin: 10px 0;
+}
+table {
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 14px;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--soft);
+}
+blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 4px solid var(--accent);
+  background: var(--soft);
+  border-radius: 0 6px 6px 0;
+}
+blockquote p {
+  margin: 4px 0;
+}
+/* 가이드에서는 숨긴 정의 블록도 적은 것을 보여 준다 */
+.doc .mdv-block[data-mdv-hidden] {
+  display: grid !important;
+}
+.doc .mdv-block[data-mdv-hidden]::after {
+  content: '숨긴 정의 블록입니다. 문서에서는 이 자리가 보이지 않습니다.';
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13.5px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+/* 예제: 왼쪽에 적은 것, 오른쪽에 그려진 것 */
+.doc .mdv-block {
+  display: grid;
+  grid-template-columns: minmax(260px, 5fr) minmax(0, 7fr);
+  gap: 14px;
+  align-items: start;
+  margin: 12px 0 20px;
+}
+.doc .mdv-block .mdv-source {
+  display: block !important;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.doc .mdv-block .mdv-view {
+  grid-column: 2;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  margin-bottom: 0 !important;
+}
+.doc .mdv-block .mdv-warnings,
+.doc .mdv-block .mdv-help {
+  grid-column: 2;
+}
+.mdv-slot-body > :first-child {
+  margin-top: 0;
+}
+.mdv-slot-body > :last-child {
+  margin-bottom: 0;
+}
+.mdv-slot h1,
+.mdv-slot h2,
+.mdv-slot h3 {
+  border: 0;
+  padding: 0;
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.mdv-slot code {
+  color: inherit;
+}
+@media (max-width: 900px) {
+  nav {
+    position: static;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  main {
+    margin-left: 0;
+    padding: 20px 16px 80px;
+  }
+  .doc .mdv-block {
+    grid-template-columns: 1fr;
+  }
+  .doc .mdv-block .mdv-source,
+  .mdv-block .mdv-view,
+  .doc .mdv-block .mdv-warnings {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+/* 예제에서 플레이그라운드로 */
+.mdv-source {
+  position: relative;
+}
+.try {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 12px;
+  text-decoration: none;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mdv-source:hover .try,
+.try:focus {
+  opacity: 1;
+}
+/* 플레이그라운드 */
+body.pg {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pg-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  flex-wrap: wrap;
+}
+.pg-bar .brand {
+  padding: 0;
+}
+.pg-bar .pages {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.pg-bar .pages a {
+  flex: none;
+  padding: 4px 12px;
+  color: var(--fg);
+  text-decoration: none;
+  border-radius: 6px;
+}
+.pg-bar select,
+.pg-bar button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  max-width: 260px;
+}
+.pg-bar button {
+  cursor: pointer;
+}
+#pg-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pg-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) 3fr;
+}
+#pg-input {
+  resize: none;
+  border: 0;
+  border-right: 1px solid var(--line);
+  outline: 0;
+  padding: 14px 16px;
+  background: var(--soft);
+  color: var(--fg);
+  font:
+    13.5px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.pg-out {
+  overflow: auto;
+  padding: 18px 22px 60px;
+}
+.pg-out .mdv-view {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.pg-out .mdv-block {
+  margin-bottom: 18px;
+}
+.pg-out .mdv-block[data-mdv-hidden] {
+  display: block !important;
+}
+.pg-out .mdv-block[data-mdv-hidden] .mdv-source {
+  display: none;
+}
+.pg-out .mdv-block[data-mdv-hidden]::after {
+  content: '숨긴 정의 블록 (문서에서는 보이지 않습니다)';
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  body.pg {
+    height: auto;
+    overflow: auto;
+  }
+  .pg-panes {
+    grid-template-columns: 1fr;
+  }
+  #pg-input {
+    min-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+/* 옆 목차의 쪽 이동은 세로로 쌓는다. 셋이 한 줄에 들어가지 않는다 */
+nav .pages {
+  flex-direction: column;
+}

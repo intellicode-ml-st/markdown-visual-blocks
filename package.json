@@ -1,0 +1,39 @@
+{
+  "name": "mdv-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "node packages/vscode/esbuild.mjs && node packages/cli/esbuild.mjs && node packages/obsidian/esbuild.mjs && node tools/guide/build.mjs",
+    "convert": "node packages/cli/dist/mdv.mjs convert",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint packages tools",
+    "format": "prettier --write \"packages/**/*.{ts,mjs,json}\"",
+    "arch": "depcruise --config .dependency-cruiser.cjs -- packages/engine/src packages/web/src packages/markdown/src packages/vscode/src packages/obsidian/src packages/cli/src",
+    "arch:canary": "node tools/arch-canary.mjs",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run arch && npm run arch:canary",
+    "guide": "node tools/guide/build.mjs",
+    "package": "npm run build && cd packages/vscode && vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../mdv.vsix"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.11",
+    "@types/vscode": "1.90",
+    "@vscode/vsce": "^4.1.1",
+    "dependency-cruiser": "^18.9.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "fast-check": "^4.11.0",
+    "happy-dom": "^21.0.4",
+    "markdown-it": "^15.0.3",
+    "obsidian": "^1.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,132 @@
+import MarkdownIt from 'markdown-it';
+import { describe, expect, it } from 'vitest';
+import { convertMarkdown, imagePaths, pickBlocks, renderImages } from '../src/convert';
+
+const F = '```';
+const doc = (...blocks: string[]): string =>
+  ['# 제목', '', ...blocks.flatMap((b) => [`${F}mdv`, b, F, '', '사이 글', '']), `${F}js`, 'x', F].join('\n');
+
+describe('명령줄의 문서 변환', () => {
+  it('md 형식: 블록 자리에 그림이 한 줄로 들어가고 나머지는 그대로다', () => {
+    const out = convertMarkdown(doc('cols\n  box 가\n  box 나'), 'md');
+    expect(out.figures).toBe(1);
+    expect(out.markdown).not.toContain(`${F}mdv`);
+    expect(out.markdown).toContain(`${F}js\nx\n${F}`);
+    const line = out.markdown.split('\n').find((l) => l.startsWith('<div class="mdv-figure"><svg'))!;
+    expect(line.endsWith('</svg></div>')).toBe(true);
+    // 그림 줄의 앞뒤는 빈 줄이다. Markdown 이 HTML 덩어리로 읽는다
+    const lines = out.markdown.split('\n');
+    const at = lines.indexOf(line);
+    expect([lines[at - 1], lines[at + 1]]).toEqual(['', '']);
+    expect(out.finish(out.markdown)).toBe(out.markdown);
+  });
+
+  it('html 형식: 자리 표시를 두었다가 본문을 바꾼 뒤 그림으로 바꾼다', () => {
+    const out = convertMarkdown(doc('box 가', 'box 나'), 'html');
+    expect(out.markdown).toContain('<!--mdv-figure-0-->');
+    expect(out.markdown).toContain('<!--mdv-figure-1-->');
+    const body = out.finish('<p>a</p><!--mdv-figure-1--><!--mdv-figure-9-->');
+    expect(body).toMatch(/^<p>a<\/p><div class="mdv-figure"><svg .*<\/svg><\/div><!--mdv-figure-9-->$/);
+  });
+
+  it('숨긴 블록은 빠지고, 그리지 못한 블록은 코드 블록으로 남으며 경고가 나온다', () => {
+    const out = convertMarkdown(
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow'),
+      'md',
+    );
+    expect(out.markdown).not.toContain('define 카드');
+    expect(out.markdown).toContain('김');
+    // 설정 블록은 그림이 아니다. 원문 그대로 남는다
+    expect(out.markdown).toContain(`${F}mdv\nconfig\nfill: lightyellow\n${F}`);
+    expect(out.figures).toBe(1);
+    const bad = convertMarkdown(doc('box 가\n없는종류 나'), 'md');
+    expect(bad.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('같은 입력에는 글자 단위로 같은 결과를 낸다', () => {
+    const text = doc('table\n  | 가 | 나 |\n  | 1 | 2 |');
+    expect(convertMarkdown(text, 'html').finish('<!--mdv-figure-0-->')).toBe(
+      convertMarkdown(text, 'html').finish('<!--mdv-figure-0-->'),
+    );
+  });
+
+  it('블록이 쓰는 로컬 이미지의 경로만 고른다', () => {
+    expect(imagePaths(doc('cols\n  image ./a.png\n  image https://x.test/b.png\n  image ./a.png'))).toEqual([
+      './a.png',
+    ]);
+  });
+
+  it('이미지: 블록마다 그림 한 장이고, 문서의 정의와 설정이 적용된다', () => {
+    const all = renderImages(
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow', 'box 가'),
+    );
+    expect(all.map((b) => [b.number, b.from, Boolean(b.svg)])).toEqual([
+      [1, 3, false],
+      [2, 11, true],
+      [3, 18, false],
+      [4, 25, true],
+    ]);
+    expect(all[1]!.svg).toContain('김');
+    // 설정의 채움색이 다른 블록에 걸린다
+    expect(all[3]!.svg).toContain('#fff6c9');
+  });
+
+  it('이미지: 번호나 줄로 블록을 고른다. 고르지 않으면 전부다', () => {
+    const all = renderImages(doc('box 가', 'box 나', 'box 다'));
+    expect(pickBlocks(all, [], undefined).map((b) => b.number)).toEqual([1, 2, 3]);
+    expect(pickBlocks(all, [3, 1], undefined).map((b) => b.number)).toEqual([1, 3]);
+    expect(pickBlocks(all, [], all[1]!.from + 1).map((b) => b.number)).toEqual([2]);
+    expect(pickBlocks(all, [], 1)).toEqual([]);
+  });
+
+  it('이미지: 단독 파일은 글 전체가 블록 하나다', () => {
+    const all = renderImages('cols\n  box 가\n  box 나', {}, true);
+    expect(all).toHaveLength(1);
+    expect(all[0]!.svg).toContain('<svg');
+    expect([all[0]!.from, all[0]!.to]).toEqual([1, 3]);
+  });
+});
+
+describe('인용문과 목록 안의 블록', () => {
+  const F = '```';
+  const figuresIn = (html: string): number => (html.match(/class="mdv-figure"/g) ?? []).length;
+
+  it('인용문 안의 블록은 인용문 안에 그림으로 남는다', () => {
+    const text = `> 글\n>\n> ${F}mdv\n> box 가\n> ${F}\n>\n> 끝`;
+    const { markdown, figures } = convertMarkdown(text, 'md');
+    expect(figures).toBe(1);
+    expect(markdown.split('\n').every((line) => line.startsWith('>'))).toBe(true);
+    const html = new MarkdownIt({ html: true }).render(markdown);
+    expect(html).toMatch(/<blockquote>[\s\S]*mdv-figure[\s\S]*끝[\s\S]*<\/blockquote>/);
+    expect(html).not.toContain('<pre>');
+  });
+
+  it('목록 안의 블록은 그 항목 안에 남고 목록이 끊기지 않는다', () => {
+    const text = `1. 하나\n\n   ${F}mdv\n   box 가\n   ${F}\n\n2. 둘\n\n- ${F}mdv\n  box 나\n  ${F}\n- 끝`;
+    const { markdown, figures } = convertMarkdown(text, 'md');
+    expect(figures).toBe(2);
+    const html = new MarkdownIt({ html: true }).render(markdown);
+    expect(html.match(/<ol>/g)).toHaveLength(1);
+    expect(html).toMatch(/<li>\s*<p>하나<\/p>\s*<div class="mdv-figure">/);
+    expect(html).toMatch(/<ul>\s*<li>\s*<div class="mdv-figure">/);
+    expect(figuresIn(html)).toBe(2);
+    expect(html).not.toContain('<pre>');
+  });
+
+  it('HTML 형식에서도 자리 표시가 같은 자리에 놓인다', () => {
+    const text = `> ${F}mdv\n> box 가\n> ${F}`;
+    const { markdown, finish } = convertMarkdown(text, 'html');
+    const html = finish(new MarkdownIt({ html: true }).render(markdown));
+    expect(html).toMatch(/<blockquote>\s*<div class="mdv-figure"><svg/);
+  });
+
+  it('블록 번호와 줄로 고를 때도 찾는다', () => {
+    const text = `> ${F}mdv\n> box 가\n> ${F}\n\n- 항목\n\n  ${F}mdv\n  box 나\n  ${F}`;
+    const all = renderImages(text, {});
+    expect(all.map((b) => [b.number, b.from, b.to])).toEqual([
+      [1, 1, 3],
+      [2, 7, 9],
+    ]);
+    expect(all.every((b) => b.svg !== undefined)).toBe(true);
+  });
+});

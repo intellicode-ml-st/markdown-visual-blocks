@@ -1,0 +1,8 @@
+ratio: 16:9
+rows
+  text 3분기 실험 결과 @15%
+  cols
+    image ./fig-a.png @50%
+    rows
+      image ./fig-b.png
+      image ./fig-c.png

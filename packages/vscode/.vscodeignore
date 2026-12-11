@@ -1,0 +1,5 @@
+src/**
+test/**
+esbuild.mjs
+dist/**/*.map
+node_modules/**

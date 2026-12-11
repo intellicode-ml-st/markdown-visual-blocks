@@ -1,0 +1,14 @@
+{
+  "name": "@mdv/cli",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mdv": "dist/mdv.mjs"
+  },
+  "devDependencies": {
+    "@mdv/engine": "*",
+    "@mdv/markdown": "*",
+    "@mdv/web": "*"
+  }
+}

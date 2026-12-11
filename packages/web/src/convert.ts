@@ -1,0 +1,99 @@
+/**
+ * 문서 변환: 호스트가 그린 문서(HTML)에서 전용 블록을 그림으로 바꾼다 (ADR-024).
+ * 화면이 있는 곳이면 어디서나 같은 방식으로 돈다: VS Code 의 결과 창, 플레이그라운드, 다른 호스트의 어댑터.
+ * 호스트를 모른다. 문서의 HTML 을 받아 HTML 을 돌려줄 뿐이다 (의존 규칙 2).
+ */
+import { formatWarning } from '@mdv/engine';
+import { composeSvg, FRAGMENT_CLASS, FRAGMENT_CSS } from './capture';
+import { BLOCK_SELECTOR, mountAll, resultOf, type MountOptions } from './mount';
+
+/** 늦게 읽히는 이미지가 자리를 다시 잡을 때까지 기다리는 시간 */
+const SETTLE_MS = 400;
+
+/**
+ * 호스트가 그린 문서를 재는 자리에 놓고, 고정한 색으로 그린다.
+ * whole: 문서 전체를 놓는다. 아니면 전용 블록만 놓는다.
+ * 돌려준 work 는 쓰고 나서 지운다. 화면 실행부의 전체 설정은 바꾸지 않는다
+ */
+export async function stageDocument(
+  doc: Document,
+  html: string,
+  whole: boolean,
+): Promise<{ work: HTMLElement; lines: string[] }> {
+  if (!doc.getElementById('mdv-fragment-css')) {
+    const style = doc.createElement('style');
+    style.id = 'mdv-fragment-css';
+    style.textContent = FRAGMENT_CSS;
+    doc.head.appendChild(style);
+  }
+  // 재는 자리. 보이지는 않지만 배치는 되어야 크기를 잴 수 있다
+  const work = doc.createElement('div');
+  work.style.cssText = 'position: absolute; left: -100000px; top: 0; width: 800px;';
+  const rendered = new DOMParser().parseFromString(html, 'text/html');
+  const parts = whole ? rendered.body.childNodes : rendered.querySelectorAll(BLOCK_SELECTOR);
+  parts.forEach((part) => work.appendChild(doc.importNode(part, true)));
+  doc.body.appendChild(work);
+
+  // 블록 안에서, 파일에 넣을 수 없는 이미지(웹 주소, 읽지 못한 파일)는 자리만 남긴다
+  const lines: string[] = [];
+  work.querySelectorAll<HTMLImageElement>(`${BLOCK_SELECTOR} img`).forEach((img) => {
+    if ((img.getAttribute('src') ?? '').startsWith('data:')) return;
+    const name = img.dataset.src ?? img.getAttribute('src') ?? '';
+    const holder = doc.createElement('div');
+    holder.textContent = name;
+    holder.style.cssText =
+      'border: 1.5px dashed #999999; color: #666666; font-size: 12px; padding: 24px 8px; text-align: center;';
+    img.replaceWith(holder);
+    lines.push(`경고: 이미지를 파일에 포함하지 못함: "${name}". 자리만 표시함.`);
+  });
+
+  // 재는 자리만 한 문서로 보고, 이 범위에만 고정한 색을 쓴다.
+  // 화면 실행부의 전체 설정은 건드리지 않는다. 기다리는 동안 미리보기가 다시 그려져도 제 색으로 그려진다
+  const fixed: MountOptions = {
+    colors: 'fixed',
+    prepareClone: (body) => body.classList.add(FRAGMENT_CLASS),
+  };
+  mountAll(doc, new Set(), work, fixed);
+  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+  mountAll(doc, new Set(), work, fixed);
+  return { work, lines };
+}
+
+/**
+ * 문서 전체에서 그려진 블록을 그림으로 바꾼 본문을 돌려준다.
+ * 그리지 못한 블록은 원문 코드 블록으로 남고, 숨긴 블록은 빠진다
+ */
+export async function convertDocument(
+  doc: Document,
+  html: string,
+): Promise<{ html: string; warnings: number }> {
+  const { work, lines } = await stageDocument(doc, html, true);
+  let warnings = lines.length;
+  work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((wrapper) => {
+    const result = resultOf(wrapper);
+    if (!result) return;
+    warnings += result.block.warnings.length;
+    if (result.block.status === 'hidden') {
+      wrapper.remove();
+      return;
+    }
+    if (result.block.status !== 'drawn' || !result.block.svg) return;
+    const figure = doc.createElement('div');
+    figure.className = 'mdv-figure';
+    const parsed = new DOMParser().parseFromString(composeSvg(result.block, result.slots), 'image/svg+xml');
+    figure.appendChild(doc.importNode(parsed.documentElement, true));
+    if (result.block.warnings.length > 0) {
+      const list = doc.createElement('ul');
+      for (const warning of result.block.warnings) {
+        const item = doc.createElement('li');
+        item.textContent = formatWarning(warning);
+        list.appendChild(item);
+      }
+      figure.appendChild(list);
+    }
+    wrapper.replaceWith(figure);
+  });
+  const body = work.innerHTML;
+  work.remove();
+  return { html: body, warnings };
+}

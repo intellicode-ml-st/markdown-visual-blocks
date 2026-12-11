@@ -1,0 +1,10 @@
+title: 요청 처리 흐름
+cols
+  round #user 사용자
+  group #server 서버
+    box #auth 인증
+    box #order 주문 처리
+  circle #db DB
+user -> auth
+auth -> order
+order -> db : 저장

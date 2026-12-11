@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MD 비주얼 블록 — 문법 가이드</title>
+<style>:root {
+  --bg: #ffffff;
+  --fg: #24292f;
+  --muted: #57606a;
+  --line: #d8dee4;
+  --soft: #f6f8fa;
+  --accent: #0969da;
+  color-scheme: light;
+}
+/* 화면 모드는 머리의 스크립트가 data-theme 으로 정한다: 저장해 둔 선택, 없으면 시스템 설정 */
+:root[data-theme='dark'] {
+  --bg: #0d1117;
+  --fg: #e6edf3;
+  --muted: #9da7b3;
+  --line: #30363d;
+  --soft: #161b22;
+  --accent: #58a6ff;
+  color-scheme: dark;
+}
+.theme {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+nav .theme {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 16px;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    15px/1.65 system-ui,
+    -apple-system,
+    'Apple SD Gothic Neo',
+    'Malgun Gothic',
+    sans-serif;
+}
+nav {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 250px;
+  overflow-y: auto;
+  padding: 20px 14px;
+  border-right: 1px solid var(--line);
+  background: var(--soft);
+}
+nav a {
+  display: block;
+  color: var(--fg);
+  text-decoration: none;
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+nav a:hover {
+  background: var(--line);
+}
+.brand {
+  font-weight: 700;
+  font-size: 16px;
+  padding: 0 8px 10px;
+}
+.pages {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 14px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.pages a {
+  flex: 1;
+  text-align: center;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  padding: 5px 4px;
+}
+.pages a.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.toc a {
+  font-size: 13.5px;
+}
+.toc a.l3 {
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+main {
+  margin-left: 250px;
+  padding: 28px 40px 120px;
+  max-width: 1180px;
+}
+h1 {
+  font-size: 28px;
+  margin: 0 0 8px;
+}
+h2 {
+  font-size: 21px;
+  margin: 48px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+h3 {
+  font-size: 16.5px;
+  margin: 28px 0 8px;
+}
+p,
+ul,
+ol {
+  margin: 8px 0;
+}
+a {
+  color: var(--accent);
+}
+code {
+  font:
+    13px/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+main > pre {
+  margin: 10px 0;
+}
+table {
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 14px;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: var(--soft);
+}
+blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 4px solid var(--accent);
+  background: var(--soft);
+  border-radius: 0 6px 6px 0;
+}
+blockquote p {
+  margin: 4px 0;
+}
+/* 가이드에서는 숨긴 정의 블록도 적은 것을 보여 준다 */
+.doc .mdv-block[data-mdv-hidden] {
+  display: grid !important;
+}
+.doc .mdv-block[data-mdv-hidden]::after {
+  content: '숨긴 정의 블록입니다. 문서에서는 이 자리가 보이지 않습니다.';
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13.5px;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+/* 예제: 왼쪽에 적은 것, 오른쪽에 그려진 것 */
+.doc .mdv-block {
+  display: grid;
+  grid-template-columns: minmax(260px, 5fr) minmax(0, 7fr);
+  gap: 14px;
+  align-items: start;
+  margin: 12px 0 20px;
+}
+.doc .mdv-block .mdv-source {
+  display: block !important;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.doc .mdv-block .mdv-view {
+  grid-column: 2;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  margin-bottom: 0 !important;
+}
+.doc .mdv-block .mdv-warnings,
+.doc .mdv-block .mdv-help {
+  grid-column: 2;
+}
+.mdv-slot-body > :first-child {
+  margin-top: 0;
+}
+.mdv-slot-body > :last-child {
+  margin-bottom: 0;
+}
+.mdv-slot h1,
+.mdv-slot h2,
+.mdv-slot h3 {
+  border: 0;
+  padding: 0;
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.mdv-slot code {
+  color: inherit;
+}
+@media (max-width: 900px) {
+  nav {
+    position: static;
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  main {
+    margin-left: 0;
+    padding: 20px 16px 80px;
+  }
+  .doc .mdv-block {
+    grid-template-columns: 1fr;
+  }
+  .doc .mdv-block .mdv-source,
+  .mdv-block .mdv-view,
+  .doc .mdv-block .mdv-warnings {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+/* 예제에서 플레이그라운드로 */
+.mdv-source {
+  position: relative;
+}
+.try {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 12px;
+  text-decoration: none;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mdv-source:hover .try,
+.try:focus {
+  opacity: 1;
+}
+/* 플레이그라운드 */
+body.pg {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pg-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  flex-wrap: wrap;
+}
+.pg-bar .brand {
+  padding: 0;
+}
+.pg-bar .pages {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.pg-bar .pages a {
+  flex: none;
+  padding: 4px 12px;
+  color: var(--fg);
+  text-decoration: none;
+  border-radius: 6px;
+}
+.pg-bar select,
+.pg-bar button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  max-width: 260px;
+}
+.pg-bar button {
+  cursor: pointer;
+}
+#pg-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pg-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) 3fr;
+}
+#pg-input {
+  resize: none;
+  border: 0;
+  border-right: 1px solid var(--line);
+  outline: 0;
+  padding: 14px 16px;
+  background: var(--soft);
+  color: var(--fg);
+  font:
+    13.5px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+.pg-out {
+  overflow: auto;
+  padding: 18px 22px 60px;
+}
+.pg-out .mdv-view {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.pg-out .mdv-block {
+  margin-bottom: 18px;
+}
+.pg-out .mdv-block[data-mdv-hidden] {
+  display: block !important;
+}
+.pg-out .mdv-block[data-mdv-hidden] .mdv-source {
+  display: none;
+}
+.pg-out .mdv-block[data-mdv-hidden]::after {
+  content: '숨긴 정의 블록 (문서에서는 보이지 않습니다)';
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+@media (max-width: 900px) {
+  body.pg {
+    height: auto;
+    overflow: auto;
+  }
+  .pg-panes {
+    grid-template-columns: 1fr;
+  }
+  #pg-input {
+    min-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+/* 옆 목차의 쪽 이동은 세로로 쌓는다. 셋이 한 줄에 들어가지 않는다 */
+nav .pages {
+  flex-direction: column;
+}
+</style>
+<script>(function(){var t;try{t=localStorage.getItem('mdv-guide-theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})()</script>
+</head>
+<body>
+<nav><div class="brand">MD 비주얼 블록</div><div class="pages"><a class="page on" href="syntax.html">문법 가이드</a><a class="page" href="usage.html">사용 가이드</a><a class="page" href="playground.html">플레이그라운드</a></div><button class="theme" id="theme" type="button"></button><div class="toc"><a class="l2" href="#h-2">1. 가장 짧은 예</a><a class="l2" href="#h-3">2. 줄의 세 종류</a><a class="l2" href="#h-4">3. 놓는 방법</a><a class="l3" href="#h-5">rows 와 cols</a><a class="l3" href="#h-6">모으기와 나누기</a><a class="l3" href="#h-7">크기: @크기</a><a class="l3" href="#h-8">고정 화면: ratio</a><a class="l3" href="#h-9">제목: title</a><a class="l2" href="#h-10">4. 도형</a><a class="l3" href="#h-11">긴 글자</a><a class="l3" href="#h-12">여러 줄 글자</a><a class="l2" href="#h-13">5. 내용 영역</a><a class="l3" href="#h-14">md: Markdown</a><a class="l3" href="#h-15">image: 이미지</a><a class="l2" href="#h-16">6. 크기와 여백 조정</a><a class="l2" href="#h-17">7. 색과 테두리</a><a class="l2" href="#h-18">8. 칸 꾸미기</a><a class="l3" href="#h-19">경계선: divider</a><a class="l3" href="#h-20">빈틈 없이: gap 0</a><a class="l3" href="#h-21">칸의 배경과 테두리</a><a class="l3" href="#h-22">스타일: 같은 모양을 한 번만 적기</a><a class="l3" href="#h-23">표 모양</a><a class="l3" href="#h-24">표: table</a><a class="l3" href="#h-25">열 폭을 한 번만 적기: widths</a><a class="l3" href="#h-26">블록 전체의 배경: background</a><a class="l2" href="#h-27">9. 연결선</a><a class="l2" href="#h-28">10. 양식: 모양과 내용을 따로 적기</a><a class="l3" href="#h-29">한 블록 안에서</a><a class="l3" href="#h-30">여러 블록에서 같은 양식 쓰기</a><a class="l3" href="#h-31">블록 안에서 조각을 되풀이하기</a><a class="l3" href="#h-32">정의 블록 숨기기: hide</a><a class="l3" href="#h-33">문서 설정: config</a><a class="l2" href="#h-34">11. 진단 읽기</a><a class="l3" href="#h-35">블록 안에서 문법 보기: /help</a><a class="l2" href="#h-36">12. 종합 예제: 한 장 요약</a><a class="l2" href="#h-37">13. 한눈에 보기</a></div></nav>
+<main class="doc"><h1 id="h-1">문법 가이드</h1>
+<p>Markdown 문서 안에 언어 이름이 <code>mdv</code>인 코드 블록을 두면 그 자리에 그림이 그려집니다. 좌표와 크기는 적지 않습니다. 무엇이 무엇 안에 있는지만 들여쓰기로 적습니다.</p>
+<p>이 페이지의 예제는 모두 왼쪽이 적은 것, 오른쪽이 그려진 것입니다. 오른쪽 그림은 이 문서를 만들 때의 엔진이 실제로 그린 결과입니다. 예제에 마우스를 올리면 나오는 &quot;직접 고쳐 보기&quot;를 누르면 그 예제가 <a href="playground.html">플레이그라운드</a>에서 열립니다.</p>
+<h2 id="h-2">1. 가장 짧은 예</h2>
+<p>도형의 종류를 적고 그 뒤에 글자를 적습니다. <code>cols</code> 아래에 들여쓴 것들은 왼쪽에서 오른쪽으로 놓입니다.</p>
+<div class="mdv-block" data-mdv-id="b10" data-mdv-line="12" data-mdv-source="cols&#10;  box 요청&#10;  box 처리&#10;  box 응답&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 요청
+  box 처리
+  box 응답
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>도형에 <code>#이름</code>을 붙이면 맨 아래에서 화살표로 이을 수 있습니다.</p>
+<div class="mdv-block" data-mdv-id="b19" data-mdv-line="21" data-mdv-source="cols&#10;  box #a 요청&#10;  box #b 처리&#10;  box #c 응답&#10;a -&gt; b&#10;b -&gt; c&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box #a 요청
+  box #b 처리
+  box #c 응답
+a -&gt; b
+b -&gt; c
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-3">2. 줄의 세 종류</h2>
+<p>블록 안의 줄은 세 가지뿐입니다.</p>
+<table>
+<thead>
+<tr>
+<th>줄</th>
+<th>모양</th>
+<th>예</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>오브젝트 줄</td>
+<td><code>종류 #이름 내용 @크기 {속성}</code></td>
+<td><code>box #auth 인증 @30% {fill: lightblue}</code></td>
+</tr>
+<tr>
+<td>속성 줄</td>
+<td><code>키: 값</code></td>
+<td><code>fill: lightblue</code></td>
+</tr>
+<tr>
+<td>연결 줄</td>
+<td><code>이름 -&gt; 이름 : 라벨</code></td>
+<td><code>order -&gt; db : 저장</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>오브젝트 줄에서 꼭 필요한 것은 종류뿐입니다. 나머지는 빼도 되고, 적을 때는 위의 순서를 지킵니다.</li>
+<li>들여쓴 줄은 바로 위의 덜 들여쓴 오브젝트에 속합니다. 들여쓰기는 공백으로 합니다.</li>
+<li>빈 줄과 <code>//</code>로 시작하는 줄은 무시합니다.</li>
+</ul>
+<p>속성은 두 가지로 적을 수 있고 뜻은 같습니다.</p>
+<div class="mdv-block" data-mdv-id="b44" data-mdv-line="46" data-mdv-source="cols&#10;  box 한 줄로 {fill: lightblue, border: dashed}&#10;  box 여러 줄로&#10;    fill: lightblue&#10;    border: dashed&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 한 줄로 {fill: lightblue, border: dashed}
+  box 여러 줄로
+    fill: lightblue
+    border: dashed
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-4">3. 놓는 방법</h2>
+<h3 id="h-5">rows 와 cols</h3>
+<p><code>rows</code>는 위에서 아래로, <code>cols</code>는 왼쪽에서 오른쪽으로 놓습니다. 서로 안에 넣을 수 있습니다.</p>
+<div class="mdv-block" data-mdv-id="b58" data-mdv-line="60" data-mdv-source="cols&#10;  box 왼쪽&#10;  rows&#10;    box 오른쪽 위&#10;    box 오른쪽 아래&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 왼쪽
+  rows
+    box 오른쪽 위
+    box 오른쪽 아래
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>블록 맨 위에 그냥 나열하면 위에서 아래로 놓입니다.</p>
+<div class="mdv-block" data-mdv-id="b68" data-mdv-line="70" data-mdv-source="box 첫째&#10;box 둘째&#10;"><div class="mdv-source"><pre><code class="language-mdv">box 첫째
+box 둘째
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-6">모으기와 나누기</h3>
+<p>자식이 <strong>모두 도형</strong>이면 내용 크기대로 가운데에 모읍니다. 위의 예들이 그렇습니다.</p>
+<p><code>md</code>나 <code>image</code> 같은 <strong>영역이 하나라도 있거나 <code>@크기</code>를 적으면</strong> 자리를 칸으로 나눕니다. 이때는 도형도 자기 칸을 채우고, 같은 줄의 도형은 높이가 같아집니다.</p>
+<div class="mdv-block" data-mdv-id="b79" data-mdv-line="81" data-mdv-source="cols&#10;  box 도형&#10;  md&#10;    영역이 있으면&#10;    칸을 나눕니다.&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 도형
+  md
+    영역이 있으면
+    칸을 나눕니다.
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b79:0" data-mdv-kind="md"><p>영역이 있으면
+칸을 나눕니다.</p>
+</div></div></div>
+<p>기본 동작을 뒤집으려면 <code>arrange</code>를 적습니다. <code>arrange: split</code>은 항상 나누고 <code>arrange: pack</code>은 항상 모읍니다.</p>
+<div class="mdv-block" data-mdv-id="b89" data-mdv-line="91" data-mdv-source="cols {arrange: split}&#10;  box 왼쪽&#10;  box 오른쪽&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {arrange: split}
+  box 왼쪽
+  box 오른쪽
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>나눈 칸 안에서 도형 몇 개만 모으고 싶으면 안쪽 <code>cols</code>나 <code>rows</code>로 한 번 감쌉니다.</p>
+<div class="mdv-block" data-mdv-id="b97" data-mdv-line="99" data-mdv-source="cols&#10;  cols&#10;    box 가&#10;    box 나&#10;  md&#10;    왼쪽 칸 안에서는&#10;    도형 둘이 모입니다.&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  cols
+    box 가
+    box 나
+  md
+    왼쪽 칸 안에서는
+    도형 둘이 모입니다.
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b97:0" data-mdv-kind="md"><p>왼쪽 칸 안에서는
+도형 둘이 모입니다.</p>
+</div></div></div>
+<h3 id="h-7">크기: @크기</h3>
+<p><code>@크기</code>는 부모가 놓는 방향의 크기입니다. <code>cols</code> 안에서는 폭, <code>rows</code> 안에서는 높이입니다. <code>@30%</code>는 비율, <code>@120</code>은 기준 폭 800에서의 크기입니다. 크기를 적지 않은 형제들은 남은 자리를 똑같이 나눕니다.</p>
+<div class="mdv-block" data-mdv-id="b111" data-mdv-line="113" data-mdv-source="cols&#10;  box 30% @30%&#10;  box 나머지의 절반&#10;  box 나머지의 절반&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 30% @30%
+  box 나머지의 절반
+  box 나머지의 절반
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-8">고정 화면: ratio</h3>
+<p>블록 맨 위에 <code>ratio</code>를 적으면 높이가 정해진 화면이 됩니다. 높이를 비율로 나누는 것(<code>rows</code> 안의 <code>@N%</code>)은 이때만 쓸 수 있습니다.</p>
+<div class="mdv-block" data-mdv-id="b122" data-mdv-line="124" data-mdv-source="ratio: 16:9&#10;rows&#10;  text 3분기 실험 결과 @15%&#10;  cols&#10;    box 그림 가 @50%&#10;    rows&#10;      box 그림 나&#10;      box 그림 다&#10;"><div class="mdv-source"><pre><code class="language-mdv">ratio: 16:9
+rows
+  text 3분기 실험 결과 @15%
+  cols
+    box 그림 가 @50%
+    rows
+      box 그림 나
+      box 그림 다
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-9">제목: title</h3>
+<div class="mdv-block" data-mdv-id="b135" data-mdv-line="137" data-mdv-source="title: 요청 처리 흐름&#10;cols&#10;  box 요청&#10;  box 처리&#10;"><div class="mdv-source"><pre><code class="language-mdv">title: 요청 처리 흐름
+cols
+  box 요청
+  box 처리
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-10">4. 도형</h2>
+<table>
+<thead>
+<tr>
+<th>종류</th>
+<th>모양</th>
+<th>자식</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>box</code></td>
+<td>사각형</td>
+<td>받음</td>
+</tr>
+<tr>
+<td><code>round</code></td>
+<td>둥근 사각형</td>
+<td>받음</td>
+</tr>
+<tr>
+<td><code>group</code></td>
+<td>제목이 붙은 테두리. 속이 비어 있음</td>
+<td>받음</td>
+</tr>
+<tr>
+<td><code>circle</code></td>
+<td>원. 글자가 길면 타원. 나눈 칸에 들어가도 늘어나지 않고 칸의 가운데에 놓인다. 크기는 <code>width</code>, <code>height</code>로 바꾼다</td>
+<td>받지 않음</td>
+</tr>
+<tr>
+<td><code>diamond</code></td>
+<td>마름모</td>
+<td>받지 않음</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>테두리 없는 글자</td>
+<td>받지 않음</td>
+</tr>
+</tbody>
+</table>
+<div class="mdv-block" data-mdv-id="b153" data-mdv-line="155" data-mdv-source="cols&#10;  box 사각형&#10;  round 둥근 사각형&#10;  circle 원&#10;  diamond 마름모&#10;  text 글자만&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 사각형
+  round 둥근 사각형
+  circle 원
+  diamond 마름모
+  text 글자만
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p><code>box</code>, <code>round</code>, <code>group</code>은 다른 오브젝트를 담을 수 있습니다. 자식이 있으면 도형의 글자는 위쪽의 제목이 됩니다. 자식은 위에서 아래로 놓이고, 옆으로 놓으려면 안에 <code>cols</code>를 둡니다.</p>
+<div class="mdv-block" data-mdv-id="b164" data-mdv-line="166" data-mdv-source="cols&#10;  group 서버&#10;    box 인증&#10;    box 주문 처리&#10;  group 저장소&#10;    cols&#10;      circle DB&#10;      circle 캐시&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  group 서버
+    box 인증
+    box 주문 처리
+  group 저장소
+    cols
+      circle DB
+      circle 캐시
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>도형 안에 도형을 넣는 깊이는 세 단계까지입니다. 넘으면 경고하고 그립니다.</p>
+<h3 id="h-11">긴 글자</h3>
+<p>글자는 도형의 폭 안에서 줄을 바꿉니다. 한글은 글자 단위, 영문은 단어 단위입니다. 높이가 정해진 자리를 넘으면 잘라 내고 말줄임표를 붙입니다.</p>
+<div class="mdv-block" data-mdv-id="b181" data-mdv-line="183" data-mdv-source="cols&#10;  box 폭을 정하면 글자가 그 안에서 줄을 바꿉니다 {width: 160}&#10;  box 높이까지 정하면 넘는 부분은 잘라 내고 말줄임표를 붙입니다 {width: 160, height: 64}&#10;  box 늘리고 싶으면 overflow 를 grow 로 적습니다 {width: 160, height: 64, overflow: grow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 폭을 정하면 글자가 그 안에서 줄을 바꿉니다 {width: 160}
+  box 높이까지 정하면 넘는 부분은 잘라 내고 말줄임표를 붙입니다 {width: 160, height: 64}
+  box 늘리고 싶으면 overflow 를 grow 로 적습니다 {width: 160, height: 64, overflow: grow}
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-12">여러 줄 글자</h3>
+<p>줄을 직접 나누려면 <code>&quot;&quot;&quot;</code>로 감쌉니다. 그 사이는 문법으로 해석하지 않습니다.</p>
+<div class="mdv-block" data-mdv-id="b192" data-mdv-line="194" data-mdv-source="box&#10;  &quot;&quot;&quot;&#10;  첫째 줄&#10;  둘째 줄 -&gt; 화살표가 아닙니다&#10;  &quot;&quot;&quot;&#10;"><div class="mdv-source"><pre><code class="language-mdv">box
+  &quot;&quot;&quot;
+  첫째 줄
+  둘째 줄 -&gt; 화살표가 아닙니다
+  &quot;&quot;&quot;
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-13">5. 내용 영역</h2>
+<h3 id="h-14">md: Markdown</h3>
+<p><code>md</code> 아래에 들여쓴 것은 전부 일반 Markdown입니다. 문서의 다른 곳과 똑같이 그려집니다.</p>
+<div class="mdv-block" data-mdv-id="b206" data-mdv-line="208" data-mdv-source="cols&#10;  box 실험 조건 @30%&#10;  md&#10;    - 온도 **25도**&#10;    - 반복 `3회`&#10;    - 자세한 것은 [문서](https://example.com)&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 실험 조건 @30%
+  md
+    - 온도 **25도**
+    - 반복 `3회`
+    - 자세한 것은 [문서](https://example.com)
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b206:0" data-mdv-kind="md"><ul>
+<li>온도 <strong>25도</strong></li>
+<li>반복 <code>3회</code></li>
+<li>자세한 것은 <a href="https://example.com">문서</a></li>
+</ul>
+</div></div></div>
+<h3 id="h-15">image: 이미지</h3>
+<p><code>image</code> 뒤에 경로나 웹 주소를 적습니다. 경로는 문서 파일을 기준으로 합니다. 이미지 파일로 만들 때(단독 파일 빌드, 블록 이미지 저장)는 로컬 파일(PNG, JPEG, GIF, SVG)만 그림에 들어가고, 웹 주소는 자리만 표시합니다. 높이가 정해진 칸에서는 칸 안에 비율을 지켜 들어가고, 아니면 그 폭에서의 이미지 높이를 따릅니다.</p>
+<pre><code>cols
+  image ./fig-a.png @40%
+  md
+    그림 설명
+</code></pre>
+<h2 id="h-16">6. 크기와 여백 조정</h2>
+<table>
+<thead>
+<tr>
+<th>속성</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>width</code>, <code>height</code></td>
+<td>오브젝트의 크기</td>
+</tr>
+<tr>
+<td><code>padding</code></td>
+<td>가장자리와 내용 사이. 값 하나(네 변) 또는 둘(세로, 가로)</td>
+</tr>
+<tr>
+<td><code>gap</code></td>
+<td>자식들 사이의 간격</td>
+</tr>
+<tr>
+<td><code>font-size</code></td>
+<td>글자 크기</td>
+</tr>
+<tr>
+<td><code>align</code></td>
+<td>글자의 정렬. <code>left</code>, <code>center</code>, <code>right</code></td>
+</tr>
+<tr>
+<td><code>overflow</code></td>
+<td>넘칠 때 <code>clip</code>(자르기, 기본) 또는 <code>grow</code>(늘리기)</td>
+</tr>
+</tbody>
+</table>
+<p>값 앞에 <code>+</code>나 <code>-</code>를 붙이면 자동으로 계산된 값에서 그만큼 더하거나 뺍니다. 전체를 다시 정하지 않고 조금만 고칠 때 씁니다.</p>
+<div class="mdv-block" data-mdv-id="b239" data-mdv-line="241" data-mdv-source="cols&#10;  box 그대로&#10;  box 폭 +40 {width: +40}&#10;  box 여백 +8 {padding: +8}&#10;  box 글자 +4 {font-size: +4}&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 그대로
+  box 폭 +40 {width: +40}
+  box 여백 +8 {padding: +8}
+  box 글자 +4 {font-size: +4}
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<div class="mdv-block" data-mdv-id="b247" data-mdv-line="249" data-mdv-source="cols {gap: 4}&#10;  box 간격을&#10;  box 좁게&#10;  box 놓습니다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 4}
+  box 간격을
+  box 좁게
+  box 놓습니다
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>블록 맨 위에 적은 <code>gap</code>, <code>padding</code>, <code>font-size</code>는 그 블록 전체의 기본이 됩니다.</p>
+<div class="mdv-block" data-mdv-id="b256" data-mdv-line="258" data-mdv-source="font-size: 12&#10;gap: 8&#10;cols&#10;  box 작게&#10;  box 촘촘하게&#10;"><div class="mdv-source"><pre><code class="language-mdv">font-size: 12
+gap: 8
+cols
+  box 작게
+  box 촘촘하게
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-17">7. 색과 테두리</h2>
+<table>
+<thead>
+<tr>
+<th>속성</th>
+<th>뜻</th>
+<th>값</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fill</code></td>
+<td>채움색</td>
+<td>색, <code>none</code></td>
+</tr>
+<tr>
+<td><code>stroke</code></td>
+<td>테두리 색</td>
+<td>색</td>
+</tr>
+<tr>
+<td><code>border</code></td>
+<td>테두리 모양</td>
+<td><code>solid</code>, <code>dashed</code>, <code>dotted</code>, <code>none</code></td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>글자색</td>
+<td>색</td>
+</tr>
+</tbody>
+</table>
+<p>색은 이름이나 16진수 코드(<code>#rgb</code>, <code>#rrggbb</code>)로 적습니다.</p>
+<div class="mdv-block" data-mdv-id="b275" data-mdv-line="277" data-mdv-source="cols&#10;  box 이름 {fill: lightblue}&#10;  box 코드 {fill: #fde8c8, stroke: #c0392b}&#10;  box 점선 {border: dashed}&#10;  box 어두운 색 {fill: navy}&#10;  box 글자색 {color: red}&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box 이름 {fill: lightblue}
+  box 코드 {fill: #fde8c8, stroke: #c0392b}
+  box 점선 {border: dashed}
+  box 어두운 색 {fill: navy}
+  box 글자색 {color: red}
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<ul>
+<li>색을 적지 않은 선과 글자는 문서에서 보는 테마의 글자색을 따릅니다. 이미지로 내보낼 때는 흰 배경에 검은 선입니다.</li>
+<li>적은 색은 어디서나 같습니다.</li>
+<li>채움색을 적은 도형의 글자는 그 색 위에서 읽히는 색으로 자동으로 정해집니다.</li>
+</ul>
+<p>색 이름: <code>black</code>, <code>white</code>, <code>gray</code>, <code>darkgray</code>, <code>red</code>, <code>orange</code>, <code>yellow</code>, <code>green</code>, <code>blue</code>, <code>navy</code>, <code>purple</code>, <code>pink</code>, <code>brown</code>, <code>teal</code>, 그리고 옅은 색 <code>lightgray</code>, <code>lightred</code>, <code>lightorange</code>, <code>lightyellow</code>, <code>lightgreen</code>, <code>lightblue</code>, <code>lightpurple</code>, <code>lightpink</code>.</p>
+<p>블록 맨 위에 적은 <code>fill</code>, <code>stroke</code>, <code>border</code>, <code>color</code>는 그 블록 도형들의 기본이 됩니다.</p>
+<div class="mdv-block" data-mdv-id="b292" data-mdv-line="294" data-mdv-source="fill: lightyellow&#10;cols&#10;  box 기본을 따름&#10;  box 기본을 따름&#10;  box 따로 적음 {fill: white}&#10;"><div class="mdv-source"><pre><code class="language-mdv">fill: lightyellow
+cols
+  box 기본을 따름
+  box 기본을 따름
+  box 따로 적음 {fill: white}
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-18">8. 칸 꾸미기</h2>
+<h3 id="h-19">경계선: divider</h3>
+<p><code>rows</code>나 <code>cols</code>에 <code>divider</code>를 적으면 자식들 사이에 선을 긋습니다. 안쪽의 <code>rows</code>와 <code>cols</code>도 물려받고, <code>divider: none</code>으로 끕니다.</p>
+<div class="mdv-block" data-mdv-id="b306" data-mdv-line="308" data-mdv-source="cols {divider: dashed}&#10;  md&#10;    **왼쪽**&#10;  md&#10;    **가운데**&#10;  md&#10;    **오른쪽**&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: dashed}
+  md
+    **왼쪽**
+  md
+    **가운데**
+  md
+    **오른쪽**
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b306:0" data-mdv-kind="md"><p><strong>왼쪽</strong></p>
+</div><div data-mdv-slot="b306:1" data-mdv-kind="md"><p><strong>가운데</strong></p>
+</div><div data-mdv-slot="b306:2" data-mdv-kind="md"><p><strong>오른쪽</strong></p>
+</div></div></div>
+<h3 id="h-20">빈틈 없이: gap 0</h3>
+<div class="mdv-block" data-mdv-id="b318" data-mdv-line="320" data-mdv-source="cols {gap: 0}&#10;  box 칸이&#10;  box 서로&#10;  box 붙습니다 @50%&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 0}
+  box 칸이
+  box 서로
+  box 붙습니다 @50%
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-21">칸의 배경과 테두리</h3>
+<p>영역(<code>rows</code>, <code>cols</code>, <code>md</code>, <code>image</code>)에도 <code>fill</code>, <code>border</code>, <code>padding</code>을 적을 수 있습니다. 배경은 내용이 아니라 칸 전체에 깔립니다.</p>
+<div class="mdv-block" data-mdv-id="b329" data-mdv-line="331" data-mdv-source="cols&#10;  md {fill: lightyellow, padding: 12}&#10;    배경이 있는 칸&#10;  md {border: solid, padding: 12}&#10;    테두리가 있는 칸&#10;  md {fill: navy, padding: 12}&#10;    어두운 칸에서는 글자가 밝아집니다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  md {fill: lightyellow, padding: 12}
+    배경이 있는 칸
+  md {border: solid, padding: 12}
+    테두리가 있는 칸
+  md {fill: navy, padding: 12}
+    어두운 칸에서는 글자가 밝아집니다
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b329:0" data-mdv-kind="md"><p>배경이 있는 칸</p>
+</div><div data-mdv-slot="b329:1" data-mdv-kind="md"><p>테두리가 있는 칸</p>
+</div><div data-mdv-slot="b329:2" data-mdv-kind="md"><p>어두운 칸에서는 글자가 밝아집니다</p>
+</div></div></div>
+<h3 id="h-22">스타일: 같은 모양을 한 번만 적기</h3>
+<p><code>style 이름 {속성}</code>으로 속성 묶음에 이름을 붙이고, 오브젝트에 <code>.이름</code>으로 씁니다. 스타일은 그 블록 안에서만 통합니다. 문서 전체에서 쓰려면 설정 블록에 정의합니다(10절).</p>
+<div class="mdv-block" data-mdv-id="b343" data-mdv-line="345" data-mdv-source="style note {fill: lightyellow, border: dashed}&#10;cols&#10;  box .note 메모 하나&#10;  box .note 메모 둘&#10;  box 보통 상자&#10;"><div class="mdv-source"><pre><code class="language-mdv">style note {fill: lightyellow, border: dashed}
+cols
+  box .note 메모 하나
+  box .note 메모 둘
+  box 보통 상자
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<ul>
+<li>속성이 많으면 <code>style 이름</code> 아래에 한 줄씩 들여써도 됩니다.</li>
+<li>오브젝트에 직접 적은 속성이 스타일보다 먼저입니다. <code>.a .b</code>처럼 여럿을 쓰면 뒤의 것이 먼저입니다.</li>
+<li><code>#이름</code>과 함께 쓸 수 있습니다. <code>box #api .note 주문</code>.</li>
+<li>정의하지 않은 <code>.이름</code>은 스타일이 아니라 글자로 봅니다.</li>
+</ul>
+<p>부모에 <code>each: 이름</code>을 적으면 바로 아래 자식 모두에 그 스타일이 적용됩니다. 칸마다 적지 않아도 됩니다.</p>
+<div class="mdv-block" data-mdv-id="b358" data-mdv-line="360" data-mdv-source="style head {fill: navy}&#10;style key&#10;  fill: lightgray&#10;  align: left&#10;rows {border: solid, divider: solid, gap: 0}&#10;  cols {each: head}&#10;    text 항목 @30%&#10;    text 목표&#10;    text 현재&#10;  cols&#10;    text .key 응답 시간 @30%&#10;    text 0.5초 이내&#10;    text 0.42초&#10;  cols&#10;    text .key 가용성 @30%&#10;    text 99.9%&#10;    text 99.7%&#10;"><div class="mdv-source"><pre><code class="language-mdv">style head {fill: navy}
+style key
+  fill: lightgray
+  align: left
+rows {border: solid, divider: solid, gap: 0}
+  cols {each: head}
+    text 항목 @30%
+    text 목표
+    text 현재
+  cols
+    text .key 응답 시간 @30%
+    text 0.5초 이내
+    text 0.42초
+  cols
+    text .key 가용성 @30%
+    text 99.9%
+    text 99.7%
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-23">표 모양</h3>
+<p>칸에 Markdown이나 그림이 많은 표는 바깥 테두리(<code>border</code>), 경계선(<code>divider</code>), <code>gap: 0</code>을 함께 적어 그립니다. 글자가 든 표는 아래의 <code>table</code>이 더 짧습니다.</p>
+<div class="mdv-block" data-mdv-id="b382" data-mdv-line="384" data-mdv-source="rows {border: solid, divider: solid, gap: 0}&#10;  cols&#10;    text 항목 @25% {fill: lightgray}&#10;    text 내용 {fill: lightgray}&#10;  cols&#10;    text 기한 @25%&#10;    md {padding: 8 12}&#10;      **3주**, 1인 개발&#10;  cols&#10;    text 위험 @25% {fill: lightred}&#10;    md {padding: 8 12, fill: lightyellow}&#10;      - 범위 대비 기한&#10;      - 간헐적 확인&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {border: solid, divider: solid, gap: 0}
+  cols
+    text 항목 @25% {fill: lightgray}
+    text 내용 {fill: lightgray}
+  cols
+    text 기한 @25%
+    md {padding: 8 12}
+      **3주**, 1인 개발
+  cols
+    text 위험 @25% {fill: lightred}
+    md {padding: 8 12, fill: lightyellow}
+      - 범위 대비 기한
+      - 간헐적 확인
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b382:0" data-mdv-kind="md"><p><strong>3주</strong>, 1인 개발</p>
+</div><div data-mdv-slot="b382:1" data-mdv-kind="md"><ul>
+<li>범위 대비 기한</li>
+<li>간헐적 확인</li>
+</ul>
+</div></div></div>
+<h3 id="h-24">표: table</h3>
+<p>글자가 든 표는 <code>table</code> 아래에 한 줄에 한 행을 적습니다. 칸은 <code>|</code>로 나누고, 줄은 <code>|</code>로 시작합니다.</p>
+<div class="mdv-block" data-mdv-id="b402" data-mdv-line="404" data-mdv-source="table {head: 1, widths: 30% * *}&#10;  | 항목      | 목표       | 현재   |&#10;  | 응답 시간 | 0.5초 이내 | 0.42초 |&#10;  | 오류율    | 0.1% 이하  | 0.08%  |&#10;"><div class="mdv-source"><pre><code class="language-mdv">table {head: 1, widths: 30% * *}
+  | 항목      | 목표       | 현재   |
+  | 응답 시간 | 0.5초 이내 | 0.42초 |
+  | 오류율    | 0.1% 이하  | 0.08%  |
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<table>
+<thead>
+<tr>
+<th>적는 것</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>widths: 30% * *</code></td>
+<td>열의 폭. <code>%</code>와 <code>*</code>(남는 폭을 고르게 나눔)를 열 순서대로</td>
+</tr>
+<tr>
+<td><code>head: 1</code></td>
+<td>위에서 한 행을 머리로 (굵은 글자, 연한 배경). <code>side: 1</code>은 왼쪽 한 열</td>
+</tr>
+<tr>
+<td><code>head-style: 이름</code></td>
+<td>머리의 기본 꾸밈 대신 그 스타일을 씀</td>
+</tr>
+<tr>
+<td><code>aligns: left center right</code></td>
+<td>열마다의 글자 정렬. <code>align</code>은 모든 칸</td>
+</tr>
+<tr>
+<td><code>padding</code>, <code>divider</code>, <code>stroke</code>, <code>font-size</code></td>
+<td>칸의 여백, 칸 사이 선, 선의 색, 글자 크기</td>
+</tr>
+<tr>
+<td>칸의 맨 앞 <code>.이름</code></td>
+<td>그 칸에 스타일</td>
+</tr>
+<tr>
+<td><code>|</code>, <code>\n</code></td>
+<td>글자 `</td>
+</tr>
+</tbody>
+</table>
+<p>칸을 합치려면 칸의 내용으로 <code>&lt;</code>(왼쪽 칸과 합침)나 <code>^</code>(위 칸과 합침)를 적습니다.</p>
+<div class="mdv-block" data-mdv-id="b421" data-mdv-line="423" data-mdv-source="style warn {fill: lightred}&#10;table {head: 2, side: 1, widths: 20% * * * *}&#10;  | 구분 | 1분기 | &lt;    | 2분기 | &lt;         |&#10;  | ^    | 목표  | 실적 | 목표  | 실적      |&#10;  | 매출 | 100   | 104  | 120   | .warn 97  |&#10;"><div class="mdv-source"><pre><code class="language-mdv">style warn {fill: lightred}
+table {head: 2, side: 1, widths: 20% * * * *}
+  | 구분 | 1분기 | &lt;    | 2분기 | &lt;         |
+  | ^    | 목표  | 실적 | 목표  | 실적      |
+  | 매출 | 100   | 104  | 120   | .warn 97  |
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p>칸에 글자가 아닌 것을 넣으려면 칸에 <code>$이름</code>을 적고, 표 아래에 <code>이름: 오브젝트</code>를 적습니다.</p>
+<div class="mdv-block" data-mdv-id="b431" data-mdv-line="433" data-mdv-source="table {head: 1, widths: 35% *}&#10;  | 화면  | 설명  |&#10;  | $그림 | $글   |&#10;  그림: image ./fig-a.png&#10;  글: md&#10;    **로그인 화면**&#10;    - 계정을 확인한다&#10;    - 실패하면 다시 묻는다&#10;"><div class="mdv-source"><pre><code class="language-mdv">table {head: 1, widths: 35% *}
+  | 화면  | 설명  |
+  | $그림 | $글   |
+  그림: image ./fig-a.png
+  글: md
+    **로그인 화면**
+    - 계정을 확인한다
+    - 실패하면 다시 묻는다
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b431:0" data-mdv-kind="image"><p><img src="./fig-a.png" alt=""></p>
+</div><div data-mdv-slot="b431:1" data-mdv-kind="md"><p><strong>로그인 화면</strong></p>
+<ul>
+<li>계정을 확인한다</li>
+<li>실패하면 다시 묻는다</li>
+</ul>
+</div></div></div>
+<ul>
+<li>표는 <code>rows</code>, <code>cols</code>, <code>text</code>로 풀려서 그려집니다. 그래서 색, 선, 크기의 규칙이 다른 칸과 같습니다.</li>
+<li>합친 칸은 가로줄이나 세로줄로 끝까지 가를 수 있는 모양이어야 합니다. 그렇지 않으면 합치기를 무시하고 알립니다(MDV2011).</li>
+<li>아래에 <code>이름: 오브젝트</code>가 없는 <code>$이름</code> 칸은 보통의 채울 자리입니다(10절).</li>
+</ul>
+<h3 id="h-25">열 폭을 한 번만 적기: widths</h3>
+<p><code>rows</code>와 <code>cols</code>로 그린 표에서도 열 폭을 한 번만 적을 수 있습니다. <code>rows</code>에 적으면 그 아래의 <code>cols</code>마다 적용됩니다.</p>
+<div class="mdv-block" data-mdv-id="b450" data-mdv-line="452" data-mdv-source="rows {widths: 25% *, border: solid, divider: solid, gap: 0}&#10;  cols&#10;    text 기한&#10;    text 3주&#10;  cols&#10;    text 인원&#10;    text 1인 개발&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {widths: 25% *, border: solid, divider: solid, gap: 0}
+  cols
+    text 기한
+    text 3주
+  cols
+    text 인원
+    text 1인 개발
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h3 id="h-26">블록 전체의 배경: background</h3>
+<div class="mdv-block" data-mdv-id="b462" data-mdv-line="464" data-mdv-source="background: navy&#10;title: 배경색이 있는 블록&#10;cols&#10;  round #a 요청&#10;  round #b 처리&#10;  round #c 응답 {fill: lightyellow}&#10;a -&gt; b&#10;b -&gt; c&#10;"><div class="mdv-source"><pre><code class="language-mdv">background: navy
+title: 배경색이 있는 블록
+cols
+  round #a 요청
+  round #b 처리
+  round #c 응답 {fill: lightyellow}
+a -&gt; b
+b -&gt; c
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<p><code>background</code>는 블록 전체의 배경이고, 블록 맨 위의 <code>fill</code>은 도형들의 기본 채움색입니다.</p>
+<h2 id="h-27">9. 연결선</h2>
+<table>
+<thead>
+<tr>
+<th>기호</th>
+<th>뜻</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a -&gt; b</code></td>
+<td>a에서 b로 가는 화살표</td>
+</tr>
+<tr>
+<td><code>a -- b</code></td>
+<td>화살표 없는 선</td>
+</tr>
+<tr>
+<td><code>a &lt;-&gt; b</code></td>
+<td>양쪽 화살표</td>
+</tr>
+</tbody>
+</table>
+<p>연결 줄은 들여쓰지 않고 맨 바깥에 적습니다. 라벨은 <code>:</code> 뒤에 적습니다. 선은 직선이며 도형의 가장자리에서 가장자리로 잇습니다.</p>
+<div class="mdv-block" data-mdv-id="b485" data-mdv-line="487" data-mdv-source="title: 요청 처리 흐름&#10;cols&#10;  round #user 사용자&#10;  group #server 서버&#10;    box #auth 인증&#10;    box #order 주문 처리&#10;  circle #db DB&#10;user -&gt; auth&#10;auth -&gt; order&#10;order -&gt; db : 저장&#10;"><div class="mdv-source"><pre><code class="language-mdv">title: 요청 처리 흐름
+cols
+  round #user 사용자
+  group #server 서버
+    box #auth 인증
+    box #order 주문 처리
+  circle #db DB
+user -&gt; auth
+auth -&gt; order
+order -&gt; db : 저장
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<div class="mdv-block" data-mdv-id="b498" data-mdv-line="500" data-mdv-source="cols {gap: 60}&#10;  box #a 가&#10;  box #b 나&#10;  box #c 다&#10;a -- b : 선&#10;b &lt;-&gt; c : 양쪽&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 60}
+  box #a 가
+  box #b 나
+  box #c 다
+a -- b : 선
+b &lt;-&gt; c : 양쪽
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-28">10. 양식: 모양과 내용을 따로 적기</h2>
+<h3 id="h-29">한 블록 안에서</h3>
+<p>모양에는 <code>$이름</code>을 두고, <code>---</code> 아래에 값을 적습니다.</p>
+<div class="mdv-block" data-mdv-id="b513" data-mdv-line="515" data-mdv-source="cols&#10;  box $제목 @60% {fill: lightblue}&#10;  box $날짜&#10;---&#10;제목: 주간 회의&#10;날짜: 2026-12-10&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box $제목 @60% {fill: lightblue}
+  box $날짜
+---
+제목: 주간 회의
+날짜: 2026-12-10
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<ul>
+<li>자리는 내용 전체가 <code>$이름</code> 하나일 때만 자리입니다. <code>가격 $100</code>이나 수식의 <code>$</code>는 글자 그대로 둡니다.</li>
+<li>값이 여러 줄이면 <code>&quot;&quot;&quot;</code>로 감쌉니다.</li>
+</ul>
+<h3 id="h-30">여러 블록에서 같은 양식 쓰기</h3>
+<p>정의 블록은 첫 줄이 <code>define 이름</code>입니다. 정의 블록도 <code>$이름</code>이 보이는 채로 그려지므로 양식의 모양을 확인할 수 있습니다.</p>
+<div class="mdv-block" data-mdv-id="b529" data-mdv-line="531" data-mdv-source="define 회의록&#10;rows&#10;  cols&#10;    box $제목 @70% {fill: lightblue}&#10;    box $날짜&#10;  cols&#10;    box 참석자 @20% {fill: lightgray}&#10;    box $참석자&#10;  md $내용&#10;"><div class="mdv-source"><pre><code class="language-mdv">define 회의록
+rows
+  cols
+    box $제목 @70% {fill: lightblue}
+    box $날짜
+  cols
+    box 참석자 @20% {fill: lightgray}
+    box $참석자
+  md $내용
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b529:0" data-mdv-kind="md"><p>$내용</p>
+</div></div></div>
+<p>사용 블록은 첫 줄이 <code>use 이름</code>이고 그 아래에 값만 적습니다. 정의는 같은 문서 안에 있으면 되고, 사용 블록의 앞이든 뒤든 상관없습니다.</p>
+<div class="mdv-block" data-mdv-id="b543" data-mdv-line="545" data-mdv-source="use 회의록&#10;제목: 주간 회의&#10;날짜: 2026-12-10&#10;참석자: 김, 이, 박&#10;내용:&#10;  &quot;&quot;&quot;&#10;  **결정 사항**&#10;  - 배치 규칙은 모으기를 기본으로 한다&#10;  - 다음 확인은 `단계 6` 뒤에 한다&#10;  &quot;&quot;&quot;&#10;"><div class="mdv-source"><pre><code class="language-mdv">use 회의록
+제목: 주간 회의
+날짜: 2026-12-10
+참석자: 김, 이, 박
+내용:
+  &quot;&quot;&quot;
+  **결정 사항**
+  - 배치 규칙은 모으기를 기본으로 한다
+  - 다음 확인은 `단계 6` 뒤에 한다
+  &quot;&quot;&quot;
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b543:0" data-mdv-kind="md"><p><strong>결정 사항</strong></p>
+<ul>
+<li>배치 규칙은 모으기를 기본으로 한다</li>
+<li>다음 확인은 <code>단계 6</code> 뒤에 한다</li>
+</ul>
+</div></div></div>
+<h3 id="h-31">블록 안에서 조각을 되풀이하기</h3>
+<p>블록 안의 한 조각을 여러 번 쓰려면, 들여쓰지 않은 <code>define 이름</code> 아래에 조각을 들여써서 적고 <code>use 이름</code>으로 씁니다. 값은 <code>use</code> 줄 아래에 들여써서 적습니다.</p>
+<div class="mdv-block" data-mdv-id="b560" data-mdv-line="562" data-mdv-source="define 카드&#10;  box {fill: lightyellow}&#10;    text $제목 {font-weight: bold}&#10;    text $설명&#10;&#10;cols&#10;  use 카드 #login&#10;    제목: 로그인&#10;    설명: 계정을 확인한다&#10;  use 카드 #order&#10;    제목: 주문&#10;    설명: 재고를 확인한다&#10;  use 카드 #pay {fill: lightblue}&#10;    제목: 결제&#10;    설명: 카드사에 요청한다&#10;login -&gt; order&#10;order -&gt; pay&#10;"><div class="mdv-source"><pre><code class="language-mdv">define 카드
+  box {fill: lightyellow}
+    text $제목 {font-weight: bold}
+    text $설명
+
+cols
+  use 카드 #login
+    제목: 로그인
+    설명: 계정을 확인한다
+  use 카드 #order
+    제목: 주문
+    설명: 재고를 확인한다
+  use 카드 #pay {fill: lightblue}
+    제목: 결제
+    설명: 카드사에 요청한다
+login -&gt; order
+order -&gt; pay
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<ul>
+<li><code>define 이름</code> 아래가 들여쓰여 있으면 블록 안의 조각이고, 아니면 정의 블록입니다.</li>
+<li><code>use</code> 줄에는 <code>use 이름 #이름 @크기 {속성}</code> 순서로 적습니다. 이름, 크기, 속성은 조각의 맨 위 오브젝트가 갖습니다.</li>
+<li><code>use</code> 줄 아래의 <code>이름: 값</code>은 속성이 아니라 값입니다. 여러 줄이면 <code>&quot;&quot;&quot;</code>로 감쌉니다.</li>
+<li>값을 주지 않은 <code>$이름</code>은 블록의 값(<code>---</code> 아래)이 채웁니다.</li>
+<li>같은 블록에 그 이름의 조각이 없으면 문서의 정의 블록을 조각으로 씁니다.</li>
+<li>조각 안에서 다른 조각을 쓸 수 있고, <code>이름: $이름</code>으로 값을 넘깁니다. 자기 자신에게 돌아오는 조각은 오류입니다(MDV4021).</li>
+<li>조각 안쪽 오브젝트의 <code>#이름</code>은 바깥에서 가리킬 수 없습니다. 연결 줄은 조각 안에 적지 않고 블록 맨 바깥에 적습니다.</li>
+</ul>
+<h3 id="h-32">정의 블록 숨기기: hide</h3>
+<p>정의 블록은 기본으로 보입니다. 양식이 완성되어 문서에서 보일 필요가 없으면 <code>hide: yes</code>를 적습니다. 자리 전체가 보이지 않고 사용 블록만 그려집니다. 정의에 오류가 있을 때는 숨기지 않고 경고와 함께 보여 줍니다. 설정 블록(<code>config</code>)도 같은 방법으로 숨깁니다.</p>
+<div class="mdv-block" data-mdv-id="b592" data-mdv-line="594" data-mdv-source="define 명함&#10;hide: yes&#10;cols&#10;  circle $이름&#10;  md $소개&#10;"><div class="mdv-source"><pre><code class="language-mdv">define 명함
+hide: yes
+cols
+  circle $이름
+  md $소개
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b592:0" data-mdv-kind="md"><p>$소개</p>
+</div></div></div>
+<div class="mdv-block" data-mdv-id="b600" data-mdv-line="602" data-mdv-source="use 명함&#10;이름: 김&#10;소개: 위의 정의 블록은 **숨겨져** 있습니다.&#10;"><div class="mdv-source"><pre><code class="language-mdv">use 명함
+이름: 김
+소개: 위의 정의 블록은 **숨겨져** 있습니다.
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b600:0" data-mdv-kind="md"><p>위의 정의 블록은 <strong>숨겨져</strong> 있습니다.</p>
+</div></div></div>
+<h3 id="h-33">문서 설정: config</h3>
+<p>문서의 모든 블록에 같은 기본값과 스타일을 쓰려면 설정 블록을 하나 둡니다. 첫 줄이 <code>config</code>이고, 아래에 <code>키: 값</code> 줄과 스타일 정의를 적습니다. 설정 블록은 그림이 없어 코드 블록 그대로 보입니다. 보이지 않게 하려면 <code>hide: yes</code>를 적습니다.</p>
+<pre><code>config
+font-size: 13
+gap: 12
+fill: lightyellow
+style head {fill: navy}
+style key
+  fill: lightgray
+  align: left
+</code></pre>
+<ul>
+<li>적을 수 있는 키: <code>font-size</code>, <code>gap</code>, <code>padding</code>, <code>fill</code>, <code>stroke</code>, <code>border</code>, <code>color</code>, <code>overflow</code>, <code>align</code>, <code>divider</code>, <code>arrange</code>, <code>background</code>.</li>
+<li>우선순위는 엔진 기본값 &lt; 설정 블록 &lt; 블록 맨 위의 속성 &lt; 오브젝트의 속성입니다.</li>
+<li>설정 블록의 스타일은 문서의 모든 블록에서 <code>.이름</code>과 <code>each: 이름</code>으로 씁니다. 블록 안에서 같은 이름을 다시 정의하면 그 블록에서는 블록의 것을 씁니다.</li>
+<li>문서에 하나만 둡니다. 둘째부터는 경고하고 쓰지 않습니다. 위치는 어디든 상관없습니다.</li>
+<li>단독 파일(<code>.mdv</code>)에는 문서가 없으므로 같은 값을 파일 맨 위의 속성과 <code>style</code>로 적습니다.</li>
+</ul>
+<p>플레이그라운드에서 시험하려면 <code>```mdv</code> 울타리가 있는 Markdown 문서로 적습니다.</p>
+<h2 id="h-34">11. 진단 읽기</h2>
+<p>틀린 줄이 있어도 나머지는 그립니다. 도구가 낸 진단은 그림 아래의 상자에 고정폭 글자로 나옵니다. 그림의 일부가 아닙니다.</p>
+<ul>
+<li><strong>경고</strong>(노란 띠): 그림은 그려졌습니다. 해당 줄을 무시했거나 기본값을 썼습니다.</li>
+<li><strong>오류</strong>(붉은 띠): 구조를 알 수 없어 그리지 못했습니다. 원본 코드를 그대로 보여 줍니다.</li>
+</ul>
+<p>한 줄의 형식은 <code>등급 번호 (줄 N): 내용</code>입니다. 줄 번호는 문서 기준입니다.</p>
+<div class="mdv-block" data-mdv-id="b638" data-mdv-line="640" data-mdv-source="cols&#10;  box #a 요청&#10;  bx #b 처리&#10;  box #c 응답 {fill: skyish}&#10;a -&gt; b&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+  box #a 요청
+  bx #b 처리
+  box #c 응답 {fill: skyish}
+a -&gt; b
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<table>
+<thead>
+<tr>
+<th>번호</th>
+<th>내용</th>
+<th>원인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MDV1001</td>
+<td>알 수 없는 종류</td>
+<td>종류 이름이 틀렸습니다. 그 줄과 하위 줄을 무시합니다</td>
+</tr>
+<tr>
+<td>MDV1004</td>
+<td>닫는 <code>&quot;&quot;&quot;</code> 가 없음 (오류)</td>
+<td>여러 줄 글자를 닫지 않았습니다</td>
+</tr>
+<tr>
+<td>MDV2003</td>
+<td>속성 값 오류</td>
+<td>색 이름, 숫자, 고르는 값이 틀렸습니다. 기본값을 씁니다</td>
+</tr>
+<tr>
+<td>MDV2005</td>
+<td>알 수 없는 속성</td>
+<td>속성 이름이 틀렸습니다</td>
+</tr>
+<tr>
+<td>MDV3002</td>
+<td>높이의 비율 지정에는 ratio 가 필요함</td>
+<td><code>rows</code> 안의 <code>@N%</code>는 <code>ratio</code>가 있는 블록에서만 씁니다</td>
+</tr>
+<tr>
+<td>MDV3004</td>
+<td>자식 크기의 합이 초과함</td>
+<td><code>@크기</code>의 합이 100%를 넘습니다</td>
+</tr>
+<tr>
+<td>MDV4002</td>
+<td>연결선의 대상을 찾을 수 없음</td>
+<td><code>#이름</code>을 붙이지 않았거나 이름이 틀렸습니다</td>
+</tr>
+<tr>
+<td>MDV4004</td>
+<td>대응하는 값이 없음</td>
+<td><code>$이름</code>에 해당하는 값을 적지 않았습니다</td>
+</tr>
+<tr>
+<td>MDV4011</td>
+<td>스타일을 찾을 수 없음</td>
+<td><code>each</code>에 적은 스타일 이름이 틀렸습니다</td>
+</tr>
+<tr>
+<td>MDV2010</td>
+<td>표의 행마다 칸 수가 다름</td>
+<td>모자란 칸은 비워서 그립니다</td>
+</tr>
+<tr>
+<td>MDV2011</td>
+<td>칸을 합칠 수 없음</td>
+<td><code>&lt;</code>가 첫 열에, <code>^</code>가 첫 행에 있거나, 줄로 나눌 수 없는 모양입니다</td>
+</tr>
+<tr>
+<td>MDV4020</td>
+<td>조각을 찾을 수 없음</td>
+<td><code>use</code>의 이름이 이 블록에도 문서의 정의에도 없습니다</td>
+</tr>
+<tr>
+<td>MDV4021</td>
+<td>조각이 자기 자신을 참조함</td>
+<td>조각 안에서 자신을 다시 쓰고 있습니다</td>
+</tr>
+<tr>
+<td>MDV4022</td>
+<td>조각 안의 연결 줄</td>
+<td>연결은 블록 맨 바깥에 적습니다</td>
+</tr>
+<tr>
+<td>MDV5005</td>
+<td>이미지를 불러올 수 없음</td>
+<td>경로의 이미지를 불러오지 못했습니다. 미리보기에서도, 이미지 파일로 만들 때도 납니다</td>
+</tr>
+<tr>
+<td>MDV5006</td>
+<td>웹 주소의 이미지는 포함하지 않음</td>
+<td>이미지 파일에는 로컬 파일만 들어갑니다</td>
+</tr>
+</tbody>
+</table>
+<p>번호의 앞자리는 분류입니다. 1xxx 구문, 2xxx 속성과 값, 3xxx 배치, 4xxx 이름·정의·스타일, 5xxx 실행 환경, 9xxx 내부 오류.</p>
+<h3 id="h-35">블록 안에서 문법 보기: /help</h3>
+<p>블록의 내용을 <code>/help</code> 한 줄로 적으면 그 자리에 간추린 문법과 종류별 예제가 나옵니다.</p>
+<div class="mdv-block" data-mdv-id="b671" data-mdv-line="673" data-mdv-source="/help&#10;"><div class="mdv-source"><pre><code class="language-mdv">/help
+</code></pre>
+</div><div class="mdv-fragments" hidden></div></div>
+<h2 id="h-36">12. 종합 예제: 한 장 요약</h2>
+<p>앞의 것들을 한 블록에 모은 예입니다. 16:9 고정 화면을 위아래로 나누고, 위에는 구조 그림과 설명을, 아래에는 표를 둡니다.</p>
+<div class="mdv-block" data-mdv-id="b679" data-mdv-line="681" data-mdv-source="title: 주문 서비스 한 장 요약&#10;ratio: 16:9&#10;style head {fill: navy}&#10;style key {fill: lightgray}&#10;style ok {fill: lightgreen}&#10;style bad {fill: lightred}&#10;rows {gap: 14}&#10;  cols @60%&#10;    group 구조 @60%&#10;      cols {gap: 44}&#10;        rows&#10;          round #web 웹&#10;          round #app 앱&#10;        box #api 주문 API {fill: lightblue, width: 110, height: 64}&#10;        rows&#10;          circle #db DB&#10;          box #mq 메시지 큐 {border: dashed}&#10;    md {padding: 6 14, fill: lightyellow}&#10;      ### 핵심 결정&#10;      - 주문은 **API 하나**로만 받는다&#10;      - 알림은 큐로 넘기고 `0.5초` 안에 응답한다&#10;      - 읽기는 캐시, 쓰기는 DB&#10;  rows {border: solid, divider: solid, gap: 0}&#10;    cols {each: head}&#10;      text 항목 @24%&#10;      text 목표&#10;      text 현재&#10;      text 상태 @16%&#10;    cols&#10;      text .key 응답 시간 @24%&#10;      text 0.5초 이내&#10;      text 0.42초&#10;      text .ok 달성 @16%&#10;    cols&#10;      text .key 가용성 @24%&#10;      text 99.9%&#10;      text 99.7%&#10;      text .bad 미달 @16%&#10;    cols&#10;      text .key 배포 주기 @24%&#10;      text 주 1회&#10;      text 주 2회&#10;      text .ok 달성 @16%&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db : 저장&#10;api -&gt; mq : 알림&#10;"><div class="mdv-source"><pre><code class="language-mdv">title: 주문 서비스 한 장 요약
+ratio: 16:9
+style head {fill: navy}
+style key {fill: lightgray}
+style ok {fill: lightgreen}
+style bad {fill: lightred}
+rows {gap: 14}
+  cols @60%
+    group 구조 @60%
+      cols {gap: 44}
+        rows
+          round #web 웹
+          round #app 앱
+        box #api 주문 API {fill: lightblue, width: 110, height: 64}
+        rows
+          circle #db DB
+          box #mq 메시지 큐 {border: dashed}
+    md {padding: 6 14, fill: lightyellow}
+      ### 핵심 결정
+      - 주문은 **API 하나**로만 받는다
+      - 알림은 큐로 넘기고 `0.5초` 안에 응답한다
+      - 읽기는 캐시, 쓰기는 DB
+  rows {border: solid, divider: solid, gap: 0}
+    cols {each: head}
+      text 항목 @24%
+      text 목표
+      text 현재
+      text 상태 @16%
+    cols
+      text .key 응답 시간 @24%
+      text 0.5초 이내
+      text 0.42초
+      text .ok 달성 @16%
+    cols
+      text .key 가용성 @24%
+      text 99.9%
+      text 99.7%
+      text .bad 미달 @16%
+    cols
+      text .key 배포 주기 @24%
+      text 주 1회
+      text 주 2회
+      text .ok 달성 @16%
+web -&gt; api
+app -&gt; api
+api -&gt; db : 저장
+api -&gt; mq : 알림
+</code></pre>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b679:0" data-mdv-kind="md"><h3>핵심 결정</h3>
+<ul>
+<li>주문은 <strong>API 하나</strong>로만 받는다</li>
+<li>알림은 큐로 넘기고 <code>0.5초</code> 안에 응답한다</li>
+<li>읽기는 캐시, 쓰기는 DB</li>
+</ul>
+</div></div></div>
+<p>쓰인 것을 위에서부터 보면 이렇습니다.</p>
+<table>
+<thead>
+<tr>
+<th>줄</th>
+<th>쓰인 것</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title</code>, <code>ratio: 16:9</code></td>
+<td>제목과 고정 화면 (3절)</td>
+</tr>
+<tr>
+<td><code>rows</code> 안의 <code>cols @60%</code></td>
+<td>화면 높이의 60%를 위쪽에 (3절)</td>
+</tr>
+<tr>
+<td><code>group 구조 @60%</code></td>
+<td>묶음 안에 도형을 모아 놓기. 안쪽 <code>cols</code>와 <code>rows</code>로 세 줄 (4절)</td>
+</tr>
+<tr>
+<td><code>md {padding, fill}</code></td>
+<td>배경이 있는 Markdown 칸 (5절, 8절)</td>
+</tr>
+<tr>
+<td><code>style head {…}</code>, <code>cols {each: head}</code>, <code>.key</code></td>
+<td>스타일을 한 번 정의해 머리 줄 전체와 칸에 쓰기 (8절)</td>
+</tr>
+<tr>
+<td><code>rows {border, divider, gap: 0}</code></td>
+<td>표 모양 (8절)</td>
+</tr>
+<tr>
+<td><code>web -&gt; api</code>, <code>api -&gt; db : 저장</code></td>
+<td>묶음 안의 도형끼리 잇기 (9절)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="h-37">13. 한눈에 보기</h2>
+<pre><code>// 블록 전체
+title: 제목
+ratio: 16:9
+background: 색
+gap: 12                 // 블록 전체의 기본
+
+// 놓기
+rows / cols             // 위아래 / 좌우
+  종류 #이름 내용 @크기 {속성}
+
+// 도형
+box  round  group  circle  diamond  text
+
+// 내용
+md                      // 아래에 들여쓴 Markdown
+table {head: 1}         // 아래에 | 칸 | 칸 |   합치기: &lt; ^
+image 경로
+
+// 속성
+width height padding gap font-size font-weight align overflow
+widths: 30% * *         // 열 폭을 한 번에 (rows, cols, table)
+fill stroke border color
+arrange: pack | split
+divider: solid | dashed | dotted | none
+
+// 연결
+a -&gt; b    a -- b    a &lt;-&gt; b : 라벨
+
+// 스타일
+style 이름 {속성}       // 정의
+종류 .이름 내용          // 쓰기
+each: 이름              // 자식 모두에
+
+// 양식
+$이름                   // 채울 자리
+---                     // 아래는 이름: 값
+define 이름 / use 이름
+define 이름 (아래 들여씀) / use 이름 (아래에 이름: 값)   // 블록 안의 조각
+config                  // 문서 전체의 기본 속성과 스타일
+/help                   // 블록 안에서 문법 보기
+hide: yes                // 정의 블록, 설정 블록 숨기기 (기본은 보임)
+</code></pre>
+</main>
+<script>(function(){var b=document.getElementById('theme'),r=document.documentElement;function show(){b.textContent=r.dataset.theme==='dark'?'밝은 화면으로':'어두운 화면으로'}b.addEventListener('click',function(){r.dataset.theme=r.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('mdv-guide-theme',r.dataset.theme)}catch(e){}show()});show()})()</script>
+<script>"use strict";(()=>{function Rn(e){let t=parseInt(e.slice(1,3),16),n=parseInt(e.slice(3,5),16),o=parseInt(e.slice(5,7),16);return(t*299+n*587+o*114)/1e3>=140}function Se(e){return Rn(e)?"#222222":"#ffffff"}var le={baseWidth:800,margin:16,gap:24,padding:12,fontSize:14,lineHeightRatio:1.4,fontFamily:"system-ui, sans-serif",strokeWidth:1.5,arrowSize:8,radius:8,titleFontDelta:4,labelFontDelta:-2,estimateSafety:1.05},Et={black:"#000000",white:"#ffffff",gray:"#808080",lightgray:"#d3d3d3",darkgray:"#555555",red:"#d9534f",lightred:"#f8d7da",orange:"#f0ad4e",lightorange:"#fde8c8",yellow:"#f5d547",lightyellow:"#fff6c9",green:"#5cb85c",lightgreen:"#d4edda",blue:"#337ab7",lightblue:"#d0e7f9",navy:"#1f3a5f",purple:"#8e6bbf",lightpurple:"#e6dcf5",pink:"#e83e8c",lightpink:"#fbd9e8",brown:"#8b5e3c",teal:"#20a39e"},Re=3,ot={fixed:{stroke:"#333333",fill:"#ffffff",text:"#222222",background:"#ffffff"},host:{stroke:"currentColor",fill:"none",text:"currentColor",background:"none"}},Mt={"unknown-line":e=>`\uC54C \uC218 \uC5C6\uB294 \uC885\uB958 "${e}". \uD574\uB2F9 \uC904\uACFC \uD558\uC704 \uC904\uC744 \uBB34\uC2DC\uD568.`,tab:()=>"\uB4E4\uC5EC\uC4F0\uAE30\uC5D0 \uD0ED \uBB38\uC790\uAC00 \uC788\uC74C. \uD0ED 1\uAC1C\uB97C \uACF5\uBC31 2\uCE78\uC73C\uB85C \uCC98\uB9AC\uD568.","indent-mismatch":()=>"\uAC19\uC740 \uBD80\uBAA8\uC5D0 \uC18D\uD55C \uC904\uC758 \uB4E4\uC5EC\uC4F0\uAE30\uAC00 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC74C.","unclosed-text":()=>'\uC5EC\uB294 """ \uC5D0 \uB300\uC751\uD558\uB294 \uB2EB\uB294 """ \uAC00 \uC5C6\uC74C.',"unclosed-brace":()=>"\uC5EC\uB294 { \uC5D0 \uB300\uC751\uD558\uB294 } \uAC00 \uC5C6\uC74C. { \uC774\uD6C4\uB97C \uBB34\uC2DC\uD568.","bad-attr":e=>`\uC18D\uC131 \uD615\uC2DD \uC624\uB958: "${e}". "\uD0A4: \uAC12" \uD615\uC2DD\uC774\uC5B4\uC57C \uD568.`,"bad-size":e=>`\uD06C\uAE30 \uD615\uC2DD \uC624\uB958: "@${e}". \uC22B\uC790 \uB610\uB294 \uC22B\uC790% \uD615\uC2DD\uC774\uC5B4\uC57C \uD568.`,"stray-text":()=>'""" \uAE00\uC790\uAC00 \uC18D\uD560 \uC624\uBE0C\uC81D\uD2B8\uAC00 \uC5C6\uC74C.',"too-deep":e=>`\uB3C4\uD615\uC758 \uC911\uCCA9\uC774 \uD5C8\uC6A9 \uAE4A\uC774(${e}\uB2E8\uACC4)\uB97C \uCD08\uACFC\uD568.`,"duplicate-name":e=>`\uC774\uB984 "${e}" \uC911\uBCF5. \uC5F0\uACB0\uC120\uC740 \uBA3C\uC800 \uC815\uC758\uB41C \uC624\uBE0C\uC81D\uD2B8\uB97C \uAC00\uB9AC\uD0B4.`,"missing-ref-name":e=>`"${e}" \uB4A4\uC5D0 \uC774\uB984\uC774 \uC5C6\uC74C.`,"bad-value-line":e=>`\uAC12 \uD615\uC2DD \uC624\uB958: "${e}". "\uC774\uB984: \uAC12" \uD615\uC2DD\uC774\uC5B4\uC57C \uD568.`,"connection-indent":()=>"\uC5F0\uACB0 \uC904\uC5D0 \uB4E4\uC5EC\uC4F0\uAE30\uAC00 \uC788\uC74C. \uC5F0\uACB0 \uC904\uC740 \uB4E4\uC5EC\uC4F0\uC9C0 \uC54A\uC74C.","bad-value":e=>`\uC18D\uC131 \uAC12 \uC624\uB958: "${e}". \uAE30\uBCF8\uAC12\uC744 \uC801\uC6A9\uD568.`,"negative-size":e=>`"${e}"\uC758 \uACC4\uC0B0 \uACB0\uACFC\uAC00 0 \uBBF8\uB9CC\uC784. 0\uC744 \uC801\uC6A9\uD568.`,"bad-ratio":e=>`ratio \uD615\uC2DD \uC624\uB958: "${e}". "16:9" \uD615\uC2DD\uC774\uC5B4\uC57C \uD568.`,"height-ratio-without-ratio":()=>"\uB192\uC774\uC758 \uBE44\uC728 \uC9C0\uC815\uC5D0\uB294 \uBE14\uB85D\uC758 ratio \uAC00 \uD544\uC694\uD568. \uB0B4\uC6A9 \uB192\uC774\uB97C \uC801\uC6A9\uD568.","ratio-broken":()=>"\uB0B4\uC6A9\uC774 \uD654\uBA74\uBCF4\uB2E4 \uCEE4\uC11C ratio \uB97C \uC720\uC9C0\uD558\uC9C0 \uBABB\uD568.","sizes-exceed":()=>"\uC790\uC2DD \uD06C\uAE30\uC758 \uD569\uC774 \uC0AC\uC6A9 \uAC00\uB2A5\uD55C \uD06C\uAE30\uB97C \uCD08\uACFC\uD568.","unknown-attr":e=>`\uC54C \uC218 \uC5C6\uB294 \uC18D\uC131 "${e}". \uBB34\uC2DC\uD568.`,"image-standalone":()=>"\uB2E8\uB3C5 \uD30C\uC77C\uC758 \uC774\uBBF8\uC9C0\uB294 \uBBF8\uC9C0\uC6D0. \uC790\uB9AC\uB9CC \uD45C\uC2DC\uD568.","missing-value":e=>`"$${e}" \uC5D0 \uB300\uC751\uD558\uB294 \uAC12\uC774 \uC5C6\uC74C.`,"unused-value":e=>`\uAC12 "${e}" \uC5D0 \uB300\uC751\uD558\uB294 \uC790\uB9AC\uAC00 \uC5C6\uC74C.`,"unknown-define":e=>`\uC815\uC758 "${e}" \uB97C \uBB38\uC11C\uC5D0\uC11C \uCC3E\uC744 \uC218 \uC5C6\uC74C.`,"duplicate-define":e=>`\uC815\uC758 "${e}" \uC911\uBCF5. \uBA3C\uC800 \uC815\uC758\uB41C \uAC83\uC744 \uC801\uC6A9\uD568.`,"define-has-errors":e=>`\uC815\uC758 "${e}" \uC5D0 \uC624\uB958\uAC00 \uC788\uC74C. \uC815\uC758 \uBE14\uB85D\uC758 \uC9C4\uB2E8\uC744 \uD655\uC778\uD560 \uAC83.`,"define-broken":e=>`\uC815\uC758 "${e}" \uC758 \uB80C\uB354\uB9C1 \uC2E4\uD328\uB85C \uC774 \uBE14\uB85D\uC744 \uB80C\uB354\uB9C1\uD560 \uC218 \uC5C6\uC74C.`,"no-ref-standalone":()=>"\uB2E8\uB3C5 \uD30C\uC77C\uC5D0\uC11C\uB294 define \uACFC use \uB97C \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC74C.","not-supported-yet":e=>`\uBBF8\uC9C0\uC6D0 \uAE30\uB2A5: ${e}`,"no-children":e=>`"${e}" \uB294 \uD558\uC704 \uC624\uBE0C\uC81D\uD2B8\uB97C \uAC00\uC9C8 \uC218 \uC5C6\uC74C. \uD574\uB2F9 \uC904\uACFC \uD558\uC704 \uC904\uC744 \uBB34\uC2DC\uD568.`,"unknown-name":e=>`\uC5F0\uACB0\uC120\uC758 \uB300\uC0C1 "${e}" \uB97C \uCC3E\uC744 \uC218 \uC5C6\uC74C.`,"md-plain":()=>"\uB2E8\uB3C5 \uD30C\uC77C\uC758 md \uC601\uC5ED\uC740 \uC11C\uC2DD \uC5C6\uC774 \uAE00\uC790\uB85C \uD45C\uC2DC\uD568.",empty:()=>"\uB80C\uB354\uB9C1\uD560 \uC624\uBE0C\uC81D\uD2B8\uAC00 \uC5C6\uC74C.",internal:e=>`\uB0B4\uBD80 \uC624\uB958: ${e}`,"bad-style":e=>`\uC2A4\uD0C0\uC77C \uC815\uC758 \uD615\uC2DD \uC624\uB958: "${e}". "style \uC774\uB984 {\uC18D\uC131}" \uD615\uC2DD\uC774\uC5B4\uC57C \uD568.`,"duplicate-style":e=>`\uC2A4\uD0C0\uC77C "${e}" \uC911\uBCF5. \uB098\uC911\uC5D0 \uC815\uC758\uB41C \uAC83\uC744 \uC801\uC6A9\uD568.`,"unknown-style":e=>`\uC2A4\uD0C0\uC77C "${e}" \uB97C \uCC3E\uC744 \uC218 \uC5C6\uC74C. \uBB34\uC2DC\uD568.`,"unknown-part":e=>`\uC870\uAC01 "${e}" \uB97C \uCC3E\uC744 \uC218 \uC5C6\uC74C. \uADF8 \uC790\uB9AC\uB97C \uBE44\uC6C0.`,"part-cycle":e=>`\uC870\uAC01 "${e}" \uAC00 \uC790\uAE30 \uC790\uC2E0\uC744 \uCC38\uC870\uD568. \uADF8 \uC790\uB9AC\uB97C \uBE44\uC6C0.`,"part-connection":()=>"\uC870\uAC01 \uC548\uC758 \uC5F0\uACB0 \uC904\uC740 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uC74C. \uC5F0\uACB0\uC740 \uBE14\uB85D \uB9E8 \uBC14\uAE65\uC5D0 \uC801\uC5B4\uC57C \uD568.","table-ragged":e=>`\uD45C\uC758 \uD589\uB9C8\uB2E4 \uCE78 \uC218\uAC00 \uB2E4\uB984 (${e}). \uBAA8\uC790\uB780 \uCE78\uC744 \uBE44\uC6C0.`,"table-merge":e=>`\uCE78\uC744 \uD569\uCE60 \uC218 \uC5C6\uC74C: ${e}. \uD569\uCE58\uAE30\uB97C \uBB34\uC2DC\uD568.`,"table-empty":()=>"\uD45C\uC5D0 \uD589\uC774 \uC5C6\uC74C.","duplicate-config":()=>"\uC124\uC815 \uBE14\uB85D \uC911\uBCF5. \uBA3C\uC800 \uC801\uC740 \uC124\uC815 \uBE14\uB85D\uC744 \uC801\uC6A9\uD568.","bad-config-line":e=>`\uC124\uC815 \uBE14\uB85D\uC5D0 \uC4F8 \uC218 \uC5C6\uB294 \uC904: "${e}". "\uD0A4: \uAC12" \uB610\uB294 style \uC815\uC758\uB9CC \uD5C8\uC6A9\uD568.`,"image-not-found":e=>`\uC774\uBBF8\uC9C0\uB97C \uBD88\uB7EC\uC62C \uC218 \uC5C6\uC74C: "${e}". \uC790\uB9AC\uB9CC \uD45C\uC2DC\uD568.`,"image-remote":e=>`\uC6F9 \uC8FC\uC18C\uC758 \uC774\uBBF8\uC9C0\uB294 \uC774\uBBF8\uC9C0 \uD30C\uC77C\uC5D0 \uD3EC\uD568\uD558\uC9C0 \uC54A\uC74C: "${e}". \uC790\uB9AC\uB9CC \uD45C\uC2DC\uD568.`},At={"unknown-line":1001,tab:1002,"indent-mismatch":1003,"unclosed-text":1004,"unclosed-brace":1005,"stray-text":1006,"connection-indent":1007,"no-children":1008,"too-deep":1009,empty:1010,"bad-attr":2001,"bad-size":2002,"bad-value":2003,"bad-ratio":2004,"unknown-attr":2005,"bad-value-line":2006,"bad-style":2007,"negative-size":3001,"height-ratio-without-ratio":3002,"ratio-broken":3003,"sizes-exceed":3004,"duplicate-name":4001,"unknown-name":4002,"missing-ref-name":4003,"missing-value":4004,"unused-value":4005,"unknown-define":4006,"duplicate-define":4007,"define-has-errors":4008,"define-broken":4009,"duplicate-style":4010,"unknown-style":4011,"duplicate-config":4012,"unknown-part":4020,"part-cycle":4021,"part-connection":4022,"table-ragged":2010,"table-merge":2011,"table-empty":2012,"bad-config-line":1011,"image-not-found":5005,"image-remote":5006,"image-standalone":5001,"no-ref-standalone":5002,"not-supported-yet":5003,"md-plain":5004,internal:9001},kt=["\uC904\uC758 \uC885\uB958","  \uC885\uB958 #\uC774\uB984 .\uC2A4\uD0C0\uC77C \uB0B4\uC6A9 @\uD06C\uAE30 {\uC18D\uC131}    \uC624\uBE0C\uC81D\uD2B8 (\uC885\uB958\uB9CC \uD544\uC218)","  \uD0A4: \uAC12                                  \uC18D\uC131 (\uB4E4\uC5EC\uC4F0\uBA74 \uC704 \uC624\uBE0C\uC81D\uD2B8\uC758, \uC544\uB2C8\uBA74 \uBE14\uB85D\uC758)","  a -> b : \uB77C\uBCA8    a -- b    a <-> b      \uC5F0\uACB0 (#\uC774\uB984\uB07C\uB9AC. \uB4E4\uC5EC\uC4F0\uC9C0 \uC54A\uC74C)","","\uB193\uAE30      rows(\uC704\uC544\uB798)  cols(\uC88C\uC6B0)   \uB4E4\uC5EC\uC4F4 \uC904\uC740 \uC704 \uC624\uBE0C\uC81D\uD2B8\uC758 \uC790\uC2DD","          \uC790\uC2DD\uC774 \uBAA8\uB450 \uB3C4\uD615\uC774\uBA74 \uBAA8\uC73C\uACE0, md/image \uB098 @\uD06C\uAE30\uAC00 \uC788\uC73C\uBA74 \uCE78\uC73C\uB85C \uB098\uB214","\uB3C4\uD615      box  round  group  circle  diamond  text","\uD45C        table {head: 1, widths: 30% * *} \uC544\uB798\uC5D0 | \uCE78 | \uCE78 |   \uD569\uCE58\uAE30: < (\uC67C\uCABD) ^ (\uC704)","\uB0B4\uC6A9      md(\uC544\uB798\uC5D0 Markdown)   image \uACBD\uB85C","","\uC18D\uC131      width height padding gap font-size font-weight align overflow arrange widths","          fill stroke border color divider      \uC0C9: \uC774\uB984 \uB610\uB294 #rrggbb","\uBE14\uB85D      title  ratio(16:9)  background","\uC2A4\uD0C0\uC77C    style \uC774\uB984 {\uC18D\uC131}   \u2192   \uC885\uB958 .\uC774\uB984 \uB0B4\uC6A9   /   \uBD80\uBAA8\uC5D0 each: \uC774\uB984",'\uC591\uC2DD      $\uC774\uB984 \uC790\uB9AC + --- \uC544\uB798 "\uC774\uB984: \uAC12"   /   define \uC774\uB984, use \uC774\uB984','\uC870\uAC01      define \uC774\uB984 \uC544\uB798\uC5D0 \uB4E4\uC5EC\uC368\uC11C \uC815\uC758   \u2192   use \uC774\uB984 \uC544\uB798\uC5D0 \uB4E4\uC5EC\uC4F4 "\uC774\uB984: \uAC12"',"\uC124\uC815      config \uBE14\uB85D: \uBB38\uC11C \uC804\uCCB4\uC758 \uAE30\uBCF8 \uC18D\uC131\uACFC \uC2A4\uD0C0\uC77C"].join(`
+`);var Ln=new Set(Array.from(",.!?:;)]}%\u2026\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF09\uFF3D\uFF5D\u300D\u300F\u3009\u300B")),Rt=new Set(Array.from("([{\u300C\u300E\u3008\u300A\uFF08\uFF3B\uFF5B"));function Ge(e){let t=e.codePointAt(0)??0;return t>=4352&&t<=4607||t>=11904&&t<=40959||t>=44032&&t<=55203||t>=63744&&t<=64255||t>=65280&&t<=65376}function Cn(e){let t=[],n=!1,o=!1;for(let r of Array.from(e)){if(/\s/.test(r)){n=!0,o=!1;continue}let i=t[t.length-1],s=i?Array.from(i.text).pop():"",u=i!==void 0&&!n&&!Ge(r)&&!Ge(s)&&!Rt.has(r);i&&!n&&(o||Ln.has(r)||u)?i.text+=r:t.push({text:r,spaced:n}),n=!1,o=Rt.has(r)}return t}function Le(e,t,n,o){let r=d=>d===""?0:o.measureText(d,n).width,i=o.measureText("\uAC00",n).lineHeight,s=[],u=0,l=(d,m)=>{s.push(d),u=Math.max(u,m)};for(let d of e.split(`
+`)){let m="",x=0;for(let k of Cn(d)){let M=m===""?k.text:m+(k.spaced?" ":"")+k.text,C=r(M);m===""||C<=t?(m=M,x=C):(l(m,x),m=k.text,x=r(k.text))}l(m,x)}return{lines:s,width:u,lineHeight:i}}function Me(e,t,n,o){let r=Array.from(e);for(;r.length>0;){let i=r.join("").trimEnd()+"\u2026";if(o.measureText(i,n).width<=t)return i;r.pop()}return"\u2026"}function Lt(e,t,n,o,r){if(e.length<=t)return e;let i=e.slice(0,Math.max(1,t)),s=i.length-1;return i[s]=Me(i[s],n,o,r),i}var Tn=[.205,.267,.403,.604,.604,.808,.669,.254,.322,.322,.4,.604,.215,.429,.215,.279,.606,.443,.566,.592,.604,.585,.617,.547,.6,.617,.215,.215,.604,.604,.604,.489,.875,.635,.604,.686,.679,.552,.528,.707,.699,.225,.495,.601,.524,.831,.699,.731,.578,.731,.599,.593,.581,.696,.631,.924,.635,.612,.617,.322,.279,.322,.604,.527,.5,.502,.554,.501,.554,.512,.304,.549,.539,.206,.205,.485,.204,.803,.527,.531,.549,.549,.308,.465,.301,.527,.483,.715,.468,.486,.468,.322,.216,.322,.604],Nn=[.198,.316,.456,.639,.647,.89,.702,.27,.382,.382,.449,.647,.241,.441,.241,.303,.656,.48,.603,.63,.647,.625,.652,.572,.649,.652,.241,.241,.647,.647,.647,.534,.888,.692,.64,.712,.7,.573,.548,.727,.729,.265,.558,.653,.543,.861,.714,.752,.618,.752,.64,.631,.602,.708,.678,.965,.686,.665,.631,.382,.303,.382,.647,.576,.5,.547,.597,.545,.596,.555,.356,.593,.584,.241,.24,.538,.242,.863,.576,.573,.593,.593,.364,.515,.355,.576,.528,.79,.528,.539,.505,.382,.242,.382,.647],Pn=.92,Ct=.62;function On(e,t){let n=e.codePointAt(0)??0;return n>=32&&n<=126?(t?Nn:Tn)[n-32]??Ct:Ge(e)?Pn:Ct}function it(){return{measureText(e,t){let n=0;for(let o of e)n+=On(o,t.bold===!0);return{width:n*t.fontSize*le.estimateSafety,lineHeight:t.fontSize*le.lineHeightRatio}},measureSlot(){return{height:le.fontSize*le.lineHeightRatio*2}}}}function y(e){let t=Math.round(e*100)/100;return(Object.is(t,-0)?0:t).toString()}function me(e){return e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}function rt(e){return{x:e.x+e.width/2,y:e.y+e.height/2}}function de(e,t){let n=rt(e),o=t.x-n.x,r=t.y-n.y;if(o===0&&r===0)return n;let i=o===0?1/0:e.width/2/Math.abs(o),s=r===0?1/0:e.height/2/Math.abs(r),u=Math.min(i,s);return{x:n.x+o*u,y:n.y+r*u}}function Tt(e,t){let n=rt(e),o=t.x-n.x,r=t.y-n.y,i=e.width/2,s=e.height/2;if(o===0&&r===0||i===0||s===0)return n;let u=1/Math.hypot(o/i,r/s);return{x:n.x+o*u,y:n.y+r*u}}function Nt(e,t){let n=rt(e),o=t.x-n.x,r=t.y-n.y,i=e.width/2,s=e.height/2;if(o===0&&r===0||i===0||s===0)return n;let u=1/(Math.abs(o)/i+Math.abs(r)/s);return{x:n.x+o*u,y:n.y+r*u}}function we(e,t){let n=e.style.paint,o=n.fill??t.palette.fill,r=n.border??"solid",i=r==="none"?"none":zn(e,t),s=r==="dashed"?' stroke-dasharray="6 4"':r==="dotted"?' stroke-dasharray="2 3"':"";return`fill="${o}" stroke="${i}" stroke-width="${y(t.defaults.strokeWidth)}"${s}`}function Xe(e,t){let n=e.style.paint;return n.color?n.color:e.style.backdrop?Se(e.style.backdrop):t.palette.text}function zn(e,t){let n=e.style.paint;return n.stroke?n.stroke:n.fill&&n.fill!=="none"||!e.style.backdrop?t.palette.stroke:Se(e.style.backdrop)==="#ffffff"?"#ffffff":"#333333"}function he(e,t,n){let{style:o,measurer:r}=n,i={fontSize:o.fontSize,bold:o.bold},s=o.padding.left+o.padding.right,u=o.padding.top+o.padding.bottom,l=o.overflow==="grow",d=t.width??t.maxWidth,m=Math.max(0,d-s),x=Le(e,m,i,r),k=x.lineHeight,M=x.lines,C=x.width;C>m&&!l&&(M=M.map(T=>r.measureText(T,i).width>m?Me(T,m,i,r):T),C=m);let W=t.width??(l?C+s:Math.min(d,C+s)),B=M.length*k+u,g=t.height??t.maxHeight,R=t.height??B;if(g!==void 0&&B>g)if(l)R=B;else{let T=Math.max(1,Math.floor((g-u)/k));M=Lt(M,T,m,i,r),R=g}return{width:W,height:R,lines:M,lineHeight:k}}function ve(e,t,n){let{style:o}=e,r=n??e.box,i=e.lines??[];if(i.every(M=>M===""))return"";let s=e.lineHeight??o.fontSize*t.defaults.lineHeightRatio,u=r.y+r.height/2-s*(i.length-1)/2,l=o.align==="left"?r.x+o.padding.left:o.align==="right"?r.x+r.width-o.padding.right:r.x+r.width/2,d=o.align==="left"?"start":o.align==="right"?"end":"middle",m=o.fontSize===t.defaults.fontSize?"":` font-size="${y(o.fontSize)}"`,x=Xe(e,t),k=o.bold?' font-weight="bold"':"";return i.map((M,C)=>`<text x="${y(l)}" y="${y(u+C*s)}" text-anchor="${d}" dominant-baseline="central"${m}${k} fill="${x}">${me(M)}</text>`).join("")}function Ce(e,t,n){let o={top:0,right:0,bottom:0,left:0,minWidth:0};if(e.text==="")return o;let{style:r,measurer:i}=n,s={fontSize:r.fontSize,bold:!1},u=Math.max(0,(t.width??t.maxWidth)-r.padding.left-r.padding.right),l=0,d=e.text.split(`
+`).map(x=>{let k=i.measureText(x,s).width;return l=Math.max(l,Math.min(k,u)),k>u?Me(x,u,s,i):x}),m=i.measureText("\uAC00",s).lineHeight;return{...o,top:d.length*m+r.padding.top/2,minWidth:l,lines:d,lineHeight:m}}function Te(e,t){if(e.children.length===0)return ve(e,t);let n=e.lines??[],o=e.lineHeight??e.style.fontSize*t.defaults.lineHeightRatio;return ve(e,t,{x:e.box.x,y:e.box.y+e.style.padding.top,width:e.box.width,height:n.length*o})}var Pt={name:"box",children:"objects",countsAsDepth:!0,shape:!0,flow:"column",inset:Ce,measure:(e,t,n)=>he(e.text,t,n),anchor:de,draw(e,t){let n=e.box;return`<rect x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" ${we(e,t)}/>`+Te(e,t)},helpExample:"box #auth \uC778\uC99D"};var Dn=1.3,Ot={name:"circle",children:"none",countsAsDepth:!0,shape:!0,keepsShape:!0,measure(e,t,n){let o=Math.SQRT2,r=t.width??t.maxWidth,i=t.height??t.maxHeight,s=he(e.text,{maxWidth:r/o,maxHeight:i===void 0?void 0:i/o},n),u=t.height??Math.min(i??1/0,s.height*o),l=t.width??Math.min(r,s.width*o);if(t.width===void 0&&t.height===void 0&&l<u*Dn){let d=Math.min(Math.max(l,u),r,i??1/0);l=d,u=d}return{width:l,height:u,lines:s.lines,lineHeight:s.lineHeight}},anchor:Tt,draw(e,t){let n=e.box;return`<ellipse cx="${y(n.x+n.width/2)}" cy="${y(n.y+n.height/2)}" rx="${y(n.width/2)}" ry="${y(n.height/2)}" ${we(e,t)}/>`+ve(e,t)},helpExample:"circle #db DB"};var zt={name:"cols",children:"objects",countsAsDepth:!1,shape:!1,flow:"row",anchor:de,draw:()=>"",helpExample:`cols
+  box \uC67C\uCABD
+  box \uC624\uB978\uCABD`};var Dt={name:"diamond",children:"none",countsAsDepth:!0,shape:!0,measure(e,t,n){let o=n.style.padding,r=o.left+o.right,i=o.top+o.bottom,s=t.width??t.maxWidth,u=t.height??t.maxHeight,l=he(e.text,{maxWidth:(s+r)/2,maxHeight:u===void 0?void 0:(u+i)/2},n);return{width:t.width??Math.max(0,l.width*2-r),height:t.height??Math.max(0,l.height*2-i),lines:l.lines,lineHeight:l.lineHeight}},anchor:Nt,draw(e,t){let n=e.box,o=n.x+n.width/2,r=n.y+n.height/2;return`<polygon points="${[`${y(o)},${y(n.y)}`,`${y(n.x+n.width)},${y(r)}`,`${y(o)},${y(n.y+n.height)}`,`${y(n.x)},${y(r)}`].join(" ")}" ${we(e,t)}/>`+ve(e,t)},helpExample:"diamond #check \uC7AC\uACE0\uAC00 \uC788\uB294\uAC00"};var Ht={name:"group",children:"objects",countsAsDepth:!0,shape:!0,flow:"column",inset:Ce,measure:(e,t,n)=>he(e.text,t,n),anchor:de,draw(e,t){let n=e.box,o=we(e,e.style.paint.fill?t:{...t,palette:{...t.palette,fill:"none"}});return`<rect x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" ${o}/>`+Te(e,t)},helpExample:`group #server \uC11C\uBC84
+  box \uC778\uC99D
+  box \uC8FC\uBB38 \uCC98\uB9AC`};function fe(){return Object.create(null)}function ue(e,t){return e!==void 0&&Object.prototype.hasOwnProperty.call(e,t)?e[t]:void 0}var Hn=9/16,Bt={name:"image",children:"none",countsAsDepth:!1,shape:!1,slot:"image",measure(e,t,n){let o=t.width??t.maxWidth,r=t.height??t.maxHeight;if(n.mode==="embedded"&&e.slotId){let x=n.measurer.measureSlot(e.slotId,o).height;return ue(n.images,e.text.trim())===null&&n.warn("image-not-found",e.line,e.text.trim()),{width:o,height:r??x,slot:!0}}let i=e.text.trim(),s=ue(n.images,i);if(s&&s.width>0&&s.height>0)return{width:o,height:r??o*s.height/s.width};/^https?:\/\//i.test(i)?n.warn("image-remote",e.line,i):n.images?n.warn("image-not-found",e.line,i):n.warn("image-standalone",e.line);let u={fontSize:n.style.fontSize,bold:!1},l=n.measurer.measureText(e.text,u),d=l.width>o?Me(e.text,o,u,n.measurer):e.text,m=r??o*Hn;return{width:o,height:m,lines:[d],lineHeight:l.lineHeight}},anchor:de,draw(e,t){let n=e.content??e.box;if(!e.lines){let o=t.mode==="standalone"?ue(t.images,e.node.text.trim()):void 0;return o?`<image href="${me(o.href)}" x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" preserveAspectRatio="xMidYMid meet"/>`:""}return`<rect x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" fill="none" stroke="${t.palette.stroke}" stroke-width="${y(t.defaults.strokeWidth)}" stroke-dasharray="6 4"/><text x="${y(n.x+n.width/2)}" y="${y(n.y+n.height/2)}" text-anchor="middle" dominant-baseline="central" fill="${t.palette.text}">${me(e.lines[0]??"")}</text>`},helpExample:"image ./fig-a.png"};var It={name:"md",children:"body",countsAsDepth:!1,shape:!1,slot:"md",measure(e,t,n){let o=t.width??t.maxWidth,r=t.height??t.maxHeight,i=m=>r!==void 0&&m>r?n.style.overflow==="grow"?m:r:t.height??m;if(n.mode==="embedded"&&e.slotId)return{width:o,height:i(n.measurer.measureSlot(e.slotId,o).height),slot:!0};n.warn("md-plain",e.line);let s={fontSize:n.style.fontSize,bold:!1},u=Le(e.body??"",o,s,n.measurer),l=i(u.lines.length*u.lineHeight),d=Math.max(1,Math.floor(l/u.lineHeight+1e-6));return{width:o,height:l,lines:u.lines.slice(0,d),lineHeight:u.lineHeight}},anchor:de,draw(e,t){if(!e.lines)return"";let n=e.content??e.box,o=e.style.fontSize,r=e.lineHeight??o*t.defaults.lineHeightRatio,i=o===t.defaults.fontSize?"":` font-size="${y(o)}"`;return e.lines.map((s,u)=>`<text x="${y(n.x)}" y="${y(n.y+r*(u+.5))}" dominant-baseline="central"${i} fill="${Xe(e,t)}">${me(s)}</text>`).join("")},helpExample:`md
+  **\uAD75\uC740 \uAE00\uC790**\uC640 [\uB9C1\uD06C](https://example.com)`};var Ye=class{kinds=new Map;register(t){if(!t.helpExample.trim())throw new Error(`\uC608\uC81C\uAC00 \uC5C6\uB294 \uC885\uB958\uB294 \uB4F1\uB85D\uD560 \uC218 \uC5C6\uB2E4: ${t.name}`);return this.kinds.set(t.name,t),this}get(t){return this.kinds.get(t)}names(){return[...this.kinds.keys()]}};var Wt={name:"round",children:"objects",countsAsDepth:!0,shape:!0,flow:"column",inset:Ce,measure:(e,t,n)=>he(e.text,t,n),anchor:de,draw(e,t){let n=e.box,o=Math.min(t.defaults.radius,n.width/2,n.height/2);return`<rect x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" rx="${y(o)}" ${we(e,t)}/>`+Te(e,t)},helpExample:"round #user \uC0AC\uC6A9\uC790"};var Kt={name:"rows",children:"objects",countsAsDepth:!1,shape:!1,flow:"column",anchor:de,draw:()=>"",helpExample:`rows
+  box \uC704
+  box \uC544\uB798`};var Bn=/^([^\s:|][^:|]*?)\s*:\s*(.*)$/,In=/^\$(\S+)$/,Wn=/^\.([^\s.{}@#]+)(?:\s+|$)/,Kn="8 12",jn=new Set(["head","side","widths","aligns","head-style","padding","divider","align"]);function Fn(e){let t=e.trim().slice(1);t.endsWith("|")&&!t.endsWith("\\|")&&(t=t.slice(0,-1));let n=[],o="";for(let r=0;r<t.length;r++){let i=t[r];i==="\\"&&t[r+1]==="|"?(o+="|",r+=1):i==="\\"&&t[r+1]==="n"?(o+=`
+`,r+=1):i==="|"?(n.push(o.trim()),o=""):o+=i}return n.push(o.trim()),n}function _n(e,t){let n=e.bodyLine??e.line+1,o=[],r=new Map,i,s=0;if((e.body??"").split(`
+`).forEach((S,O)=>{let z=n+O,F=S.trim();if(F===""||F.startsWith("//")){i&&i.source.push("");return}let c=S.length-S.trimStart().length;if(c>0&&i){i.source.push(S.slice(Math.min(c,s)));return}if(i=void 0,F.startsWith("|")){o.push({cells:Fn(F),line:z});return}let h=Bn.exec(F);if(h&&c===0){i={source:[h[2]],line:z,used:!1},s=0,r.set(h[1].replace(/^\$/,""),i);return}t.warn("unknown-line",z,F.split(/\s/)[0]??"")}),o.length===0){t.warn("table-empty",e.line);return}let u=o.length,l=Math.max(...o.map(S=>S.cells.length));for(let S of o)if(S.cells.length<l)for(t.warn("table-ragged",S.line,`${S.cells.length}\uCE78, \uB2E4\uB978 \uD589\uC740 ${l}\uCE78`);S.cells.length<l;)S.cells.push("");let d=S=>{let O=[],z=[],F=!0;o.forEach((c,h)=>{O[h]=[],c.cells.forEach((p,w)=>{let A=S?p==="<"?O[h][w-1]:p==="^"?O[h-1]?.[w]:void 0:void 0;if(S&&(p==="<"||p==="^")&&!A&&t.warn("table-merge",c.line,p==="<"?'\uCCAB \uC5F4\uC758 "<"':'\uCCAB \uD589\uC758 "^"'),A){A.r1=Math.max(A.r1,h+1),A.c1=Math.max(A.c1,w+1),O[h][w]=A;return}let P={r0:h,c0:w,r1:h+1,c1:w+1,text:p==="<"||p==="^"?"":p,line:c.line};z.push(P),O[h][w]=P})});for(let c of z)for(let h=c.r0;h<c.r1;h++)for(let p=c.c0;p<c.c1;p++)O[h][p]!==c&&(F=!1);return F?z:void 0},m=S=>e.attrs[S],x=S=>{let O=m(S);return O?/^\d+$/.test(O.value)?Number(O.value):(t.warn("bad-value",O.line,`${S}: ${O.value}`),0):0},k=x("head"),M=x("side"),C=(m("aligns")?.value??"").split(/\s+/).filter(Boolean),W=m("head-style");W&&!t.styleNames.has(W.value)&&t.warn("unknown-style",W.line,W.value);let B=m("widths"),g=(B?.value??"").split(/\s+/).filter(Boolean);B&&g.some(S=>S!=="*"&&!/^\d+(?:\.\d+)?%$/.test(S))&&t.warn("bad-value",B.line,`widths: ${B.value}`);let R=Array.from({length:l},(S,O)=>{let z=/^(\d+(?:\.\d+)?)%$/.exec(g[O]??"*");return z?Number(z[1])/100:void 0}),T=R.reduce((S,O)=>S+(O??0),0),D=R.filter(S=>S===void 0).length,j=D>0?Math.max(0,1-T)/D:0,G=R.map(S=>S??j),oe=(S,O)=>G.slice(S,O).reduce((z,F)=>z+F,0),X=(S,O)=>({value:S,line:O}),H=(S,O,z)=>({kind:S,text:"",attrs:{arrange:X("split",z)},children:O,line:z}),V=S=>{let O=In.exec(S.text),z=O?r.get(O[1]):void 0;if(z){z.used=!0;let p=t.parseObjects(z.source.join(`
+`),z.line);for(let w of p)w.attrs.padding??=m("padding")??X(Kn,z.line);if(p.length===1)return p[0];if(p.length>1)return H("rows",p,z.line)}let F={kind:"text",text:z?"":S.text,attrs:{},children:[],line:S.line};for(;;){let p=Wn.exec(F.text);if(!p||!t.styleNames.has(p[1]))break;t.useStyle(F,p[1]),F.text=F.text.slice(p[0].length).trim()}let c=C[S.c0]??m("align")?.value;c&&(F.attrs.align=X(c,(m("aligns")??m("align")).line));let h=m("padding");return h&&(F.attrs.padding=h),(S.r0<k||S.c0<M)&&(W&&t.styleNames.has(W.value)?t.useStyle(F,W.value):W||(F.attrs["font-weight"]=X("bold",S.line),F.attrs.fill=X("lightgray",S.line))),F},q=(S,O,z,F,c)=>{let h=S.filter(L=>L.r0>=O&&L.r1<=z&&L.c0>=F&&L.c1<=c),p=h[0];if(h.length===1&&p&&p.r0===O&&p.r1===z&&p.c0===F&&p.c1===c)return V(p);let w=(L,f,a)=>{let b=[];for(let E=L+1;E<f;E++)h.some(N=>a(N,E))||b.push(E);return b},A=h[0]?.line??e.line,P=w(O,z,(L,f)=>L.r0<f&&L.r1>f);if(P.length>0){let L=[];return[O,...P].forEach((f,a)=>{let b=q(S,f,P[a]??z,F,c);b&&L.push(b)}),L.length===P.length+1?H("rows",L,A):void 0}let K=w(F,c,(L,f)=>L.c0<f&&L.c1>f);if(K.length>0){let L=[],f=oe(F,c);return[F,...K].forEach((a,b)=>{let E=K[b]??c,N=q(S,O,z,a,E);N&&(N.size=`${Number((oe(a,E)/(f||1)*100).toFixed(4))}%`,L.push(N))}),L.length===K.length+1?H("cols",L,A):void 0}},te=d(!0);te||t.warn("table-merge",e.line,"\uD569\uCE5C \uCE78\uC774 \uB124\uBAA8\uAC00 \uC544\uB2D8");let J=te?q(te,0,u,0,l):void 0;if(te&&!J&&t.warn("table-merge",e.line,"\uAC00\uB85C\uC904\uC774\uB098 \uC138\uB85C\uC904\uB85C \uB098\uB20C \uC218 \uC5C6\uB294 \uBAA8\uC591"),J||(te=d(!1),J=q(te,0,u,0,l)),!J)return;for(let[S,O]of r)O.used||t.warn("unused-value",O.line,S);let ae=Vn(J)?J:H("rows",[J],e.line);delete ae.size,ae.line=e.line,ae.attrs={...ae.attrs,border:X("solid",e.line),divider:m("divider")??X("solid",e.line),gap:X("0",e.line)};for(let[S,O]of Object.entries(e.attrs))jn.has(S)||(ae.attrs[S]=O);return e.name!==void 0&&(ae.name=e.name),e.size!==void 0&&(ae.size=e.size),ae}function Vn(e){return(e.kind==="rows"||e.kind==="cols")&&e.attrs.arrange?.value==="split"}var jt={name:"table",children:"body",countsAsDepth:!1,shape:!1,expand:_n,anchor:de,draw:()=>"",helpExample:`table {head: 1}
+  | \uD56D\uBAA9 | \uAC12 |
+  | \uC751\uB2F5 \uC2DC\uAC04 | 0.42\uCD08 |`};var Ft={name:"text",children:"none",countsAsDepth:!0,shape:!0,measure:(e,t,n)=>he(e.text,t,n),anchor:de,draw(e,t){let n=e.box,o=e.style.paint.fill;return(o&&o!=="none"?`<rect x="${y(n.x)}" y="${y(n.y)}" width="${y(n.width)}" height="${y(n.height)}" fill="${o}"/>`:"")+ve(e,t)},helpExample:"text 3\uBD84\uAE30 \uC2E4\uD5D8 \uACB0\uACFC"};function De(){return new Ye().register(Kt).register(zt).register(Pt).register(Wt).register(Ot).register(Dt).register(Ft).register(Ht).register(Bt).register(It).register(jt)}function ce(e,t,n="",o="recoverable"){return{severity:o,code:e,ref:`MDV${At[e]}`,message:Mt[e](n),line:t}}function He(e){return`${e.severity==="fatal"?"\uC624\uB958":"\uACBD\uACE0"} ${e.ref} (\uC904 ${e.line}): ${e.message}`}function _t(e,t){e.some(n=>n.code===t.code&&n.line===t.line&&n.message===t.message)||e.push(t)}var Vt=10;function Ut(e,t,n){let o=new Map,r=l=>{l.node.name&&!o.has(l.node.name)&&o.set(l.node.name,l),l.children.forEach(r)};e.forEach(r);let i=l=>({x:l.box.x+l.box.width/2,y:l.box.y+l.box.height/2}),s=[],u=[];for(let l of t){let d=o.get(l.from),m=o.get(l.to);if(!d||!m){u.push(ce("unknown-name",l.line,d?l.to:l.from));continue}let x=n.get(d.node.kind),k=n.get(m.node.kind);if(!x||!k)continue;let M=x.anchor(d.box,i(m)),C=k.anchor(m.box,i(d)),W={from:M,to:C,kind:l.kind},B=Math.hypot(C.x-M.x,C.y-M.y);if(l.label&&B>0){let g=-(C.y-M.y)/B,R=(C.x-M.x)/B;(R>0||R===0&&g<0)&&(g=-g,R=-R),W.label={text:l.label,at:{x:(M.x+C.x)/2+g*Vt,y:(M.y+C.y)/2+R*Vt},anchor:Math.abs(g)>.7?"start":"middle"}}s.push(W)}return{lines:s,warnings:u}}function Gt(e,t,n,o,r){let i=e.x-t*o,s=e.y-n*o,u=o/2;return`<polygon points="${[`${y(e.x)},${y(e.y)}`,`${y(i-n*u)},${y(s+t*u)}`,`${y(i+n*u)},${y(s-t*u)}`].join(" ")}" fill="${r}"/>`}function Un(e,t){let n=t.defaults,{from:o,to:r}=e,i=r.x-o.x,s=r.y-o.y,u=Math.hypot(i,s);if(u===0)return"";let l=i/u,d=s/u,m=e.kind==="--"?0:e.kind==="<->"?2:1,x=Math.min(n.arrowSize,m>0?u/m:u),k=m>=1?x:0,M=m===2?x:0,C=t.palette.stroke,W=`<line x1="${y(o.x+l*M)}" y1="${y(o.y+d*M)}" x2="${y(r.x-l*k)}" y2="${y(r.y-d*k)}" stroke="${C}" stroke-width="${y(n.strokeWidth)}"/>`;return m>=1&&(W+=Gt(r,l,d,x,C)),m===2&&(W+=Gt(o,-l,-d,x,C)),e.label&&(W+=`<text x="${y(e.label.at.x)}" y="${y(e.label.at.y)}" text-anchor="${e.label.anchor}" dominant-baseline="central" font-size="${y(n.fontSize+n.labelFontDelta)}" fill="${t.palette.text}">${me(e.label.text)}</text>`),W}var Yt={dashed:' stroke-dasharray="6 4"',dotted:' stroke-dasharray="2 3"'};function Xt(e,t,n){let o=e.style.paint,r=e.frame??e.box,i=`<rect x="${y(r.x)}" y="${y(r.y)}" width="${y(r.width)}" height="${y(r.height)}"`;if(n==="fill")return o.fill!==void 0&&o.fill!=="none"?`${i} fill="${o.fill}"/>`:"";let s=o.border??(o.stroke?"solid":"none");return s==="none"?"":`${i} fill="none" stroke="${o.stroke??t.palette.stroke}" stroke-width="${y(t.defaults.strokeWidth)}"${ue(Yt,s)??""}/>`}function Gn(e,t){let n=e.style.paint.stroke??t.palette.stroke,o=ue(Yt,e.style.divider)??"";return(e.dividers??[]).map(r=>`<line x1="${y(r.x1)}" y1="${y(r.y1)}" x2="${y(r.x2)}" y2="${y(r.y2)}" stroke="${n}" stroke-width="${y(t.defaults.strokeWidth)}"${o}/>`).join("")}function Xn(e,t){return e.lines.map((n,o)=>`<text x="${y(e.x)}" y="${y(e.y+e.lineHeight*(o+.5))}" text-anchor="middle" dominant-baseline="central" font-size="${y(e.fontSize)}" font-weight="bold" fill="${t.palette.text}">${me(n)}</text>`).join("")}function qt(e,t,n,o,r,i,s){let u=i.defaults,l=[],d=k=>{let M=r.get(k.node.kind);M&&!M.shape&&l.push(Xt(k,i,"fill")),M&&l.push(M.draw(k,i)),k.children.forEach(d),k.dividers&&l.push(Gn(k,i)),M&&!M.shape&&l.push(Xt(k,i,"stroke"))};t.forEach(d);for(let k of n)l.push(Un(k,i));o&&l.push(Xn(o,i));let m=y(e.width),x=y(e.height);return`<svg xmlns="http://www.w3.org/2000/svg" width="${m}" height="${x}" viewBox="0 0 ${m} ${x}" font-family="${me(u.fontFamily)}" font-size="${y(u.fontSize)}" data-mdv-engine="${me(s)}">`+(i.palette.background==="none"?"":`<rect x="0" y="0" width="${m}" height="${x}" fill="${i.palette.background}"/>`)+l.filter(k=>k!=="").join("")+"</svg>"}var Yn=/^([+-]?)(\d+(?:\.\d+)?)$/,qn=/^(\d+(?:\.\d+)?)(%?)$/,Zn=/^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/;function st(e){let t=Yn.exec(e.trim());if(!t)return;let n=Number(t[2]);return t[1]===""?{delta:!1,value:n}:{delta:!0,value:t[1]==="-"?-n:n}}function Be(e){let n=e.trim().split(/\s+/).map(st);return n.every(o=>o!==void 0)?n:void 0}function at(e){let t=qn.exec(e.trim());if(t)return{percent:t[2]==="%",value:Number(t[1])}}function Zt(e,t){let n=e.trim().toLowerCase();return n==="none"?"none":/^#[0-9a-f]{6}$/.test(n)?n:/^#[0-9a-f]{3}$/.test(n)?"#"+Array.from(n.slice(1),o=>o+o).join(""):Object.prototype.hasOwnProperty.call(t,n)?t[n]:void 0}function Qt(e){let t=Zn.exec(e.trim());if(!t)return;let n=Number(t[1]),o=Number(t[2]);return n>0&&o>0?o/n:void 0}var Ie=.01,Qn=["left","center","right"],Jn=["clip","grow"],eo=["pack","split"],to=["normal","bold"],Jt=["solid","dashed","dotted","none"],no=new Set(["width","height","padding","gap","font-size","align","overflow","arrange","fill","stroke","border","color","divider","font-weight"]),oo=["title","ratio","background","hide"],Ne=e=>({top:e,right:e,bottom:e,left:e}),qe=e=>e.reduce((t,n)=>t+n,0);function We(e,t,n){e.box.x+=t,e.box.y+=n;for(let o of[e.content,e.frame])o&&(o.x+=t,o.y+=n);for(let o of e.dividers??[])o.x1+=t,o.x2+=t,o.y1+=n,o.y2+=n;for(let o of e.children)We(o,t,n)}function en(e,t){let{registry:n,measurer:o,mode:r,defaults:i,images:s}=t,u=[],l=(c,h,p)=>_t(u,ce(c,h,p));function d(c,h){let p=c[h];if(!p)return;let w=st(p.value);return w||l("bad-value",p.line,`${h}: ${p.value}`),w}function m(c,h,p){let w=d(c,h);if(!w)return p;let A=w.delta?p+w.value:w.value;return A<0?(l("negative-size",c[h].line,`${h}: ${c[h].value}`),0):A}function x(c,h,p){let w=c[h];if(w){if(p.includes(w.value))return w.value;l("bad-value",w.line,`${h}: ${w.value}`)}}function k(c,h){let p=c.padding;if(!p)return;let w=Be(p.value);if(!w||w.length>2){l("bad-value",p.line,`padding: ${p.value}`);return}let A=w[0],P=w[1]??A,K=(L,f)=>{let a=L.delta?f+L.value:L.value;return a<0&&l("negative-size",p.line,`padding: ${p.value}`),Math.max(0,a)};return{top:K(A,h.top),bottom:K(A,h.bottom),left:K(P,h.left),right:K(P,h.right)}}function M(c,h){let p=c[h];if(!p)return;let w=Zt(p.value,Et);return w||l("bad-value",p.line,`${h}: ${p.value}`),w}function C(c,h){let p={...h},w=M(c,"fill"),A=M(c,"stroke"),P=M(c,"color"),K=x(c,"border",Jt);return w&&(p.fill=w),A&&(p.stroke=A),P&&P!=="none"&&(p.color=P),K&&(p.border=K),p}function W(c,h,p,w=[]){for(let L of Object.keys(c))!no.has(L)&&!w.includes(L)&&l("unknown-attr",c[L].line,L);let A=p?h.shapePadding:Ne(0),P=C(c,p?h.shapePaint:{}),K=P.fill&&P.fill!=="none"?P.fill:h.backdrop;return{...K?{backdrop:K}:{},paint:P,shapePaint:h.shapePaint,divider:x(c,"divider",Jt)??h.divider,fontSize:Math.max(1,m(c,"font-size",h.fontSize)),bold:(x(c,"font-weight",to)??(h.bold?"bold":"normal"))==="bold",gap:m(c,"gap",h.gap),align:x(c,"align",Qn)??h.align,overflow:x(c,"overflow",Jn)??h.overflow,padding:k(c,A)??A,shapePadding:h.shapePadding}}function B(c,h,p,w){let A=n.get(c.kind);if(!A)throw new Error(`\uB4F1\uB85D\uB418\uC9C0 \uC54A\uC740 \uC885\uB958: ${c.kind}`);let P=W(c.attrs,p,A.shape),K={...h},L=()=>g(c,A,K,P),f=w==="width"?void 0:d(c.attrs,"width"),a=w==="height"?void 0:d(c.attrs,"height");if(f&&!f.delta&&(K.width=Math.min(f.value,K.maxWidth)),a&&!a.delta&&(K.height=a.value),!f?.delta&&!a?.delta)return L();let b=L();if(f?.delta){let E=b.box.width+f.value;E<0&&l("negative-size",c.attrs.width.line,`width: ${c.attrs.width.value}`),K.width=Math.min(Math.max(0,E),K.maxWidth),b=L()}if(a?.delta){let E=b.box.height+a.value;E<0&&l("negative-size",c.attrs.height.line,`height: ${c.attrs.height.value}`),K.height=Math.max(0,E),b=L()}return b}function g(c,h,p,w){let A={measurer:o,mode:r,defaults:i,style:w,warn:l};if(s&&(A.images=s),h.flow&&(c.children.length>0||!h.measure)){let N=h.inset?.(c,p,A),_=N?{top:w.padding.top+N.top,right:w.padding.right+N.right,bottom:w.padding.bottom+N.bottom,left:w.padding.left+N.left}:w.padding,U=D(c.children,h.flow,c.attrs,p,_,w,h.shape,c.line,N?.minWidth??0),Y={node:c,box:{x:0,y:0,...U.size},style:w,children:U.children};return U.dividers.length>0&&(Y.dividers=U.dividers),N?.lines&&(Y.lines=N.lines),N?.lineHeight!==void 0&&(Y.lineHeight=N.lineHeight),Y}let P=h.shape?Ne(0):w.padding,K=P.left+P.right,L=P.top+P.bottom,f=(N,_)=>N===void 0?void 0:Math.max(0,N-_),a={maxWidth:Math.max(0,p.maxWidth-K),width:f(p.width,K),height:f(p.height,L),maxHeight:f(p.maxHeight,L)},b=h.measure?.(c,K+L>0?a:p,A)??{width:0,height:0},E={node:c,box:{x:0,y:0,width:b.width+K,height:b.height+L},style:w,children:[]};return K+L>0&&(E.content={x:P.left,y:P.top,width:b.width,height:b.height}),b.lines&&(E.lines=b.lines),b.lineHeight!==void 0&&(E.lineHeight=b.lineHeight),b.slot&&(E.slot=!0),E}function R(c,h,p,w,A){if(h.keepsShape)return{maxWidth:w,maxHeight:A};let P={maxWidth:w,width:w};return A!==void 0&&(h.shape||h.flow!==void 0||p==="column"&&c.size!==void 0?P.height=A:P.maxHeight=A),P}function T(c,h,p,w,A){let P=[],K=[];c.forEach((U,Y)=>{let Z=U.size?at(U.size):void 0;if(Z){P[Y]=Z.percent?p*Z.value/100:Z.value;return}let ee=h[Y].shape?void 0:d(U.attrs,w);ee?.delta?K[Y]=ee.value:ee&&(P[Y]=ee.value)});let L=qe(P.map(U=>U??0));L>p+Ie&&l("sizes-exceed",A);let f=c.filter((U,Y)=>P[Y]===void 0).length,a=f>0?Math.max(0,(p-L)/f):0,b=0,E=0;c.forEach((U,Y)=>{if(K[Y]===void 0)return;let Z=a+K[Y];Z<0&&l("negative-size",U.attrs[w].line,`${w}: ${U.attrs[w].value}`),P[Y]=Math.max(0,Z),b+=P[Y],E+=1});let N=f-E,_=N>0?Math.max(0,(p-L-b)/N):0;return c.map((U,Y)=>P[Y]??_)}function D(c,h,p,w,A,P,K,L,f=0){let a=P.gap,b=A.left+A.right,E=A.top+A.bottom,N=w.width??w.maxWidth,_=Math.max(0,N-b),U=w.height===void 0?void 0:Math.max(0,w.height-E),Y=c.length,Z=a*Math.max(0,Y-1),ee=c.map(ne=>{let ie=n.get(ne.kind);if(!ie)throw new Error(`\uB4F1\uB85D\uB418\uC9C0 \uC54A\uC740 \uC885\uB958: ${ne.kind}`);return ie}),ze=x(p,"arrange",eo)??(P.divider==="none"&&c.every((ne,ie)=>ee[ie].shape&&!ne.size)?"pack":"split"),ge=[],Ae=[],be=_,se=0;if(Y===0)be=K?Math.min(_,f):_;else if(ze==="pack"&&h==="row"){let ne=$=>c.map(I=>B(I,{maxWidth:$,maxHeight:U},P)),ie=ne(_),re=qe(ie.map($=>$.box.width))+Z;re>_+Ie&&(ie=ne(Math.max(0,(_-Z)/Y)),re=qe(ie.map($=>$.box.width))+Z),be=K&&w.width===void 0?Math.min(_,Math.max(re,f)):_,se=Math.max(U??0,...ie.map($=>$.box.height));let v=A.left+Math.max(0,(be-re)/2);for(let $ of ie)We($,v,A.top+(se-$.box.height)/2),v+=$.box.width+a,ge.push($)}else if(ze==="pack"){let ne=c.map($=>B($,{maxWidth:_},P)),ie=qe(ne.map($=>$.box.height))+Z,re=Math.max(...ne.map($=>$.box.width));be=K&&w.width===void 0?Math.min(_,Math.max(re,f)):_,se=Math.max(U??0,ie);let v=A.top+(se-ie)/2;for(let $ of ne)We($,A.left+(be-$.box.width)/2,v),v+=$.box.height+a,ge.push($)}else if(h==="row"){let ne=T(c,ee,Math.max(0,_-Z),"width",L),ie=$=>ee[$].shape?void 0:"width",re=c.map(($,I)=>B($,R($,ee[I],h,ne[I],U),P,ie(I)));se=Math.max(U??0,...re.map($=>$.box.height)),re.forEach(($,I)=>{let Q=c[I];ee[I].keepsShape||!ee[I].shape||Q.attrs.height||$.box.height>=se-Ie||(re[I]=B(Q,R(Q,ee[I],h,ne[I],se),P,ie(I)))});let v=A.left;re.forEach(($,I)=>{let Q=$,pe=ee[I];if(pe.flow&&!pe.shape&&Q.box.height<se-Ie&&(Q=re[I]=B(c[I],R(c[I],pe,h,ne[I],se),P,ie(I)),Q.box.height=Math.max(Q.box.height,se)),We(Q,v+(ne[I]-Q.box.width)/2,A.top+(se-Q.box.height)/2),Q.frame={x:v,y:A.top,width:ne[I],height:se},I>0){let ye=v-a/2;Ae.push({x1:ye,y1:A.top,x2:ye,y2:A.top+se})}v+=ne[I]+a,ge.push(Q)})}else{let ne;U!==void 0?ne=T(c,ee,Math.max(0,U-Z),"height",L):ne=c.map(re=>{let v=re.size?at(re.size):void 0;return v?.percent&&l("height-ratio-without-ratio",re.line),v&&!v.percent?v.value:void 0});let ie=A.top;c.forEach((re,v)=>{let $=ee[v],I=U!==void 0&&!$.shape?"height":void 0,Q=B(re,R(re,$,h,_,ne[v]),P,I),pe=Math.max(ne[v]??0,Q.box.height);We(Q,A.left+(_-Q.box.width)/2,ie+(pe-Q.box.height)/2),Q.frame={x:A.left,y:ie,width:_,height:pe},v>0&&Ae.push({x1:A.left,y1:ie-a/2,x2:A.left+_,y2:ie-a/2}),ie+=pe+a,ge.push(Q)}),se=ie-a-A.top}let ke=w.width??(K?Math.min(w.maxWidth,be+b):N),Ue=Math.max(w.height??0,se+E);return{size:{width:ke,height:Ue},children:ge,dividers:P.divider==="none"?[]:Ae}}let j=k(e.attrs,Ne(i.padding))??Ne(i.padding),G=W(e.attrs,{fontSize:i.fontSize,bold:!1,gap:i.gap,align:"center",overflow:"clip",divider:"none",padding:Ne(0),shapePadding:j,paint:{},shapePaint:{}},!1,oo);G.shapePadding=j,G.shapePaint=G.paint,G.paint={};let oe,X=e.attrs.ratio;if(X){let c=Qt(X.value);c===void 0?l("bad-ratio",X.line,X.value):oe=i.baseWidth*c}let H=Ne(i.margin),V,q=e.attrs.title?.value??"";if(q!==""){let c=G.fontSize+i.titleFontDelta,h=Le(q,i.baseWidth-i.margin*2,{fontSize:c,bold:!0},o);V={lines:h.lines,lineHeight:h.lineHeight,fontSize:c,x:i.baseWidth/2,y:i.margin},H.top+=h.lines.length*h.lineHeight+G.gap/2}let te=e.roots[0]?.line??1,J=D(e.roots,"column",e.attrs,{maxWidth:i.baseWidth,width:i.baseWidth,height:oe},H,G,!1,te);X&&oe!==void 0&&J.size.height>oe+Ie&&l("ratio-broken",X.line);let ae=M(e.attrs,"background"),S=ae==="none"?void 0:ae,O=[],z=c=>{let h=n.get(c.node.kind)?.slot;if(c.slot&&h&&c.node.slotId){let p={slotId:c.node.slotId,kind:h,clip:c.style.overflow!=="grow",source:c.node.body??c.node.text,...c.content??c.box},w=c.style.paint;w.color?p.color=w.color:c.style.backdrop?p.color=Se(c.style.backdrop):S&&(p.color=Se(S)),O.push(p)}c.children.forEach(z)};J.children.forEach(z);let F={id:e.id,size:J.size,roots:J.children,slots:O,warnings:u};return V&&(F.title=V),S&&(F.background=S),F}var $e='"""',tn="---",Ze=/^([A-Za-z][A-Za-z0-9-]*)\s*:(?:\s+(.*))?$/,nn=/^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/,io=/^#?([^\s#<>-][^\s#<>]*?)\s*(<->|->|--)\s*#?([^\s#<>:-][^\s#<>:]*)(?:\s+:\s*(.*))?$/,ro=/(?:^|\s)@(\S+)$/,on=/^\d+(?:\.\d+)?%?$/,so=/^(define|use)(?:\s+(.*))?$/,ao=/^style(?:\s+(.*))?$/,lo=/^\.([^\s.{}@#]+)(?:\s+|$)/;function sn(e){return e.length-e.trimStart().length}function Ke(e){let t=[...e];for(;t.length>0&&t[t.length-1].trim()==="";)t.pop();for(;t.length>0&&t[0].trim()==="";)t.shift();let n=1/0;for(let o of t)o.trim()!==""&&(n=Math.min(n,sn(o)));return Number.isFinite(n)||(n=0),t.map(o=>o.slice(n)).join(`
+`)}var co={children:"none",countsAsDepth:!1,slot:void 0,expand:void 0},lt=/^define(?:\s+(.*))?$/,rn="use";function Qe(e,t,n={},o=!1){let r=[],i={id:e.id,role:"draw",attrs:fe(),roots:[],connections:[],values:fe(),warnings:r,fatal:!1,line:e.startLine>0?e.startLine:1},s=(f,a,b="",E="recoverable")=>{r.push(ce(f,a,b,E)),E==="fatal"&&(i.fatal=!0)},u=e.startLine>0?e.startLine:1,l=e.source.split(/\r?\n/).map((f,a)=>{let b=/^[ \t]*/.exec(f)[0],E=u+a,N=f;return b.includes("	")&&(s("tab",E),N=b.replace(/\t/g,"  ")+f.slice(b.length)),{indent:sn(N),text:N.trim(),line:E,raw:N}}),d=f=>f.text===""||f.text.startsWith("//");function m(f){let a=[];for(let b=f+1;b<l.length;b++){if(l[b].text===$e)return{body:a,end:b};a.push(l[b].raw)}return{body:a,end:-1}}function x(f){for(let a=f;a<l.length;a++){let b=l[a];if(d(b))continue;let E=nn.exec(b.text);if(!E){s("bad-value-line",b.line,b.text);continue}let N=E[1].replace(/^\$/,""),_=E[2]??"",U=-1;if(_===$e)U=a;else if(_===""){let Y=a+1;for(;Y<l.length&&l[Y].text==="";)Y++;l[Y]?.text===$e&&(U=Y)}if(U>=0){let Y=m(U);if(Y.end<0){s("unclosed-text",l[U].line,"","fatal");return}_=Ke(Y.body),a=Y.end}i.values[N]={value:_,line:b.line}}}function k(f,a,b){for(let E of f.split(",")){let N=E.trim();if(N==="")continue;let _=Ze.exec(N);if(!_){s("bad-attr",a,N);continue}b[_[1]]={value:(_[2]??"").trim(),line:a}}}let M=l.findIndex(f=>!d(f));if(M<0)return i;let C=l[M];i.line=C.line;let W=l.filter(f=>!d(f)).length,B=f=>l.slice(f+1).find(a=>!d(a)),g=f=>{let a=l[f];return!t.get("define")&&a.indent===0&&lt.test(a.text)&&(B(f)?.indent??0)>0},R=new Set;l.forEach((f,a)=>{!d(f)&&g(a)&&R.add((lt.exec(f.text)[1]??"").trim())});let T=C.indent===0&&!o?so.exec(C.text):null;if(T?.[1]==="define"&&g(M)&&(T=null),T?.[1]==="use"&&R.has((T[2]??"").trim())&&(T=null),!o&&C.text==="/help"&&W===1)return i.role="help",i;if(!o&&C.indent===0&&C.text==="config"){i.role="config",i.styles=fe();let f;for(let a of l.slice(M+1)){if(d(a))continue;let b=Ze.exec(a.text);if(a.indent>0&&f&&b){f[b[1]]={value:(b[2]??"").trim(),line:a.line};continue}f=void 0;let E=a.indent===0?/^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/.exec(a.text):null;E?(i.styles[E[1]]&&s("duplicate-style",a.line,E[1]),f={},E[2]!==void 0&&k(E[2],a.line,f),i.styles[E[1]]=f):b&&a.indent===0?i.attrs[b[1]]={value:(b[2]??"").trim(),line:a.line}:s("bad-config-line",a.line,a.text)}return i}if(T&&!t.get(T[1])){let f=T[1],a=(T[2]??"").trim();if(i.role=f,a==="")return s("missing-ref-name",C.line,f,"fatal"),i;if(i.refName=a,M+=1,f==="use")return x(M),i}let D=[],j=new Map,G=f=>{let a=j.get(f);return a||j.set(f,a=new Set),a},oe=()=>D.find(f=>X.has(f.node))?.node,X=new Set,H=new Set,V=t.get(rn)===void 0,q=f=>X.has(f)?"objects":H.has(f)?"none":t.get(f.kind)?.children,te=[],J=t.get("style")!==void 0,ae=new Map(Object.entries(n)),S=new Set(Object.keys(n)),O=new Set;if(!J)for(let f of l.slice(M)){if(f.indent===0&&f.text===tn)break;let a=f.indent===0?/^style\s+([^\s{]+)/.exec(f.text)?.[1]:void 0;a&&S.add(a)}let z=new Map,F,c=-1,h=0;function p(f){for(let a=D.length-1;a>=0;a--)if(D[a].indent<f)return D[a]}function w(f,a){f&&(f.childIndent===void 0?f.childIndent=a.indent:f.childIndent!==a.indent&&s("indent-mismatch",a.line))}function A(f,a,b){if(a==="id"){let E=b.value.replace(/^#/,"");if(E==="")return!0;let N=G(oe());return N.has(E)&&f.name!==E&&s("duplicate-name",b.line,E),N.add(E),f.name=E,!0}if(a==="size"){let E=b.value.replace(/^@/,"");return on.test(E)?f.size=E:s("bad-size",b.line,E),!0}return!1}for(let f=M;f<l.length;f++){let a=l[f];if(d(a))continue;if(c>=0){if(a.indent>c)continue;c=-1}if(a.indent===0&&a.text===tn){x(f+1);break}if(a.indent===0)F=void 0;else if(F){let v=Ze.exec(a.text);v?F[v[1]]={value:(v[2]??"").trim(),line:a.line}:s("bad-attr",a.line,a.text);continue}let b=!J&&a.indent===0?ao.exec(a.text):null;if(b){let v=(b[1]??"").trim(),$=/^([^\s{]+)\s*(?:\{(.*)\})?$/.exec(v);if(!$){s("bad-style",a.line,a.text);continue}O.has($[1])&&s("duplicate-style",a.line,$[1]),O.add($[1]),F={},$[2]!==void 0&&k($[2],a.line,F),ae.set($[1],F);continue}if(g(f)){let v=(lt.exec(a.text)[1]??"").trim();if(D.length=0,v===""){s("missing-ref-name",a.line,"define"),c=a.indent;continue}if(i.parts??=fe(),i.parts[v]){s("duplicate-define",a.line,v),c=a.indent;continue}let $={kind:"define",text:v,attrs:{},children:[],line:a.line};X.add($),i.parts[v]={nodes:$.children,line:a.line},D.push({indent:a.indent,node:$,depth:0});continue}let E=p(a.indent);if(E&&H.has(E.node)){let v=nn.exec(a.text);if(!v){s("bad-value-line",a.line,a.text);continue}let $=v[2]??"",I=-1;if($===$e)I=f;else if($===""){let Q=f+1;for(;Q<l.length&&l[Q].text==="";)Q++;l[Q]?.text===$e&&(I=Q)}if(I>=0){let Q=m(I);if(Q.end<0){s("unclosed-text",l[I].line,"","fatal");break}$=Ke(Q.body),f=Q.end}(E.node.values??=fe())[v[1].replace(/^\$/,"")]={value:$,line:a.line};continue}if(a.text===$e){let v=m(f);if(v.end<0){s("unclosed-text",a.line,"","fatal");break}let $=p(a.indent);$?q($.node)==="body"?$.node.body=Ke(v.body):$.node.text=v.body.map(I=>I.trim()).join(`
+`):s("stray-text",a.line),f=v.end;continue}let N=a.text.search(/\s/),_=N<0?a.text:a.text.slice(0,N),U=V&&_===rn,Y=U?co:t.get(_);if(!Y){let v=Ze.exec(a.text);if(v){let I=p(a.indent);w(I,a);let Q={value:(v[2]??"").trim(),line:a.line};(!I||!A(I.node,v[1],Q))&&((I?I.node.attrs:i.attrs)[v[1]]=Q);continue}let $=io.exec(a.text);if($){if(a.indent>0&&D[0]&&X.has(D[0].node)){s("part-connection",a.line);continue}a.indent>0&&s("connection-indent",a.line);let I={from:$[1],to:$[3],kind:$[2],line:a.line},Q=($[4]??"").trim();Q!==""&&(I.label=Q),i.connections.push(I);continue}s("unknown-line",a.line,_),c=a.indent;continue}let Z=N<0?"":a.text.slice(N).trim(),ee={kind:_,text:"",attrs:fe(),children:[],line:a.line},ze=fe();if(Z.endsWith("}")){let v=Z.lastIndexOf("{");v>=0&&(v===0||/\s/.test(Z[v-1]))&&(k(Z.slice(v+1,-1),a.line,ze),Z=Z.slice(0,v).trim())}else{let v=Z.search(/(?:^|\s)\{[^}]*$/);v>=0&&(s("unclosed-brace",a.line),Z=Z.slice(0,v).trim())}let ge=ro.exec(Z);ge&&(on.test(ge[1])?ee.size=ge[1]:s("bad-size",a.line,ge[1]),Z=Z.slice(0,ge.index).trim());let Ae=()=>{for(;;){let v=lo.exec(Z);if(!v||!S.has(v[1]))return;z.set(ee,[...z.get(ee)??[],v[1]]),Z=Z.slice(v[0].length).trim()}},be="";if(U){let v=/^(\S+)\s*(.*)$/.exec(Z);be=v?.[1]??"",Z=(v?.[2]??"").trim(),be===""&&s("missing-ref-name",a.line,"use")}Ae();let se=/^#(\S+)\s*(.*)$/.exec(Z);if(se&&(ee.name=se[1],Z=se[2].trim(),Ae()),Y.children==="body"){let v=[],$=f+1;for(;$<l.length;$++){let ye=l[$];if(ye.text!==""&&ye.indent<=a.indent)break;ye.text!==""&&ee.bodyLine===void 0&&(ee.bodyLine=ye.line),v.push(ye.raw)}let I=v.filter(ye=>ye.trim()!==""),Q=I.length>=2&&I[0].trim()===$e&&I[I.length-1].trim()===$e,pe=Ke(Q?v.slice(v.indexOf(I[0])+1,v.lastIndexOf(I[I.length-1])):v);ee.body=Z?pe?`${Z}
+${pe}`:Z:pe,f=$-1}else ee.text=U?be:Z;for(;D.length>0&&D[D.length-1].indent>=a.indent;)D.pop();let ke=D[D.length-1],Ue=D[D.length-2];ke&&Ue&&q(ke.node)!=="objects"&&a.indent-ke.indent<ke.indent-Ue.indent&&D.pop();let ne=D[D.length-1];if(ne&&q(ne.node)!=="objects"){s("no-children",a.line,ne.node.kind),c=a.indent;continue}w(ne,a);let ie=(ne?.depth??0)+(Y.countsAsDepth?1:0);if(Y.countsAsDepth&&ie>Re&&s("too-deep",a.line,String(Re)),ee.name){let v=G(oe());v.has(ee.name)&&s("duplicate-name",a.line,ee.name),v.add(ee.name)}for(let[v,$]of Object.entries(ze))A(ee,v,$)||(ee.attrs[v]=$);Y.slot&&(ee.slotId=`${e.id}:${h++}`),U&&H.add(ee);let re=ne?ne.node.children:i.roots;re.push(ee),Y.expand&&te.push({node:ee,siblings:re}),D.push({indent:a.indent,node:ee,depth:ie})}let P=Object.fromEntries(ae);for(let{node:f,siblings:a}of te){let b=t.get(f.kind)?.expand?.(f,{warn:(N,_,U)=>s(N,_,U),styleNames:S,useStyle:(N,_)=>z.set(N,[...z.get(N)??[],_]),parseObjects:(N,_)=>{let U=Qe({id:e.id,source:N,startLine:_},t,P,!0);return r.push(...U.warnings),U.fatal&&(i.fatal=!0),U.roots}}),E=a.indexOf(f);if(b&&E>=0){a[E]=b;let N=z.get(f);N&&b!==f&&z.set(b,[...N,...z.get(b)??[]])}}let K=(f,a)=>{let b=fe();for(let E of f){let N=ae.get(E);N?Object.assign(b,N):s("unknown-style",a,E)}return b},L=(f,a)=>{for(let b of f){let E=b.attrs;H.has(b)?(b.inherited=a,b.attrs={...K(z.get(b)??[],b.line),...E}):b.attrs={...a,...K(z.get(b)??[],b.line),...E};let N=E.each;delete b.attrs.each,L(b.children,N?K(N.value.split(/[\s,]+/).filter(Boolean),N.line):{})}};if(!J){L(i.roots,{});for(let f of Object.values(i.parts??{}))L(f.nodes,{})}return i}var dn=/^\$(\S+)$/,fo=new Set(["font-size","gap","padding","fill","stroke","border","color","overflow","align","divider","arrange","background","font-weight"]),an="use",uo=/^(?:\*|\d+(?:\.\d+)?%?)$/;function je(e){let t=fe();for(let[o,r]of Object.entries(e.attrs))t[o]={...r};let n={...e,attrs:t,children:e.children.map(je)};if(e.values){n.values=fe();for(let[o,r]of Object.entries(e.values))n.values[o]={...r}}return n}function ln(e,t,n,o){let r=n.get(e.kind)?.children==="body",i=dn.exec((r?e.body??"":e.text).trim());if(!i)return;let s=i[1],u=ue(t,s);if(!u)return s;o.add(s),r?e.body=u.value:e.text=u.value.split(`
+`).map(l=>l.trim()).join(`
+`)}function dt(e,t){let n=new Map,o=new Set;for(let d of e)d.role!=="define"||d.refName===void 0||(n.has(d.refName)?o.add(d):n.set(d.refName,d));let r=e.find(d=>d.role==="config"),i=fe(),s=[];for(let[d,m]of Object.entries(r?.attrs??{}))d!=="hide"&&(fo.has(d)?i[d]=m:s.push({value:d,line:m.line}));let u=d=>{let m=fe();for(let[x,k]of Object.entries(d)){m[x]=k;let M=ue(i,x),C=Be(k.value),W=M?Be(M.value):void 0;if(!C||!W||!C.every(g=>g.delta)||C.length!==1&&C.length!==W.length)continue;let B=W.map((g,R)=>{let T=C[C.length===1?0:R],D=g.value+T.value;return g.delta?`${D>=0?"+":"-"}${Math.abs(D)}`:D<0?void 0:String(D)});B.every(g=>g!==void 0)&&(m[x]={...k,value:B.join(" ")})}return m},l=d=>r?{...d,attrs:{...i,...u(d.attrs)},dependsOn:[...d.dependsOn??[],r.id]}:d;return e.map(d=>{let m=[...d.warnings],x=(H,V,q="",te="recoverable")=>{m.push(ce(H,V,q,te))},k=new Set,M=H=>H.kind===an&&!t.get(an),C=(H,V,q,te)=>H.flatMap(J=>{let ae=t.get(J.kind);if(!M(J))return J.children=C(J.children,V,q,te+(ae?.countsAsDepth?1:0)),[J];let S=J.text.trim(),O=ue(V,S),z=O?void 0:n.get(S),F=O?`${q[0]??""}/${S}`:`doc/${S}`;if(!O&&(!z||z.fatal))return x("unknown-part",J.line,S),[];if(q.includes(F))return x("part-cycle",J.line,S),[];z&&k.add(z.id);let c=(O?O.nodes:z.roots).map(je),h=new Set,p=J.values??{},w=L=>{if(M(L))for(let f of Object.values(L.values??{})){let a=dn.exec(f.value.trim()),b=a?p[a[1]]:void 0;a&&b&&(h.add(a[1]),f.value=b.value)}else ln(L,p,t,h);delete L.name,L.children.forEach(w)};c.forEach(w);for(let[L,f]of Object.entries(p))h.has(L)||x("unused-value",f.line,L);let A=C(c,z?z.parts:V,[z?`doc/${S}`:q[0]??"",...q,F],te);if(A.length===0)return[];let P=A.length===1?A[0]:{kind:"rows",text:"",attrs:{},children:A,line:J.line};P.attrs={...J.inherited??{},...P.attrs,...J.attrs},J.name!==void 0&&(P.name=J.name),J.size!==void 0&&(P.size=J.size);let K=(L,f)=>{let a=f+(t.get(L.kind)?.countsAsDepth?1:0);return Math.max(a,...L.children.map(b=>K(b,a)))};return K(P,te)>Re&&x("too-deep",J.line,String(Re)),[P]}),W=H=>{for(let V of H){let q=V.attrs.widths,te=t.get(V.kind)?.flow;if(q&&te){let J=q.value.split(/\s+/).filter(Boolean);if(J.find(S=>!uo.test(S))!==void 0)x("bad-value",q.line,`widths: ${q.value}`);else{let S=te==="row"?[V]:V.children.filter(O=>t.get(O.kind)?.flow==="row");for(let O of S)O.children.forEach((z,F)=>{let c=J[F];c!==void 0&&c!=="*"&&z.size===void 0&&(z.size=c)})}delete V.attrs.widths}W(V.children)}},B=H=>{let V=0,q=te=>{te.slotId!==void 0&&(te.slotId=`${d.id}:${V++}`),te.children.forEach(q)};H.forEach(q)},g=H=>k.size>0?{...H,dependsOn:[...new Set([...H.dependsOn??[],...k])]}:H;if(d.role==="define"){if(o.has(d)&&x("duplicate-define",d.line,d.refName),d.fatal)return l({...d,warnings:m});let H=C(d.roots.map(je),d.parts,[`${d.id}`],0);return W(H),B(H),l(g({...d,roots:H,warnings:m}))}if(d.role==="config"){if(d!==r)x("duplicate-config",d.line);else for(let H of s)x("unknown-attr",H.line,H.value);return{...d,warnings:m}}if(d.role!=="draw"&&d.role!=="use"||d.fatal)return d;let R=d.roots,T=d.connections,D=d.attrs,j;if(d.role==="use"){if(j=d.refName===void 0?void 0:n.get(d.refName),!j)return x("unknown-define",d.line,d.refName,"fatal"),{...d,warnings:m,fatal:!0};if(j.fatal)return x("define-broken",d.line,d.refName,"fatal"),{...d,warnings:m,fatal:!0,dependsOn:[j.id]};j.warnings.length>0&&x("define-has-errors",d.line,d.refName),R=j.roots.map(je),T=j.connections,D=j.attrs}else R=R.map(je);R=C(R,j?j.parts:d.parts,[`${(j??d).id}`],0),W(R),B(R);let G=new Set,oe=H=>{let V=ln(H,d.values,t,G);V!==void 0&&x("missing-value",j?d.line:H.line,V),H.children.forEach(oe)};R.forEach(oe);for(let[H,V]of Object.entries(d.values))G.has(H)||x("unused-value",V.line,H);let X={...d,roots:R,connections:T,attrs:D,warnings:m};return j&&(X.dependsOn=[j.id],X.definedBy=j.id),l(g(X))})}var mo=["yes","true","no","false"],cn="0.0.1";function Je(e,t){return{id:e,status:"failed",width:0,height:0,slots:[],warnings:t,dependsOn:[]}}function et(e,t){let n=t instanceof Error?t.message:String(t),o=Math.max(1,e.startLine);return{id:e.id,role:"draw",attrs:{},roots:[],connections:[],values:{},warnings:[ce("internal",o,n,"fatal")],fatal:!0,line:o}}function fn(e,t){let n=(i,s)=>{try{return s?Qe(i,t,s):Qe(i,t)}catch(u){return et(i,u)}},o=e.map(i=>n(i)),r=o.find(i=>i.role==="config")?.styles;return!r||Object.keys(r).length===0?o:o.map((i,s)=>i.role==="config"?i:n(e[s],r))}function un(e,t){let n=fn(e,t),o=l=>{try{return dt(l,t)}catch{return}},r=o(n);if(r)return r;let i=n.map((l,d)=>{if(l.fatal)return l;try{return dt([l],t),l}catch(m){return et(e[d],m)}}),s=o(i);if(s)return s;let u=[];return i.forEach((l,d)=>{u.push(l),o(u)||(u[d]=et(e[d],"\uCC44\uC6B0\uAE30 \uB2E8\uACC4\uC758 \uC624\uB958"))}),o(u)??e.map(l=>et(l,"\uCC44\uC6B0\uAE30 \uB2E8\uACC4\uC758 \uC624\uB958"))}function ho(e){let t=De(),n=t.names().map(o=>{let r=t.get(o).helpExample,i=ct({blocks:[{id:"help",source:r,startLine:1}],mode:"standalone",colors:e.colors??(e.mode==="embedded"?"host":"fixed")}).blocks[0];return{kind:o,source:r,svg:i.svg??"",width:i.width,height:i.height}});return{summary:kt,examples:n}}function ct(e){let t=De(),n=e.measurer??it(),o=ot[e.colors??(e.mode==="embedded"?"host":"fixed")],i=un(e.blocks,t).map(s=>{let u=s.dependsOn??[],l=d=>({...Je(s.id,d),dependsOn:u});try{if(s.role==="use"&&e.mode==="standalone"&&!e.document){let R=s.warnings.filter(T=>T.code!=="unknown-define");return l([...R,ce("no-ref-standalone",s.line,"","fatal")])}if(s.fatal)return l(s.warnings);if(s.role==="help")return{...Je(s.id,s.warnings),status:"help",help:ho(e),dependsOn:u};let d=!1,m=s.attrs.hide;if(m&&(s.role==="define"||s.role==="config")&&(mo.includes(m.value)?d=m.value==="yes"||m.value==="true":s.warnings.push(ce("bad-value",m.line,`hide: ${m.value}`))),s.role==="config")return s.warnings.length>0?l(s.warnings):{...Je(s.id,[]),status:d?"hidden":"source",dependsOn:u};if(s.roots.length===0)return l([...s.warnings,ce("empty",s.line,"","fatal")]);let x=en(s,{registry:t,measurer:n,mode:e.mode,defaults:le,...e.images?{images:e.images}:{}}),k=Ut(x.roots,s.connections,t),M=x.background?Se(x.background):void 0,C=x.background&&M?{background:x.background,fill:"none",text:M,stroke:M==="#ffffff"?"#ffffff":"#333333"}:o,W=qt(x.size,x.roots,k.lines,x.title,t,{mode:e.mode,defaults:le,palette:C,...e.images?{images:e.images}:{}},cn),B=[...s.warnings],g=[...x.warnings,...k.warnings];return s.definedBy===void 0?B.push(...g):g.length>0&&!B.some(R=>R.code==="define-has-errors")&&B.push(ce("define-has-errors",s.line,s.refName)),B=B.sort((R,T)=>R.line-T.line),d&&B.length===0?{...Je(s.id,[]),status:"hidden",dependsOn:u}:{id:s.id,status:"drawn",svg:W,width:x.size.width,height:x.size.height,slots:x.slots,warnings:B,dependsOn:u}}catch(d){let m=d instanceof Error?d.message:String(d);return l([...s.warnings,ce("internal",s.line,m,"fatal")])}});return{engineVersion:cn,blocks:i}}function mn(e){let t=De(),n=un(e,t),o=[];for(let r of n){if(r.fatal)continue;let i=s=>{for(let u of s){let l=t.get(u.kind)?.slot;l&&u.slotId&&o.push({blockId:r.id,slotId:u.slotId,kind:l,source:u.body??u.text,line:u.line}),i(u.children)}};i(r.roots)}return o}function hn(e){let t=De(),n=fn([{id:"x",source:e,startLine:1}],t)[0],o=n.role,r=u=>u.kind==="use"&&t.get("use")===void 0,i=u=>u.some(l=>r(l)&&!ue(n.parts,l.text.trim())||i(l.children)),s=o==="define"||o==="use"||i(n.roots)||Object.values(n.parts??{}).some(u=>i(u.nodes));return{role:o,shared:o==="define"||o==="config",refers:s}}function gn(e,t){let n=e.createElement("canvas").getContext("2d");return{measureText(o,r){let i=r.fontSize*le.lineHeightRatio;return n?(n.font=`${r.bold?"bold ":""}${r.fontSize}px ${le.fontFamily}`,{width:n.measureText(o).width,lineHeight:i}):{width:o.length*r.fontSize,lineHeight:i}},measureSlot(o,r){let i=t.get(o);return i?(i.style.width=`${r}px`,{height:i.getBoundingClientRect().height}):{height:0}}}}var xe="\0";function pn(e){return e.replace(/<button\b[\s\S]*?<\/button>/g,"").replace(/\s(?:class|id|tabindex|data-[\w-]+)="[^"]*"/g,"")}var tt=new Map,go=500;function xn(e){let t=tt.get(e);return t||(tt.size>=go&&tt.clear(),tt.set(e,t=hn(e))),t}function Fe(e){return xn(e).refers}function po(e){return xn(e).role==="config"}function xo(e,t,n){let o=t.startLine-e.startLine,r=`${e.id}:`,i=e.result;return{...i,id:t.id,slots:i.slots.map(s=>s.slotId.startsWith(r)?{...s,slotId:`${t.id}:${s.slotId.slice(r.length)}`}:s),warnings:o===0?i.warnings:i.warnings.map(s=>({...s,line:s.line+o})),dependsOn:i.dependsOn.map(s=>n.get(s)??s)}}function ft(){let e=new Map,t=o=>`${o.source}${xe}${o.fragments}`;function n(o){let r=[],i=[];o.forEach((m,x)=>{po(m.source)?i.push(x):Fe(m.source)&&r.push(x)});let s=`config${xe}${i.map(m=>o[m].source).join(xe+xe)}`,u=i.length>0?`${s}${xe}`:"",l=`${u}group${xe}${r.map(m=>t(o[m])).join(xe+xe)}`;return{keys:o.map((m,x)=>i.includes(x)?`${s}${xe}#${i.indexOf(x)}`:r.includes(x)?`${l}${xe}#${r.indexOf(x)}`:`${u}${t(m)}`),groupKey:l,group:r,configs:i,configKey:s}}return{keysOf:o=>n(o).keys,run(o,r,i=new Set){let{groupKey:s,group:u,configs:l,configKey:d}=n(o),m=l.length>0?`${d}${xe}`:"",x=l.map(B=>o[B]),k=new Map,M=new Array(o.length),C=B=>({id:B.id,source:B.source,startLine:B.startLine}),W=(B,g,R=!0)=>{let T=g.map(X=>o[X]),D=T.some(X=>i.has(X.id)),j=!D&&k.get(B)||!D&&e.get(B)||void 0;if(j&&j.length===T.length){let X=new Map(j.map((H,V)=>[H.id,T[V].id]));g.forEach((H,V)=>M[H]=xo(j[V],o[H],X)),k.set(B,j);return}let G=R?x:[],oe=r([...G,...T].map(C)).slice(G.length);k.set(B,T.map((X,H)=>({id:X.id,startLine:X.startLine,result:oe[H]}))),g.forEach((X,H)=>M[X]=oe[H])};return l.length>0&&W(d,l,!1),u.length>0&&W(s,u),o.forEach((B,g)=>{!u.includes(g)&&!l.includes(g)&&W(`${m}${t(B)}`,[g])}),e=k,M}}}var Pe=".mdv-block",wt=["mdv-view","mdv-warnings","mdv-help"],$n=1.5;function Ee(e){return`${e}px`}var bn={recoverable:{band:"#d29922",tint:"rgba(210, 153, 34, 0.14)"},fatal:{band:"#d1242f",tint:"rgba(209, 36, 47, 0.14)"}};function bo(e,t){let n=t.filter(l=>l.severity==="fatal").length,o=n>0,r=o?bn.fatal:bn.recoverable,i=e.createElement("ul");i.className=`mdv-warnings mdv-${o?"fatal":"recoverable"}`,i.setAttribute("role","status"),i.style.cssText=`list-style: none; margin: 0 0 ${le.margin}px; padding: 8px 12px; border-left: 4px solid ${r.band}; background: ${r.tint}; border-radius: 0 4px 4px 0; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;`;let s=e.createElement("li"),u=[n>0?`\uC624\uB958 ${n}\uAC74`:"",t.length>n?`\uACBD\uACE0 ${t.length-n}\uAC74`:""].filter(Boolean).join(", ");s.textContent=o?`MDV \uC9C4\uB2E8: ${u}. \uBE14\uB85D \uB80C\uB354\uB9C1 \uC2E4\uD328, \uC6D0\uBCF8 \uCF54\uB4DC\uB97C \uD45C\uC2DC\uD568.`:`MDV \uC9C4\uB2E8: ${u}.`,s.style.fontWeight="600",i.appendChild(s);for(let l of t){let d=e.createElement("li");d.textContent=He(l),i.appendChild(d)}return i}function yo(e,t,n){let o=e.createElement("div");o.className="mdv-help",o.style.cssText=`margin: 0 0 ${le.margin}px; padding: 12px 14px; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: 6px;`;let r="font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;",i=e.createElement("div");i.textContent="MDV \uB3C4\uC6C0\uB9D0",i.style.cssText="font-weight: 600; margin-bottom: 8px;";let s=e.createElement("pre");s.textContent=t.summary,s.style.cssText=`${r} margin: 0 0 12px; white-space: pre; overflow-x: auto; background: none; padding: 0;`;let u=e.createElement("div");u.style.cssText="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;",o.append(i,s,u),n.appendChild(o);for(let l of t.examples){let d=e.createElement("div");d.style.cssText="border: 1px dashed rgba(127, 127, 127, 0.4); border-radius: 6px; padding: 8px 10px;";let m=e.createElement("pre");if(m.textContent=l.source,m.style.cssText=`${r} margin: 0 0 6px; background: none; padding: 0; white-space: pre-wrap;`,d.appendChild(m),u.appendChild(d),!l.svg)continue;let x=e.createElement("div"),k=x.attachShadow({mode:"open"}),M=new DOMParser().parseFromString(l.svg,"image/svg+xml"),C=e.importNode(M.documentElement,!0);k.appendChild(C),d.appendChild(x);let W=C.getBBox();W.width>0&&W.height>0&&(C.setAttribute("viewBox",`${W.x-4} ${W.y-4} ${W.width+8} ${W.height+8}`),C.setAttribute("width",String(W.width+8)),C.setAttribute("height",String(W.height+8)),C.style.cssText="max-width: 100%; height: auto; display: block;")}}function vt(e){let t=e.firstElementChild;if(!t)return;let n=e.clientWidth,o=n>0?Math.min($n,n/le.baseWidth):1;t.style.transform=o===1?"":`scale(${o})`,e.style.height=Ee(t.offsetHeight*o)}function St(e){e.querySelectorAll(".mdv-view").forEach(vt)}var yn=new Map,ut=new Set,pt=new WeakMap,mt=!1;function xt(e,t){ut.add(t),!mt&&(mt=!0,(e.defaultView??window).requestAnimationFrame(()=>{mt=!1;let n=new Set(ut);ut.clear();let o=new Map;for(let r of n){let i=pt.get(r)??r.ownerDocument;o.set(i,(o.get(i)??new Set).add(r))}for(let[r,i]of o)Oe(i.values().next().value.ownerDocument,i,r)}))}var Ve=new WeakMap;function wo(e,t,n,o){t.querySelectorAll("p").forEach(r=>{r.style.margin="0"}),t.querySelectorAll("img").forEach(r=>{r.style.display="block",r.style.width="100%",r.style.maxWidth="none",r.style.height="auto";let i=yn.get(r.src);if(i!==void 0){r.style.aspectRatio=String(i);return}let s=()=>{r.naturalWidth===0||r.naturalHeight===0||(yn.set(r.src,r.naturalWidth/r.naturalHeight),xt(e,n))};r.complete?s():r.addEventListener("load",s,{once:!0}),r.addEventListener("error",()=>{let u=Ve.get(n);!u||u.slots.has(o)||(u.slots.add(o),xt(e,n))},{once:!0})})}function vo(e){e.querySelectorAll(".mdv-slot-body, p").forEach(t=>{t.style.height="100%"}),e.querySelectorAll("img").forEach(t=>{t.style.aspectRatio="",t.style.height="100%",t.style.objectFit="contain"})}var So={};var wn=new WeakMap,nt={engineCalls:0,blocksRendered:0,mounts:0},vn=new Map;function $o(e){let t=vn.get(e);return t||vn.set(e,t=ft()),t}var ht=new WeakMap,Eo=new WeakMap;var bt=new WeakMap,Mo=8,Ao=e=>Array.from(e.children).some(t=>wt.some(n=>t.classList.contains(n))),yt=new WeakSet,ko=e=>e.dataset.mdvHidden==="true"||yt.has(e)||Array.from(e.children).some(t=>wt.some(n=>t.classList.contains(n))),En=new WeakMap,Mn=new WeakMap,gt,Sn;function Ro(e){return typeof ResizeObserver>"u"?{}:(gt??=new ResizeObserver(t=>{for(let n of t){if(!n.target.isConnected){gt?.unobserve(n.target);continue}let o=En.get(n.target),r=Mn.get(n.target);if(o===void 0||!r||!r.isConnected||Math.abs(n.contentRect.height-o)<=1)continue;let i=bt.get(r)??0;i>=Mo||(bt.set(r,i+1),xt(e,r))}}),Sn??=new ResizeObserver(t=>{for(let n of t)vt(n.target)}),{body:gt,view:Sn})}function $t(e){let t=!1,n=()=>{t||(t=!0,(e.defaultView??window).requestAnimationFrame(()=>{t=!1,Oe(e)}))};new MutationObserver(n).observe(e.documentElement,{childList:!0,subtree:!0}),n()}var _e="\0";function Oe(e,t=new Set,n=e,o){let r=Array.from(n.querySelectorAll(Pe)).filter(g=>n!==e||!pt.has(g));if(r.length===0)return;n!==e&&(r.forEach(g=>pt.set(g,n)),o&&wn.set(n,o));let i={...So,...wn.get(n)??{}},s=r.map(g=>({id:g.dataset.mdvId??"",source:g.dataset.mdvSource??"",startLine:Number(g.dataset.mdvLine??0),fragments:pn(g.querySelector(".mdv-fragments")?.innerHTML??"")}));r.forEach((g,R)=>{let T=`${s[R].id}${_e}${s[R].source}`;Ve.get(g)?.input!==T&&Ve.set(g,{input:T,slots:new Set})});let u=new Set(r.flatMap(g=>[...Ve.get(g).slots])),l={};if(u.size>0)for(let g of mn(s))u.has(g.slotId)&&(l[g.source.trim()]=null);let d=$o(i.colors??"host"),m=d.keysOf(s).map((g,R)=>`${g}${_e}${s[R].id}${_e}${s[R].startLine}${_e}${i.colors??""}${_e}${[...Ve.get(r[R]).slots].join(",")}`),x=new Set(t);r.some((g,R)=>x.has(g)&&Fe(s[R].source))&&r.forEach((g,R)=>{Fe(s[R].source)&&x.add(g)});let k=r.map((g,R)=>x.has(g)||ht.get(g)!==m[R]||!ko(g));if(!k.includes(!0))return;nt.mounts+=1;let M=Ro(e),C=new Map,W=new Map;r.forEach((g,R)=>{if(!k[R])return;ht.get(g)!==m[R]&&bt.delete(g),Array.from(g.children).filter(j=>wt.some(G=>j.classList.contains(G))).forEach(j=>j.remove());let T=e.createElement("div");T.className="mdv-view",T.style.overflow="hidden",T.style.visibility="hidden",T.style.marginBottom=Ee(le.margin);let D=e.createElement("div");D.className="mdv-canvas",D.style.position="relative",D.style.width=Ee(le.baseWidth),D.style.transformOrigin="0 0",T.appendChild(D),W.set(g,T),g.querySelectorAll(".mdv-fragments > [data-mdv-slot]").forEach(j=>{let G=e.createElement("div");G.className="mdv-slot",G.style.position="absolute",G.style.left="0",G.style.top="0",G.style.boxSizing="border-box";let oe=e.createElement("div");oe.className="mdv-slot-body",oe.style.display="flow-root";for(let X of Array.from(j.childNodes))oe.appendChild(X.cloneNode(!0));i.prepareClone?.(oe),oe.firstElementChild&&(oe.firstElementChild.style.marginTop="0"),oe.lastElementChild&&(oe.lastElementChild.style.marginBottom="0"),G.appendChild(oe),j.dataset.mdvKind==="image"&&(G.dataset.mdvKind="image",wo(e,G,g,j.dataset.mdvSlot??"")),D.appendChild(G),C.set(j.dataset.mdvSlot??"",G)}),g.appendChild(T)});let B=d.run(s,g=>(nt.engineCalls+=1,nt.blocksRendered+=g.length,ct({blocks:g,measurer:gn(e,C),mode:"embedded",...i.colors?{colors:i.colors}:{},...u.size>0?{images:l}:{}}).blocks),new Set(r.flatMap((g,R)=>x.has(g)?[s[R].id]:[])));r.forEach((g,R)=>{if(!k[R])return;let T=B[R],D=W.get(g),j=g.querySelector(".mdv-source");if(!(!T||!D)){if(ht.set(g,m[R]),Eo.set(g,{block:T,slots:new Map(T.slots.flatMap(G=>C.has(G.slotId)?[[G.slotId,C.get(G.slotId)]]:[]))}),g.style.display="",delete g.dataset.mdvHidden,T.status==="hidden")D.remove(),g.dataset.mdvHidden="true",g.style.display="none";else if(T.status==="help"&&T.help)D.remove(),yo(e,T.help,g),j&&(j.style.display="none");else if(T.status==="failed"||!T.svg)D.remove(),j&&(j.style.display="");else{let G=e.createElement("div");G.className="mdv-host";let oe=G.attachShadow({mode:"open"}),X=new DOMParser().parseFromString(T.svg,"image/svg+xml");oe.appendChild(e.importNode(X.documentElement,!0));let H=D.firstElementChild;H.insertBefore(G,H.firstChild),H.style.height=Ee(T.height);for(let V of T.slots){let q=C.get(V.slotId);if(q)if(q.style.left=Ee(V.x),q.style.top=Ee(V.y),q.style.width=Ee(V.width),q.style.height=Ee(V.height),q.style.overflow=V.clip?"hidden":"visible",q.style.color=V.color??"",V.color&&q.querySelectorAll(":not(pre) > code").forEach(te=>{te.style.color="inherit",te.style.backgroundColor="rgba(127, 127, 127, 0.18)"}),V.kind==="image")vo(q);else{let te=q.firstElementChild;te&&(En.set(te,te.offsetHeight),Mn.set(te,g),M.body?.observe(te))}}j&&(j.style.display="none"),vt(D),M.view?.observe(D),D.style.visibility="visible"}T.warnings.length>0&&g.appendChild(bo(e,T.warnings)),Ao(g)?yt.delete(g):yt.add(g)}})}Oe(document);$t(document);window.addEventListener("resize",()=>St(document));for(let e of document.querySelectorAll(Pe)){let t=document.createElement("a");t.className="try",t.textContent="\uC9C1\uC811 \uACE0\uCCD0 \uBCF4\uAE30",t.href=`playground.html#src=${encodeURIComponent(e.dataset.mdvSource??"")}`,e.querySelector(".mdv-source")?.appendChild(t)}})();
+</script>
+</body>
+</html>

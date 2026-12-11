@@ -1,0 +1,334 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { render, type Measurer } from '../src/index';
+import { createDefaultRegistry } from '../src/kinds';
+import type { PlacedNode } from '../src/model';
+import { layout } from '../src/stages/layout';
+import { parse } from '../src/stages/parse';
+import { DEFAULTS } from '../src/tables';
+
+const registry = createDefaultRegistry();
+
+/** 글자 하나가 10, 줄 높이가 20 인 측정기 (글자 크기 14 기준). 빈자리의 높이는 정해 준 값이다 */
+function measurerWith(slotHeight = 100): Measurer {
+  return {
+    measureText: (text, style) => ({
+      width: (Array.from(text).length * 10 * style.fontSize) / 14,
+      lineHeight: (20 * style.fontSize) / 14,
+    }),
+    measureSlot: () => ({ height: slotHeight }),
+  };
+}
+
+function lay(lines: string[], slotHeight = 100, mode: 'embedded' | 'standalone' = 'embedded') {
+  const parsed = parse({ id: 'b', source: lines.join('\n'), startLine: 1 }, registry);
+  const block = layout(parsed, { registry, measurer: measurerWith(slotHeight), mode, defaults: DEFAULTS });
+  const all: PlacedNode[] = [];
+  const walk = (p: PlacedNode): void => {
+    all.push(p);
+    p.children.forEach(walk);
+  };
+  block.roots.forEach(walk);
+  const named = (name: string): PlacedNode => all.find((p) => p.node.name === name)!;
+  const codes = [...parsed.warnings, ...block.warnings]
+    .sort((x, y) => x.line - y.line)
+    .map((w) => [w.code, w.line]);
+  return { block, all, named, codes };
+}
+
+describe('나누기: 자리를 칸으로 나눈다', () => {
+  it('cols 는 영역을 똑같은 폭으로 나눈다', () => {
+    const { block } = lay(['cols', '  md', '    가', '  md', '    나']);
+    expect(block.slots.map((s) => [s.x, s.width])).toEqual([
+      [16, 372],
+      [412, 372],
+    ]);
+    expect(block.size).toEqual({ width: 800, height: 132 });
+  });
+
+  it('크기를 적은 자식이 먼저 갖고 나머지가 똑같이 나눈다', () => {
+    const { block, codes } = lay(['cols', '  md @25%', '  md @100', '  md', '  md']);
+    expect(codes).toEqual([]);
+    expect(block.slots.map((s) => s.width)).toEqual([174, 100, 211, 211]);
+    expect(block.slots.map((s) => s.x)).toEqual([16, 214, 338, 573]);
+  });
+
+  it('크기를 더한 것이 자리보다 크면 그 줄에 경고한다', () => {
+    expect(lay(['cols', '  md @80%', '  md @50%']).codes).toEqual([['sizes-exceed', 1]]);
+  });
+
+  it('rows 는 위에서 아래로 놓고 내용 높이를 따른다', () => {
+    const { block } = lay(['rows', '  md', '  md']);
+    expect(block.slots.map((s) => [s.y, s.height])).toEqual([
+      [16, 100],
+      [140, 100],
+    ]);
+    expect(block.size.height).toBe(256);
+  });
+
+  it('ratio 없이 높이를 비율로 적으면 그 줄에 경고하고 내용 높이를 따른다', () => {
+    const { block, codes } = lay(['rows', '  md @30%', '  md']);
+    expect(codes).toEqual([['height-ratio-without-ratio', 2]]);
+    expect(block.slots.map((s) => s.height)).toEqual([100, 100]);
+  });
+
+  it('크기를 적은 도형은 그 방향으로 칸을 채운다', () => {
+    const { named } = lay(['cols', '  box #a 가 @25%', '  md']);
+    expect(named('a').box).toMatchObject({ x: 16, width: 186 });
+  });
+});
+
+describe('고정 화면 (ratio)', () => {
+  const SCREEN = [
+    'ratio: 16:9',
+    'rows',
+    '  box #title 3분기 실험 결과 @20%',
+    '  cols',
+    '    md @50%',
+    '      그림 가',
+    '    rows',
+    '      md',
+    '        그림 나',
+    '      md',
+    '        그림 다',
+  ];
+
+  it('이미지 세 장 배치의 구조가 자리만으로 그려진다', () => {
+    const { block, named, codes } = lay(SCREEN, 900);
+    expect(codes).toEqual([]);
+    expect(block.size).toEqual({ width: 800, height: 450 });
+    expect(named('title').box.height).toBeCloseTo(78.8);
+    const [a, b, c] = block.slots;
+    expect(a).toMatchObject({ x: 16, width: 372 });
+    expect(a!.y).toBeCloseTo(16 + 78.8 + 24);
+    expect(a!.height).toBeCloseTo(315.2);
+    expect(b).toMatchObject({ x: 412, width: 372 });
+    expect(b!.height).toBeCloseTo(145.6);
+    expect(c!.y).toBeCloseTo(b!.y + 145.6 + 24);
+    expect(c!.y + c!.height).toBeCloseTo(450 - 16);
+  });
+
+  it('내용이 작아도 화면의 높이는 그대로다', () => {
+    expect(lay(['ratio: 4:3', 'box 가']).block.size.height).toBe(600);
+  });
+
+  it('overflow: grow 로 화면보다 커지면 비율을 지키지 못했다고 알린다', () => {
+    const { block, codes } = lay(['ratio: 16:9', 'overflow: grow', 'rows', '  md', '  md'], 400);
+    expect(codes).toEqual([['ratio-broken', 1]]);
+    expect(block.size.height).toBe(16 + 400 + 24 + 400 + 16);
+  });
+
+  it('읽을 수 없는 ratio 는 경고하고 내용 높이를 따른다', () => {
+    const { block, codes } = lay(['ratio: wide', 'box 가']);
+    expect(codes).toEqual([['bad-ratio', 1]]);
+    expect(block.size.height).toBe(16 + 44 + 16);
+  });
+});
+
+describe('모으기: 도형만 있으면 내용 크기대로 모은다 (ADR-016)', () => {
+  it('cols 안의 도형들은 간격을 두고 가운데에 모인다', () => {
+    const { named } = lay(['cols', '  box #a 가', '  box #b 나']);
+    expect(named('a').box).toEqual({ x: 354, y: 16, width: 34, height: 44 });
+    expect(named('b').box.x).toBe(354 + 34 + 24);
+  });
+
+  it('영역이 하나라도 있으면 나눈다. 나눈 칸은 도형이 채우고, 같은 줄의 도형은 높이가 같다', () => {
+    const { named, block } = lay(['cols', '  box #a 가', '  md', '  box #b 나 {height: 30}']);
+    expect(named('a').box).toEqual({ x: 16, y: 16, width: 240, height: 100 });
+    expect(block.slots[0]).toMatchObject({ x: 280, width: 240 });
+    expect(named('b').box).toMatchObject({ width: 240, height: 30, y: 16 + 35 }); // 높이를 적으면 그대로
+  });
+
+  it('arrange 속성으로 뒤집는다', () => {
+    const split = lay(['cols', '  arrange: split', '  box #a 가', '  box #b 나']);
+    expect(split.named('a').box).toMatchObject({ x: 16, width: 372 });
+    expect(split.named('b').box).toMatchObject({ x: 412, width: 372 });
+    expect(lay(['cols {arrange: spread}', '  box 가']).codes).toEqual([['bad-value', 1]]);
+  });
+
+  it('블록 맨 위에 나열한 도형은 위에서 아래로, 가운데에 놓인다', () => {
+    const { named, block } = lay(['box #a 가', 'box #b 나나나']);
+    expect(named('a').box).toMatchObject({ x: 383, y: 16 });
+    expect(named('b').box).toMatchObject({ x: 373, y: 84 });
+    expect(block.size.height).toBe(144);
+  });
+
+  it('내용 크기대로 들어가지 않으면 똑같이 나눈 폭 안에서 줄을 바꾼다', () => {
+    const long = '가'.repeat(40);
+    const { all } = lay(['cols', `  box ${long}`, `  box ${long}`, `  box ${long}`]);
+    for (const p of all.filter((n) => n.node.kind === 'box')) {
+      expect(p.box.x).toBeGreaterThanOrEqual(16);
+      expect(p.box.x + p.box.width).toBeLessThanOrEqual(784);
+      expect(p.lines!.length).toBe(2);
+    }
+  });
+});
+
+describe('줄바꿈과 넘침 (ADR-007, ADR-008)', () => {
+  it('한글은 글자 단위로, 영문은 단어 단위로 나눈다', () => {
+    expect(lay(['box #a 가나다라마바사아자차 {width: 74}']).named('a').lines).toEqual([
+      '가나다라마',
+      '바사아자차',
+    ]);
+    expect(lay(['box #a hello world foo {width: 124}']).named('a').lines).toEqual(['hello', 'world foo']);
+  });
+
+  it('닫는 문장부호는 줄 첫머리에 오지 않는다', () => {
+    expect(lay(['box #a 가나다라마. 바사 {width: 74}']).named('a').lines).toEqual(['가나다라', '마. 바사']);
+  });
+
+  it('여러 줄 글자는 적은 대로 줄을 나눈다', () => {
+    const { named } = lay(['box #a', '  """', '  첫째', '  둘째 줄', '  """']);
+    expect(named('a').lines).toEqual(['첫째', '둘째 줄']);
+    expect(named('a').box).toMatchObject({ width: 40 + 24, height: 40 + 24 });
+  });
+
+  it('높이가 정해진 자리를 넘으면 잘라 내고 말줄임표를 붙인다. 경고는 없다', () => {
+    const { named, codes } = lay(['box #a 가나다라마바사아자차 {width: 74, height: 44}']);
+    expect(named('a').lines).toEqual(['가나다라…']);
+    expect(named('a').box.height).toBe(44);
+    expect(codes).toEqual([]);
+  });
+
+  it('overflow: grow 면 자리가 내용에 맞춰 늘어난다', () => {
+    const { named } = lay(['box #a 가나다라마바사아자차 {width: 74, height: 44, overflow: grow}']);
+    expect(named('a').lines).toEqual(['가나다라마', '바사아자차']);
+    expect(named('a').box.height).toBe(64);
+  });
+
+  it('나눌 수 없는 긴 단어가 폭을 넘으면 말줄임표로 자른다', () => {
+    expect(lay(['box #a abcdefghijkl {width: 74}']).named('a').lines).toEqual(['abcd…']);
+  });
+
+  it('md 영역은 자리를 넘으면 자르기만 한다', () => {
+    const { block } = lay(['rows', '  md @60'], 300);
+    expect(block.slots[0]).toMatchObject({ height: 60, clip: true });
+    const grown = lay(['rows', '  md @60 {overflow: grow}'], 300).block;
+    expect(grown.slots[0]).toMatchObject({ height: 300, clip: false });
+  });
+
+  it('단독 파일의 md 는 폭 안에서 줄을 바꾼다', () => {
+    const { all } = lay(['cols', '  md', '    ' + '가'.repeat(50), '  md', '    나'], 100, 'standalone');
+    expect(all.filter((p) => p.node.kind === 'md')[0]!.lines).toEqual(['가'.repeat(37), '가'.repeat(13)]);
+  });
+});
+
+describe('조정용 속성과 증감 표기 (syntax-spec 4절)', () => {
+  it('도형의 width, height 는 절댓값 또는 계산된 값에서의 증감이다', () => {
+    expect(lay(['box #a 가 {width: 200, height: 100}']).named('a').box).toMatchObject({
+      width: 200,
+      height: 100,
+    });
+    expect(lay(['box #a 가 {width: +20, height: +6}']).named('a').box).toMatchObject({
+      width: 54,
+      height: 50,
+    });
+  });
+
+  it('padding 과 font-size 의 증감은 기본값이 기준이다', () => {
+    expect(lay(['box #a 가', '  padding: +4']).named('a').box).toMatchObject({ width: 42, height: 52 });
+    expect(lay(['box #a 가', '  padding: 0 20']).named('a').box).toMatchObject({ width: 50, height: 20 });
+    expect(lay(['box #a 가', '  font-size: -2']).named('a').style.fontSize).toBe(12);
+  });
+
+  it('결과가 0보다 작아지면 0으로 두고 그 줄 번호로 경고한다', () => {
+    const { named, codes } = lay(['box #a 가', '  width: -100']);
+    expect(named('a').box.width).toBe(0);
+    expect(codes).toEqual([['negative-size', 2]]);
+  });
+
+  it('영역을 늘리면 같은 줄의 다른 영역들이 남은 공간을 나눠 갖는다', () => {
+    const { block } = lay(['cols', '  md {width: +40}', '  md', '  md']);
+    expect(block.slots.map((s) => s.width)).toEqual([280, 220, 220]);
+  });
+
+  it('gap 은 자식 사이의 간격이다. 블록에 적으면 블록 전체의 기본이 된다', () => {
+    const own = lay(['cols {gap: 8}', '  box #a 가', '  box #b 나']);
+    expect(own.named('b').box.x - own.named('a').box.x).toBe(34 + 8);
+    const whole = lay(['gap: 8', 'box #a 가', 'box #b 나']);
+    expect(whole.named('b').box.y - whole.named('a').box.y).toBe(44 + 8);
+  });
+
+  it('align 은 글자의 정렬이다', () => {
+    const source = 'box 가나 {width: 200, align: left}';
+    const svg = render({ blocks: [{ id: 'b', source, startLine: 1 }], mode: 'standalone' }).blocks[0]!.svg!;
+    expect(svg).toContain('text-anchor="start"');
+  });
+
+  it('읽을 수 없는 값은 그 줄에 경고하고 기본을 쓴다', () => {
+    const { named, codes } = lay(['box #a 가', '  width: wide', '  align: middle', '  padding: 1 2 3']);
+    expect(codes).toEqual([
+      ['bad-value', 2],
+      ['bad-value', 3],
+      ['bad-value', 4],
+    ]);
+    expect(named('a').box).toMatchObject({ width: 34, height: 44 });
+  });
+});
+
+describe('조합: 어떤 구조에도 무너지지 않는다', () => {
+  const size = fc.constantFrom('', '', '', ' @30%', ' @120', ' @100%', ' @0');
+  const attrs = fc.constantFrom(
+    '',
+    '',
+    '',
+    ' {width: +30}',
+    ' {width: 5000}',
+    ' {height: -500}',
+    ' {padding: 0 40, font-size: +6}',
+    ' {gap: 0, arrange: split}',
+    ' {arrange: pack}',
+    ' {overflow: grow, height: 10}',
+    ' {align: right, font-size: 1}',
+    ' {fill: navy, border: dashed}',
+  );
+  const text = fc.constantFrom('', '가', '요청 처리', 'a-very-long-unbreakable-word-here', '가'.repeat(120));
+  const tree = fc.letrec<{ leaf: string[]; branch: string[]; node: string[] }>((tie) => ({
+    leaf: fc
+      .tuple(fc.constantFrom('box', 'md', 'round', 'circle', 'diamond', 'text', 'image'), text, size, attrs)
+      .map(([kind, t, s, a]) =>
+        kind === 'md' ? [`md${s}${a}`, `  ${t || '본문'}`] : [`${kind} ${t}${s}${a}`],
+      ),
+    branch: fc
+      .tuple(
+        fc.constantFrom('rows', 'cols', 'group', 'box', 'round'),
+        size,
+        attrs,
+        fc.array(tie('node'), { maxLength: 4 }),
+      )
+      .map(([kind, s, a, kids]) => [`${kind}${s}${a}`, ...kids.flat().map((line) => `  ${line}`)]),
+    node: fc.oneof({ depthSize: 'small' }, tie('leaf'), tie('branch')),
+  }));
+  const source = fc
+    .tuple(
+      fc.constantFrom('', 'ratio: 16:9', 'ratio: 1:3', 'overflow: grow', 'gap: 0'),
+      fc.array(tree.node, { maxLength: 3 }),
+    )
+    .map(([head, nodes]) => [head, ...nodes.flat()].join('\n'));
+
+  it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다', () => {
+    fc.assert(
+      fc.property(source, fc.constantFrom('embedded' as const, 'standalone' as const), (text, mode) => {
+        const parsed = parse({ id: 'b', source: text, startLine: 1 }, registry);
+        const block = layout(parsed, { registry, measurer: measurerWith(), mode, defaults: DEFAULTS });
+        const check = (p: PlacedNode): void => {
+          for (const value of [p.box.x, p.box.y, p.box.width, p.box.height]) {
+            expect(Number.isFinite(value)).toBe(true);
+          }
+          expect(p.box.width).toBeGreaterThanOrEqual(0);
+          expect(p.box.height).toBeGreaterThanOrEqual(0);
+          p.children.forEach(check);
+        };
+        block.roots.forEach(check);
+        expect(Number.isFinite(block.size.height)).toBe(true);
+
+        const input = { blocks: [{ id: 'b', source: text, startLine: 1 }], mode };
+        const once = render(input).blocks[0]!;
+        expect(once.warnings.some((w) => w.code === 'internal')).toBe(false);
+        expect(render(input).blocks[0]!.svg).toBe(once.svg);
+        if (once.svg) expect(once.svg).not.toMatch(/NaN|Infinity/);
+      }),
+      { numRuns: 1500 },
+    );
+  });
+});

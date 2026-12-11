@@ -1,0 +1,628 @@
+/**
+ * 1 해석. 원문을 줄 단위로 읽어 오브젝트의 트리로 만든다 (syntax-spec 2~5절, 9~10절).
+ * 틀린 줄은 건너뛰고 계속 해석한다. 건너뛴 줄 아래에서 비롯된 경고는 내지 않는다 (ADR-012).
+ * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
+ */
+import { dict } from '../dict';
+import type { KindRegistry } from '../kinds/registry';
+import type {
+  AstNode,
+  BlockRole,
+  Connection,
+  ConnectionKind,
+  ParsedBlock,
+  SourceBlock,
+  SourceValue,
+  Warning,
+} from '../model';
+import { MAX_DEPTH, type MessageCode } from '../tables';
+import { makeWarning } from '../warn';
+
+const TEXT_FENCE = '"""';
+const SEPARATOR = '---';
+const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:(?:\s+(.*))?$/;
+const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
+const CONNECTION = /^#?([^\s#<>-][^\s#<>]*?)\s*(<->|->|--)\s*#?([^\s#<>:-][^\s#<>:]*)(?:\s+:\s*(.*))?$/;
+const SIZE = /(?:^|\s)@(\S+)$/;
+const SIZE_VALUE = /^\d+(?:\.\d+)?%?$/;
+const ROLE = /^(define|use)(?:\s+(.*))?$/;
+const STYLE = /^style(?:\s+(.*))?$/;
+const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
+
+interface Line {
+  indent: number;
+  text: string;
+  /** 문서 기준 줄 번호 */
+  line: number;
+  /** 앞 공백을 그대로 둔 원문 (탭은 공백으로 바꾼 것) */
+  raw: string;
+}
+
+interface Open {
+  indent: number;
+  node: AstNode;
+  /** 이 오브젝트에 속한 줄들이 쓰는 들여쓰기 */
+  childIndent?: number;
+  depth: number;
+}
+
+function indentOf(raw: string): number {
+  return raw.length - raw.trimStart().length;
+}
+
+function dedent(lines: string[]): string {
+  const kept = [...lines];
+  while (kept.length > 0 && kept[kept.length - 1]!.trim() === '') kept.pop();
+  while (kept.length > 0 && kept[0]!.trim() === '') kept.shift();
+  let common = Infinity;
+  for (const line of kept) {
+    if (line.trim() !== '') common = Math.min(common, indentOf(line));
+  }
+  if (!Number.isFinite(common)) common = 0;
+  return kept.map((line) => line.slice(common)).join('\n');
+}
+
+/** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
+const USE_LINE = { children: 'none', countsAsDepth: false, slot: undefined, expand: undefined } as const;
+
+export type SharedStyles = Record<string, Record<string, SourceValue>>;
+
+const PART = /^define(?:\s+(.*))?$/;
+/** 조각을 쓰는 줄. 등록된 종류가 아니라 해석 단계가 아는 줄 모양이다. 채우기 단계가 조각으로 바꾼다 */
+const USE_KIND = 'use';
+
+/**
+ * shared: 문서 설정 블록이 정의한 스타일.
+ * fragment: 블록 전체가 아니라 오브젝트 줄 몇 개를 해석한다 (종류가 자신을 풀 때). 첫 줄로 역할을 가리지 않는다.
+ */
+export function parse(
+  block: SourceBlock,
+  registry: KindRegistry,
+  shared: SharedStyles = {},
+  fragment = false,
+): ParsedBlock {
+  const warnings: Warning[] = [];
+  const result: ParsedBlock = {
+    id: block.id,
+    role: 'draw',
+    attrs: dict(),
+    roots: [],
+    connections: [],
+    values: dict(),
+    warnings,
+    fatal: false,
+    line: block.startLine > 0 ? block.startLine : 1,
+  };
+  const warn = (
+    code: MessageCode,
+    line: number,
+    arg = '',
+    severity: Warning['severity'] = 'recoverable',
+  ): void => {
+    warnings.push(makeWarning(code, line, arg, severity));
+    if (severity === 'fatal') result.fatal = true;
+  };
+
+  const base = block.startLine > 0 ? block.startLine : 1;
+  const lines: Line[] = block.source.split(/\r?\n/).map((source, index) => {
+    const lead = /^[ \t]*/.exec(source)![0];
+    const line = base + index;
+    let raw = source;
+    if (lead.includes('\t')) {
+      warn('tab', line);
+      raw = lead.replace(/\t/g, '  ') + source.slice(lead.length);
+    }
+    return { indent: indentOf(raw), text: raw.trim(), line, raw };
+  });
+  const isNoise = (l: Line): boolean => l.text === '' || l.text.startsWith('//');
+
+  /** from 의 다음 줄부터 닫는 """ 까지 모은다. 닫는 줄의 위치를 돌려준다. 없으면 -1 */
+  function collectFenced(from: number): { body: string[]; end: number } {
+    const body: string[] = [];
+    for (let j = from + 1; j < lines.length; j++) {
+      if (lines[j]!.text === TEXT_FENCE) return { body, end: j };
+      body.push(lines[j]!.raw);
+    }
+    return { body, end: -1 };
+  }
+
+  /** 이름: 값 줄들을 읽는다 (--- 아래, use 블록) */
+  function parseValues(from: number): void {
+    for (let i = from; i < lines.length; i++) {
+      const l = lines[i]!;
+      if (isNoise(l)) continue;
+      const match = VALUE.exec(l.text);
+      if (!match) {
+        warn('bad-value-line', l.line, l.text);
+        continue;
+      }
+      const name = match[1]!.replace(/^\$/, '');
+      let value = match[2] ?? '';
+      let opener = -1;
+      if (value === TEXT_FENCE) opener = i;
+      else if (value === '') {
+        let j = i + 1;
+        while (j < lines.length && lines[j]!.text === '') j++;
+        if (lines[j]?.text === TEXT_FENCE) opener = j;
+      }
+      if (opener >= 0) {
+        const fenced = collectFenced(opener);
+        if (fenced.end < 0) {
+          warn('unclosed-text', lines[opener]!.line, '', 'fatal');
+          return;
+        }
+        value = dedent(fenced.body);
+        i = fenced.end;
+      }
+      result.values[name] = { value, line: l.line };
+    }
+  }
+
+  function parseInlineAttrs(text: string, line: number, into: Record<string, SourceValue>): void {
+    for (const part of text.split(',')) {
+      const piece = part.trim();
+      if (piece === '') continue;
+      const match = ATTRIBUTE.exec(piece);
+      if (!match) {
+        warn('bad-attr', line, piece);
+        continue;
+      }
+      into[match[1]!] = { value: (match[2] ?? '').trim(), line };
+    }
+  }
+
+  // 첫 줄로 블록의 역할을 정한다
+  let start = lines.findIndex((l) => !isNoise(l));
+  if (start < 0) return result;
+  const first = lines[start]!;
+  result.line = first.line;
+  const meaningful = lines.filter((l) => !isNoise(l)).length;
+  // 블록 안의 조각: 들여쓰지 않은 "define 이름" 아래에 들여써서 적은 것
+  const nextOf = (index: number): Line | undefined => lines.slice(index + 1).find((l) => !isNoise(l));
+  const isPartLine = (index: number): boolean => {
+    const l = lines[index]!;
+    return !registry.get('define') && l.indent === 0 && PART.test(l.text) && (nextOf(index)?.indent ?? 0) > 0;
+  };
+  const partNames = new Set<string>();
+  lines.forEach((l, index) => {
+    if (!isNoise(l) && isPartLine(index)) partNames.add((PART.exec(l.text)![1] ?? '').trim());
+  });
+  let roleMatch = first.indent === 0 && !fragment ? ROLE.exec(first.text) : null;
+  // 첫 줄이 조각의 정의이거나 이 블록의 조각을 쓰는 줄이면 그리는 블록이다
+  if (roleMatch?.[1] === 'define' && isPartLine(start)) roleMatch = null;
+  if (roleMatch?.[1] === 'use' && partNames.has((roleMatch[2] ?? '').trim())) roleMatch = null;
+  if (!fragment && first.text === '/help' && meaningful === 1) {
+    result.role = 'help';
+    return result;
+  }
+  if (!fragment && first.indent === 0 && first.text === 'config') {
+    // 설정 블록: 키: 값 줄과 스타일 정의만 받는다 (syntax-spec 10절)
+    result.role = 'config';
+    result.styles = dict();
+    let open: Record<string, SourceValue> | undefined;
+    for (const l of lines.slice(start + 1)) {
+      if (isNoise(l)) continue;
+      const attribute = ATTRIBUTE.exec(l.text);
+      if (l.indent > 0 && open && attribute) {
+        open[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+        continue;
+      }
+      open = undefined;
+      const style = l.indent === 0 ? /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/.exec(l.text) : null;
+      if (style) {
+        if (result.styles[style[1]!]) warn('duplicate-style', l.line, style[1]!);
+        open = {};
+        if (style[2] !== undefined) parseInlineAttrs(style[2], l.line, open);
+        result.styles[style[1]!] = open;
+      } else if (attribute && l.indent === 0) {
+        result.attrs[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+      } else {
+        warn('bad-config-line', l.line, l.text);
+      }
+    }
+    return result;
+  }
+  if (roleMatch && !registry.get(roleMatch[1]!)) {
+    const role = roleMatch[1] as BlockRole;
+    const name = (roleMatch[2] ?? '').trim();
+    result.role = role;
+    if (name === '') {
+      warn('missing-ref-name', first.line, role, 'fatal');
+      return result;
+    }
+    result.refName = name;
+    start += 1;
+    if (role === 'use') {
+      parseValues(start);
+      return result;
+    }
+  }
+
+  const stack: Open[] = [];
+  /** 이름은 조각마다 따로 센다. 조각 안의 이름은 바깥의 같은 이름과 겹치지 않는다 */
+  const namesBy = new Map<AstNode | undefined, Set<string>>();
+  const namesIn = (scope: AstNode | undefined): Set<string> => {
+    let found = namesBy.get(scope);
+    if (!found) namesBy.set(scope, (found = new Set()));
+    return found;
+  };
+  /** 지금 읽는 줄이 속한 조각. 조각 밖이면 undefined */
+  const scopeNow = (): AstNode | undefined => stack.find((open) => partNodes.has(open.node))?.node;
+  /** 조각의 정의를 담는 임시 오브젝트와, 조각을 쓰는 줄 */
+  const partNodes = new Set<AstNode>();
+  const useNodes = new Set<AstNode>();
+  const useKind = registry.get(USE_KIND) === undefined;
+  const childrenOf = (node: AstNode): 'none' | 'objects' | 'body' | undefined =>
+    partNodes.has(node) ? 'objects' : useNodes.has(node) ? 'none' : registry.get(node.kind)?.children;
+  /** 종류가 자신을 다른 오브젝트로 푸는 일은 스타일을 다 모은 뒤에 한다 */
+  const pending: { node: AstNode; siblings: AstNode[] }[] = [];
+
+  // 스타일: 블록 안에서 이름을 붙여 둔 속성 묶음 (syntax-spec 6절).
+  // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
+  const hasStyleKind = registry.get('style') !== undefined;
+  const styles = new Map<string, Record<string, SourceValue>>(Object.entries(shared));
+  const styleNames = new Set<string>(Object.keys(shared));
+  const localStyles = new Set<string>();
+  if (!hasStyleKind) {
+    for (const l of lines.slice(start)) {
+      if (l.indent === 0 && l.text === SEPARATOR) break;
+      const name = l.indent === 0 ? /^style\s+([^\s{]+)/.exec(l.text)?.[1] : undefined;
+      if (name) styleNames.add(name);
+    }
+  }
+  const applied = new Map<AstNode, string[]>();
+  let openStyle: Record<string, SourceValue> | undefined;
+  let skipDeeperThan = -1;
+  let slotCount = 0;
+
+  /** 이 들여쓰기의 줄이 속하는 오브젝트 */
+  function ownerOf(indent: number): Open | undefined {
+    for (let k = stack.length - 1; k >= 0; k--) {
+      if (stack[k]!.indent < indent) return stack[k];
+    }
+    return undefined;
+  }
+
+  function noteChildIndent(owner: Open | undefined, l: Line): void {
+    if (!owner) return;
+    if (owner.childIndent === undefined) owner.childIndent = l.indent;
+    else if (owner.childIndent !== l.indent) warn('indent-mismatch', l.line);
+  }
+
+  /** id 와 size 는 #이름, @크기 를 풀어 적은 것이다 (syntax-spec 4절) */
+  function shorthand(node: AstNode, key: string, attr: SourceValue): boolean {
+    if (key === 'id') {
+      const name = attr.value.replace(/^#/, '');
+      if (name === '') return true;
+      const names = namesIn(scopeNow());
+      if (names.has(name) && node.name !== name) warn('duplicate-name', attr.line, name);
+      names.add(name);
+      node.name = name;
+      return true;
+    }
+    if (key === 'size') {
+      const size = attr.value.replace(/^@/, '');
+      if (SIZE_VALUE.test(size)) node.size = size;
+      else warn('bad-size', attr.line, size);
+      return true;
+    }
+    return false;
+  }
+
+  for (let i = start; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (isNoise(l)) continue;
+    if (skipDeeperThan >= 0) {
+      if (l.indent > skipDeeperThan) continue;
+      skipDeeperThan = -1;
+    }
+    if (l.indent === 0 && l.text === SEPARATOR) {
+      parseValues(i + 1);
+      break;
+    }
+
+    // 스타일 정의: style 이름 {속성} 또는 아래에 들여쓴 속성 줄
+    if (l.indent === 0) openStyle = undefined;
+    else if (openStyle) {
+      const attribute = ATTRIBUTE.exec(l.text);
+      if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+      else warn('bad-attr', l.line, l.text);
+      continue;
+    }
+    const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
+    if (styleLine) {
+      const body = (styleLine[1] ?? '').trim();
+      const parts = /^([^\s{]+)\s*(?:\{(.*)\})?$/.exec(body);
+      if (!parts) {
+        warn('bad-style', l.line, l.text);
+        continue;
+      }
+      if (localStyles.has(parts[1]!)) warn('duplicate-style', l.line, parts[1]!);
+      localStyles.add(parts[1]!);
+      openStyle = {};
+      if (parts[2] !== undefined) parseInlineAttrs(parts[2], l.line, openStyle);
+      styles.set(parts[1]!, openStyle);
+      continue;
+    }
+
+    // 조각의 정의를 연다
+    if (isPartLine(i)) {
+      const name = (PART.exec(l.text)![1] ?? '').trim();
+      stack.length = 0;
+      if (name === '') {
+        warn('missing-ref-name', l.line, 'define');
+        skipDeeperThan = l.indent;
+        continue;
+      }
+      result.parts ??= dict();
+      if (result.parts[name]) {
+        warn('duplicate-define', l.line, name);
+        skipDeeperThan = l.indent;
+        continue;
+      }
+      const holder: AstNode = { kind: 'define', text: name, attrs: {}, children: [], line: l.line };
+      partNodes.add(holder);
+      result.parts[name] = { nodes: holder.children, line: l.line };
+      stack.push({ indent: l.indent, node: holder, depth: 0 });
+      continue;
+    }
+
+    // 조각을 쓰는 줄 아래의 "이름: 값" 은 속성이 아니라 값이다
+    const using = ownerOf(l.indent);
+    if (using && useNodes.has(using.node)) {
+      const match = VALUE.exec(l.text);
+      if (!match) {
+        warn('bad-value-line', l.line, l.text);
+        continue;
+      }
+      let value = match[2] ?? '';
+      let opener = -1;
+      if (value === TEXT_FENCE) opener = i;
+      else if (value === '') {
+        let j = i + 1;
+        while (j < lines.length && lines[j]!.text === '') j++;
+        if (lines[j]?.text === TEXT_FENCE) opener = j;
+      }
+      if (opener >= 0) {
+        const fenced = collectFenced(opener);
+        if (fenced.end < 0) {
+          warn('unclosed-text', lines[opener]!.line, '', 'fatal');
+          break;
+        }
+        value = dedent(fenced.body);
+        i = fenced.end;
+      }
+      (using.node.values ??= dict())[match[1]!.replace(/^\$/, '')] = { value, line: l.line };
+      continue;
+    }
+
+    // 여러 줄 글자
+    if (l.text === TEXT_FENCE) {
+      const fenced = collectFenced(i);
+      if (fenced.end < 0) {
+        warn('unclosed-text', l.line, '', 'fatal');
+        break;
+      }
+      const owner = ownerOf(l.indent);
+      if (!owner) warn('stray-text', l.line);
+      else if (childrenOf(owner.node) === 'body') owner.node.body = dedent(fenced.body);
+      else owner.node.text = fenced.body.map((raw) => raw.trim()).join('\n');
+      i = fenced.end;
+      continue;
+    }
+
+    const space = l.text.search(/\s/);
+    const head = space < 0 ? l.text : l.text.slice(0, space);
+    const isUse = useKind && head === USE_KIND;
+    const def = isUse ? USE_LINE : registry.get(head);
+
+    if (!def) {
+      const attribute = ATTRIBUTE.exec(l.text);
+      if (attribute) {
+        const owner = ownerOf(l.indent);
+        noteChildIndent(owner, l);
+        const value = { value: (attribute[2] ?? '').trim(), line: l.line };
+        if (!owner || !shorthand(owner.node, attribute[1]!, value)) {
+          (owner ? owner.node.attrs : result.attrs)[attribute[1]!] = value;
+        }
+        continue;
+      }
+      const conn = CONNECTION.exec(l.text);
+      if (conn) {
+        if (l.indent > 0 && stack[0] && partNodes.has(stack[0].node)) {
+          warn('part-connection', l.line);
+          continue;
+        }
+        if (l.indent > 0) warn('connection-indent', l.line);
+        const connection: Connection = {
+          from: conn[1]!,
+          to: conn[3]!,
+          kind: conn[2] as ConnectionKind,
+          line: l.line,
+        };
+        const label = (conn[4] ?? '').trim();
+        if (label !== '') connection.label = label;
+        result.connections.push(connection);
+        continue;
+      }
+      warn('unknown-line', l.line, head);
+      skipDeeperThan = l.indent;
+      continue;
+    }
+
+    // 오브젝트 줄: 종류 #이름 내용 @크기 {속성}
+    let rest = space < 0 ? '' : l.text.slice(space).trim();
+    const node: AstNode = { kind: head, text: '', attrs: dict(), children: [], line: l.line };
+
+    const inline: Record<string, SourceValue> = dict();
+    if (rest.endsWith('}')) {
+      const open = rest.lastIndexOf('{');
+      if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
+        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline);
+        rest = rest.slice(0, open).trim();
+      }
+    } else {
+      const open = rest.search(/(?:^|\s)\{[^}]*$/);
+      if (open >= 0) {
+        warn('unclosed-brace', l.line);
+        rest = rest.slice(0, open).trim();
+      }
+    }
+    const size = SIZE.exec(rest);
+    if (size) {
+      if (SIZE_VALUE.test(size[1]!)) node.size = size[1]!;
+      else warn('bad-size', l.line, size[1]!);
+      rest = rest.slice(0, size.index).trim();
+    }
+    // .스타일 은 정의된 이름일 때만 스타일로 읽는다. 아니면 글자다 (".env 파일" 같은 내용)
+    const takeStyles = (): void => {
+      for (;;) {
+        const use = STYLE_USE.exec(rest);
+        if (!use || !styleNames.has(use[1]!)) return;
+        applied.set(node, [...(applied.get(node) ?? []), use[1]!]);
+        rest = rest.slice(use[0].length).trim();
+      }
+    };
+    // 조각을 쓰는 줄은 조각의 이름이 먼저 온다: use 이름 #이름 .스타일
+    let partName = '';
+    if (isUse) {
+      const target = /^(\S+)\s*(.*)$/.exec(rest);
+      partName = target?.[1] ?? '';
+      rest = (target?.[2] ?? '').trim();
+      if (partName === '') warn('missing-ref-name', l.line, 'use');
+    }
+    takeStyles();
+    const named = /^#(\S+)\s*(.*)$/.exec(rest);
+    if (named) {
+      node.name = named[1]!;
+      rest = named[2]!.trim();
+      takeStyles();
+    }
+
+    if (def.children === 'body') {
+      const bodyLines: string[] = [];
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        const next = lines[j]!;
+        if (next.text !== '' && next.indent <= l.indent) break;
+        if (next.text !== '' && node.bodyLine === undefined) node.bodyLine = next.line;
+        bodyLines.push(next.raw);
+      }
+      const inner = bodyLines.filter((raw) => raw.trim() !== '');
+      const fencedBody =
+        inner.length >= 2 &&
+        inner[0]!.trim() === TEXT_FENCE &&
+        inner[inner.length - 1]!.trim() === TEXT_FENCE;
+      const body = fencedBody
+        ? dedent(
+            bodyLines.slice(
+              bodyLines.indexOf(inner[0]!) + 1,
+              bodyLines.lastIndexOf(inner[inner.length - 1]!),
+            ),
+          )
+        : dedent(bodyLines);
+      node.body = rest ? (body ? `${rest}\n${body}` : rest) : body;
+      i = j - 1;
+    } else {
+      node.text = isUse ? partName : rest;
+    }
+
+    while (stack.length > 0 && stack[stack.length - 1]!.indent >= l.indent) stack.pop();
+    // 자식을 받지 않는 오브젝트보다 조금만 더 들여쓴 줄은 어긋난 형제로 본다.
+    // "조금"의 기준은 그 부모가 쓰는 한 단계의 칸 수다
+    const above = stack[stack.length - 1];
+    const grand = stack[stack.length - 2];
+    if (
+      above &&
+      grand &&
+      childrenOf(above.node) !== 'objects' &&
+      l.indent - above.indent < above.indent - grand.indent
+    ) {
+      stack.pop();
+    }
+    const owner = stack[stack.length - 1];
+    if (owner && childrenOf(owner.node) !== 'objects') {
+      warn('no-children', l.line, owner.node.kind);
+      skipDeeperThan = l.indent;
+      continue;
+    }
+    noteChildIndent(owner, l);
+
+    const depth = (owner?.depth ?? 0) + (def.countsAsDepth ? 1 : 0);
+    if (def.countsAsDepth && depth > MAX_DEPTH) warn('too-deep', l.line, String(MAX_DEPTH));
+    if (node.name) {
+      const names = namesIn(scopeNow());
+      if (names.has(node.name)) warn('duplicate-name', l.line, node.name);
+      names.add(node.name);
+    }
+    // 한 줄 속성은 먼저 넣는다. 뒤에 오는 속성 줄이 같은 키를 덮어쓴다 (syntax-spec 4절)
+    for (const [key, value] of Object.entries(inline)) {
+      if (!shorthand(node, key, value)) node.attrs[key] = value;
+    }
+    if (def.slot) node.slotId = `${block.id}:${slotCount++}`;
+    if (isUse) useNodes.add(node);
+
+    const siblings = owner ? owner.node.children : result.roots;
+    siblings.push(node);
+    if (def.expand) pending.push({ node, siblings });
+    stack.push({ indent: l.indent, node, depth });
+  }
+
+  // 편의 표기인 종류를 다른 오브젝트들로 푼다. 스타일 이름을 다 모은 뒤라 정의의 위치와 무관하다
+  const sharedNow = Object.fromEntries(styles);
+  for (const { node, siblings } of pending) {
+    const replaced = registry.get(node.kind)?.expand?.(node, {
+      warn: (code, line, arg) => warn(code, line, arg),
+      styleNames,
+      useStyle: (target, name) => applied.set(target, [...(applied.get(target) ?? []), name]),
+      parseObjects: (source, line) => {
+        const sub = parse({ id: block.id, source, startLine: line }, registry, sharedNow, true);
+        warnings.push(...sub.warnings);
+        if (sub.fatal) result.fatal = true;
+        return sub.roots;
+      },
+    });
+    const at = siblings.indexOf(node);
+    if (replaced && at >= 0) {
+      siblings[at] = replaced;
+      // 줄에 적은 .스타일은 바뀐 오브젝트가 이어받는다
+      const carried = applied.get(node);
+      if (carried && replaced !== node) applied.set(replaced, [...carried, ...(applied.get(replaced) ?? [])]);
+    }
+  }
+
+  // 스타일 적용. 우선순위: 오브젝트에 직접 적은 속성 > 오브젝트의 .스타일 > 부모의 each
+  const fromStyles = (list: string[], line: number): Record<string, SourceValue> => {
+    const merged: Record<string, SourceValue> = dict();
+    for (const name of list) {
+      const style = styles.get(name);
+      if (style) Object.assign(merged, style);
+      else warn('unknown-style', line, name);
+    }
+    return merged;
+  };
+  const applyStyles = (nodes: AstNode[], each: Record<string, SourceValue>): void => {
+    for (const node of nodes) {
+      const own = node.attrs;
+      if (useNodes.has(node)) {
+        // 부모의 each 는 조각 자신의 속성보다 약하다. 따로 넘겨 채우기 단계가 순서를 지킨다
+        node.inherited = each;
+        node.attrs = { ...fromStyles(applied.get(node) ?? [], node.line), ...own };
+      } else {
+        node.attrs = { ...each, ...fromStyles(applied.get(node) ?? [], node.line), ...own };
+      }
+      const forChildren = own['each'];
+      delete node.attrs['each'];
+      applyStyles(
+        node.children,
+        forChildren ? fromStyles(forChildren.value.split(/[\s,]+/).filter(Boolean), forChildren.line) : {},
+      );
+    }
+  };
+  if (!hasStyleKind) {
+    applyStyles(result.roots, {});
+    for (const part of Object.values(result.parts ?? {})) applyStyles(part.nodes, {});
+  }
+
+  return result;
+}
