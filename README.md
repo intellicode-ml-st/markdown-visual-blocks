@@ -131,6 +131,7 @@ npm run package
 node packages/cli/dist/mdv.mjs convert 문서.md            # 문서_converted.html
 node packages/cli/dist/mdv.mjs convert 문서.md --md       # 문서_converted.md
 node packages/cli/dist/mdv.mjs convert 문서.md --image    # 블록마다 SVG와 PNG
+node packages/cli/dist/mdv.mjs convert 문서.md --md --image   # GitHub용: 변환본은 이미지 파일을 참조
 node packages/cli/dist/mdv.mjs convert 그림.mdv --image   # 단독 파일 하나를 이미지로
 ```
 
