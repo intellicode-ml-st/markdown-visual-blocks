@@ -14,6 +14,10 @@ cols
     - 측정 간격 10분
 ```
 
+그려진 모습:
+
+![04. 그림과 설명 나란히 1](images/04-image-text-1.svg)
+
 ## 그림 여러 장
 
 ```mdv
@@ -29,3 +33,7 @@ cols
     image ./assets/fig-c.png
     text 3단계
 ```
+
+그려진 모습:
+
+![04. 그림과 설명 나란히 2](images/04-image-text-2.svg)

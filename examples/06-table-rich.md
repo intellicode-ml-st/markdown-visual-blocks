@@ -21,6 +21,10 @@ table {head: 1, widths: 35% *}
     - 결제로 넘긴다
 ```
 
+그려진 모습:
+
+![06. 표 안에 그림과 목록 넣기 1](images/06-table-rich-1.svg)
+
 ## 표 안의 도식
 
 ```mdv
@@ -36,3 +40,7 @@ table {head: 1, widths: 25% *}
     round 작업
     round 완료
 ```
+
+그려진 모습:
+
+![06. 표 안에 그림과 목록 넣기 2](images/06-table-rich-2.svg)

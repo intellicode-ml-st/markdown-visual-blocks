@@ -51,3 +51,7 @@ app -> api
 api -> db : 저장
 api -> mq : 알림
 ```
+
+그려진 모습:
+
+![10. 한 장 요약 1](images/10-summary-1.svg)

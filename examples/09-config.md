@@ -25,6 +25,10 @@ cols
   box .note 메모
 ```
 
+그려진 모습:
+
+![09. 문서 설정 1](images/09-config-1.svg)
+
 ```mdv
 title: 다른 블록에서도 같은 모양
 cols
@@ -34,6 +38,10 @@ cols
 a -> b
 b -> c
 ```
+
+그려진 모습:
+
+![09. 문서 설정 2](images/09-config-2.svg)
 
 ## 블록에서 덮어쓰기
 
@@ -46,3 +54,7 @@ cols
   box 이 블록만
   box 파란색
 ```
+
+그려진 모습:
+
+![09. 문서 설정 3](images/09-config-3.svg)
