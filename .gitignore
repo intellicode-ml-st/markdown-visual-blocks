@@ -10,3 +10,4 @@ obsidian-test-vault/.obsidian/workspace*.json
 # 확인하다 생긴 변환본
 *_converted.html
 *_converted.md
+coverage/

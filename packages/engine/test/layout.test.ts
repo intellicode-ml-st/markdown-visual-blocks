@@ -306,7 +306,9 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
     )
     .map(([head, nodes]) => [head, ...nodes.flat()].join('\n'));
 
-  it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다', () => {
+  it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다. 블록 전체 실패의 비율을 기록한다 (R009)', () => {
+    let total = 0;
+    let failed = 0;
     fc.assert(
       fc.property(source, fc.constantFrom('embedded' as const, 'standalone' as const), (text, mode) => {
         const parsed = parse({ id: 'b', source: text, startLine: 1 }, registry);
@@ -324,11 +326,17 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
 
         const input = { blocks: [{ id: 'b', source: text, startLine: 1 }], mode };
         const once = render(input).blocks[0]!;
+        total += 1;
+        if (once.status === 'failed') failed += 1;
         expect(once.warnings.some((w) => w.code === 'internal')).toBe(false);
         expect(render(input).blocks[0]!.svg).toBe(once.svg);
         if (once.svg) expect(once.svg).not.toMatch(/NaN|Infinity/);
       }),
       { numRuns: 1500 },
     );
+    // 문서(implementation-plan.md R009)에는 "기록한다"만 있고 기준 숫자는 없다. 측정값(약 26%)보다 넉넉한 상한이며, 넘으면 해석이 이전보다 쉽게 무너진 것이다
+    const rate = failed / total;
+    console.log(`[fuzz layout] 블록 전체 실패 ${failed}/${total} (${(rate * 100).toFixed(1)}%)`);
+    expect(rate).toBeLessThanOrEqual(0.45);
   });
 });
