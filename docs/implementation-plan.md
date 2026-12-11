@@ -108,6 +108,7 @@ a -> b
 
 ### 인터페이스
 
+아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다.
 
 **측정기 인터페이스** (엔진 → 바깥)
 
@@ -130,13 +131,26 @@ export interface TextStyle {
 ```ts
 export function render(input: RenderInput): RenderResult;
 
-/** 미리보기 연결부가 영역 안 Markdown의 원문을 찾을 때 쓴다. 해석 단계만 돈다 */
-export function findSlots(source: string): SlotSource[];
+/** 미리보기 연결부가 영역 안 Markdown의 원문을 찾을 때 쓴다. 해석과 채우기 단계까지 돈다 */
+export function findSlots(blocks: SourceBlock[]): SlotSource[];
+
+export interface SlotSource {
+  blockId: string;
+  slotId: string;
+  kind: 'md' | 'image';
+  source: string;
+  line: number;
+}
+
+export type RenderMode = 'embedded' | 'standalone';
 
 export interface RenderInput {
   blocks: SourceBlock[];            // 문서의 전용 블록들. 정의와 설정 블록 포함
   measurer?: Measurer;              // 없으면 내장 추정 측정기
-  mode: 'embedded' | 'standalone';  // 단독 파일 규칙의 적용 여부
+  mode: RenderMode;                 // 단독 파일 규칙의 적용 여부
+  colors?: ColorScheme;             // 지정하지 않은 색의 기준. 없으면 문서 삽입은 host, 단독 파일은 fixed (ADR-015)
+  document?: boolean;               // 단독 방식이지만 blocks가 한 문서의 블록들이다 (블록 이미지 저장)
+  images?: ImageTable;              // 단독 방식에서 그림에 넣을 이미지. 엔진은 파일을 읽지 않는다
 }
 
 export interface SourceBlock {
@@ -152,7 +166,9 @@ export interface RenderResult {
 
 export interface BlockResult {
   id: string;
-  status: 'drawn' | 'failed';       // failed: 구조를 알 수 없는 오류
+  status: 'drawn' | 'failed' | 'hidden' | 'source' | 'help';
+                                    // failed: 구조를 알 수 없는 오류. hidden: hide: yes. source: 원문을 코드 블록으로 (설정). help: /help
+  help?: HelpContent;               // status가 help일 때
   svg?: string;                     // 좌표가 확정된 그림
   width: number;                    // 기준 폭 기준의 크기
   height: number;
@@ -167,11 +183,13 @@ export interface SlotPlacement {
   x: number; y: number; width: number; height: number;
   clip: boolean;                    // 자리를 넘는 부분을 잘라 낼지
   source: string;                   // Markdown 원문 또는 이미지 주소
+  color?: string;                   // 칸에 채움색이 있을 때 그 위에서 읽히는 글자색
 }
 
 export interface Warning {
   severity: 'recoverable' | 'fatal';
-  code: string;                     // 문구 표의 열쇠
+  code: MessageCode;                // 문구 표의 열쇠
+  ref: string;                      // 진단 번호. 예: MDV1004 (ADR-019)
   message: string;
   line: number;                     // 문서 기준 줄 번호
   origin?: { blockId: string; line: number };  // 정의 블록에서 온 경우 그 위치
@@ -185,14 +203,19 @@ export interface KindDefinition {
   name: string;
   children: 'none' | 'objects' | 'body';   // body: 아래 들여쓴 본문 전부 (md)
   countsAsDepth: boolean;                  // 중첩 3단계에 세는지
-  attributes: AttributeSpec[];             // 받는 속성과 값의 형식
-  /** 내용에 맞춘 자연 크기 */
-  measure(node: Node, ctx: LayoutContext): Size;
-  /** 자식을 받는 종류만: 주어진 상자 안에서 자식의 자리를 나눈다 */
-  arrange?(node: Node, box: Box, ctx: LayoutContext): Box[];
+  shape: boolean;                          // 도형인가 영역인가 (ADR-016의 모으기와 나누기를 가른다)
+  keepsShape?: boolean;                    // 나눈 칸에서도 내용에 맞춘 크기를 지킨다
+  flow?: 'row' | 'column';                 // 자식을 놓는 방향. 자식을 받는 종류만
+  slot?: 'md' | 'image';                   // 바깥이 채우는 빈자리의 종류
+  /** 편의 표기: 자신을 다른 종류의 오브젝트들로 푼다. 해석 단계가 부른다 (ADR-022) */
+  expand?(node: AstNode, ctx: ExpandContext): AstNode | undefined;
+  /** 자식 둘레에 이 종류가 차지하는 자리 (제목 등) */
+  inset?(node: AstNode, request: SizeRequest, ctx: LayoutContext): Insets & { minWidth: number; lines?: string[]; lineHeight?: number };
+  /** 주어진 조건에서의 크기. 자식을 놓는 종류에서는 자식이 없을 때 쓴다 */
+  measure?(node: AstNode, request: SizeRequest, ctx: LayoutContext): Measured;
   /** 연결선이 닿는 가장자리 위의 점 */
   anchor(box: Box, toward: Point): Point;
-  draw(node: PlacedNode, ctx: DrawContext): string;
+  draw(placed: PlacedNode, ctx: DrawContext): string;
   helpExample: string;                     // /help와 종류별 예제 검사에 쓴다
 }
 ```
@@ -280,19 +303,20 @@ export interface KindDefinition {
 
 ### Phase 2 이후
 
-| 항목 | 전제 조건 | 완료 기준 |
-|------|---------|---------|
-| Phase 1에서 넘어온 것 | Phase 1 완료 | 각 예제 검사 통과 |
-| Markdown Preview Enhanced 어댑터 (2026-12-10 추가. 본인이 주로 쓰는 미리보기다. Phase 2의 첫 항목) | 반나절 탐침: 그 확장의 확장 방식으로 `mdv` 블록을 그림으로 바꿀 수 있는지, `md` 영역에 그 확장의 렌더링 결과를 넣을 수 있는지 | 기준 예제 세 개가 기본 미리보기와 같은 구조로 그려진다 |
-| 표(`table`) 종류 (2026-12-10 Phase 1에서 넘어옴) | `rows`/`cols`와 `divider`로 그리는 표에서 부족한 점이 쌓였을 때 (칸 합치기, 열 정렬 등) | 예제 검사 통과 |
-| 부분 정의(subblock): 블록 전체가 아니라 블록 안의 한 조각을 정의해 여러 곳에서 쓰기 (2026-12-10 추가. 문법부터 검토) | 문법안 검토: 이름 규칙, 중첩 깊이 계산, 정의 안의 정의, 순환 참조의 처리. 채우기 단계의 변경 범위 확인 | 문법안을 본인이 확정한 뒤 정한다 |
-| Obsidian 어댑터 | 가정 A5 확인 | 기준 예제 세 개가 VS Code와 같은 구조로 그려진다 |
-| 터미널 빌드 | PNG 변환 수단의 재조사 (R011) | 화면 없이 SVG를 만든다. PNG는 조사 결과에 따른다 |
-| 저장할 때 자동 재빌드, 단독 방식의 저장 선택지 | Phase 1 완료 | 단독 파일을 저장하면 결과 창이 갱신된다 |
-| 편집기의 오류 표시 | Phase 1 완료 | 경고가 편집기의 해당 줄에 표시된다 |
-| 꺾이는 연결선, 계산된 크기 표시 옵션, 단독 파일의 Markdown 서식 | Phase 1 완료 | 각 예제 검사 통과 |
-| 화면 자동 검사 | 확인 지점에서 반복되는 점검 항목이 쌓였을 때 | 지점 3의 점검 목록이 자동으로 돈다 |
-| 공개 범위 결정, 마켓플레이스 등록 | 본인의 결정 | — |
+| 항목 | 전제 조건 | 완료 기준 | 상태 (2026-12-11) |
+|------|---------|---------|------|
+| Phase 1에서 넘어온 것 | Phase 1 완료 | 각 예제 검사 통과 | 넘어온 것은 표뿐이며 구현함 |
+| Markdown Preview Enhanced 어댑터 (2026-12-10 추가. 본인이 주로 쓰는 미리보기다. Phase 2의 첫 항목) | 반나절 탐침: 그 확장의 확장 방식으로 `mdv` 블록을 그림으로 바꿀 수 있는지, `md` 영역에 그 확장의 렌더링 결과를 넣을 수 있는지 | 기준 예제 세 개가 기본 미리보기와 같은 구조로 그려진다 | 미룸 (변환본으로 대신, 아래) |
+| 표(`table`) 종류 (2026-12-10 Phase 1에서 넘어옴) | `rows`/`cols`와 `divider`로 그리는 표에서 부족한 점이 쌓였을 때 (칸 합치기, 열 정렬 등) | 예제 검사 통과 | 구현함 (`kinds/table.ts`, ADR-022) |
+| 부분 정의(subblock): 블록 전체가 아니라 블록 안의 한 조각을 정의해 여러 곳에서 쓰기 (2026-12-10 추가. 문법부터 검토) | 문법안 검토: 이름 규칙, 중첩 깊이 계산, 정의 안의 정의, 순환 참조의 처리. 채우기 단계의 변경 범위 확인 | 문법안을 본인이 확정한 뒤 정한다 | 구현함 (ADR-023) |
+| 문서 공통부(`packages/markdown`) (2026-12-10 추가) | Obsidian 어댑터 착수 | 블록 찾기, markdown-it 연결부, 이미지 크기 읽기, 변환본 경로, 진단 만들기를 어댑터들과 명령줄 도구가 함께 쓴다. 의존 규칙 9, 10을 검사한다 | 구현함 (VS Code 어댑터에서 옮김) |
+| Obsidian 어댑터 | 가정 A5 확인 | 기준 예제 세 개가 VS Code와 같은 구조로 그려진다 | 구현함 (`packages/obsidian`, ADR-025) |
+| 터미널 빌드 | PNG 변환 수단의 재조사 (R011) | 화면 없이 SVG를 만든다. PNG는 조사 결과에 따른다 | 구현함 (`packages/cli`의 `mdv convert`. PNG는 `@resvg/resvg-js`) |
+| 저장할 때 자동 재빌드, 단독 방식의 저장 선택지 | Phase 1 완료 | 단독 파일을 저장하면 결과 창이 갱신된다 | 일부. 변환본 다시 만들기만 구현함. 단독 파일의 자동 빌드는 없음 |
+| 편집기의 오류 표시 | Phase 1 완료 | 경고가 편집기의 해당 줄에 표시된다 | 구현함 (VS Code) |
+| 꺾이는 연결선, 계산된 크기 표시 옵션, 단독 파일의 Markdown 서식 | Phase 1 완료 | 각 예제 검사 통과 | 하지 않음 |
+| 화면 자동 검사 | 확인 지점에서 반복되는 점검 항목이 쌓였을 때 | 지점 3의 점검 목록이 자동으로 돈다 | 정하지 않음 |
+| 공개 범위 결정, 마켓플레이스 등록 | 본인의 결정 | — | 정하지 않음 |
 
 ### Phase 2의 진행 방식 (2026-12-10 확인 지점 4에서 결정)
 
@@ -306,7 +330,7 @@ MVP 범위가 크지 않아 MVP 판정을 따로 끊지 않습니다. Phase 2의
 | 4 | 편집기의 오류 표시, 저장할 때 자동 재빌드 — **구현함 (2026-12-10)**: 저장할 때 변환본 다시 만들기, 편집기의 오류 표시. 단독 파일을 저장할 때의 자동 빌드는 만들지 않았다 | 없음 | 어댑터 안의 추가. 결과 창 메시지에 `convert`가 더해졌다 (ADR-024) |
 | 5 | 사용과 피드백 정리, MVP 판정(확인 지점 4) | 1~4 중 만든 것까지 | — |
 
-2와 3을 1보다 먼저 했습니다(문법 결정이 먼저 났기 때문). 그 뒤 1번을 미루고 문서 변환과 명령줄 도구(`mdv convert`: 문서 전체는 HTML 또는 Markdown 변환본, 블록은 `--image`로 SVG와 PNG)를 만들었습니다. Obsidian 플러그인은 탐침이 통과해 만들었습니다(ADR-025). 남은 것은 5번입니다.
+2와 3을 1보다 먼저 했습니다(문법 결정이 먼저 났기 때문). 그 뒤 1번을 미루고 문서 변환과 명령줄 도구(`mdv convert`: 문서 전체는 HTML 또는 Markdown 변환본, 블록은 `--image`로 SVG와 PNG)를 만들었습니다. Obsidian 플러그인은 탐침이 통과해 만들었습니다(ADR-025). 이때 어댑터들과 명령줄 도구가 함께 쓰는 것(블록 찾기, markdown-it 연결부, 이미지 크기 읽기, 변환본 경로)을 VS Code 어댑터에서 문서 공통부(`packages/markdown`)로 옮겼고, 편집기의 진단 만들기도 여기에 두었습니다. 남은 것은 5번입니다.
 
 **AD-M001의 첫 시험 결과 (표)**: 표를 위해 기존 종류의 파일을 고친 것은 한 곳입니다. 도형들이 함께 쓰는 글자 그리기(`kinds/label.ts`)에 굵은 글자를 더했습니다(머리 행의 기본 꾸밈 때문). 단계에는 표의 이름으로 갈라지는 코드가 없습니다. 대신 새 자리 둘이 생겼습니다. 종류가 자신을 다른 오브젝트로 푸는 `expand`(등록부와 해석 단계), 굵은 글자 속성 `font-weight`(배치 단계의 속성 읽기). "수정 0건"은 채우지 못했고, "종류의 이름으로 갈라지는 분기 0건"은 지켰습니다. 다음 종류에서는 `expand`가 이미 있으므로 더 가까워집니다. 나머지 항목(Obsidian, 터미널 빌드, 꺾이는 연결선 등)은 5 뒤에 다시 순서를 정합니다.
 
@@ -328,7 +352,7 @@ MVP 범위가 크지 않아 MVP 판정을 따로 끊지 않습니다. Phase 2의
 ## 5. 아키텍처 준수 검사 설정
 
 - 도구는 dependency-cruiser다. 명령은 저장소 루트의 `arch` 스크립트로 둔다.
-- 규칙은 `architecture.md` Module 뷰의 의존 규칙 1~7의 직역이다. 선언에 없는 규칙을 만들지 않고, 규칙마다 출처를 주석으로 남긴다. 규칙을 더하고 싶으면 먼저 `architecture.md`에 선언한다.
+- 규칙은 `architecture.md` Module 뷰의 의존 규칙의 직역이다(처음 1~7. 지금은 1~11이며 검사 범위는 여섯 패키지의 `src`와 `tools`다). 선언에 없는 규칙을 만들지 않고, 규칙마다 출처를 주석으로 남긴다. 규칙을 더하고 싶으면 먼저 `architecture.md`에 선언한다.
 - 규칙 5(종류별 처리는 종류 정의에만)와 규칙 7의 일부(화면 조작, 파일 접근)는 import 그래프만으로 다 잡히지 않는다. 잡히는 범위(엔진이 화면·파일 관련 모듈을 가져오지 않는다)까지만 규칙으로 옮기고, 나머지는 코드 점검 규칙이나 검토로 본다.
 - 설정 직후 카나리아로 확인한다. 실제로 있는 의존을 일부러 금지하는 규칙을 임시로 넣어 검사가 발화하는지 본 뒤에만 "위반 0"을 믿는다. 타입만 가져오는 의존이 그래프에서 빠지지 않도록 `tsPreCompilationDeps`를 켠다.
 - `architecture.md`의 설계 결정이 바뀌면 규칙을 함께 고치고 카나리아를 다시 돌린다.
