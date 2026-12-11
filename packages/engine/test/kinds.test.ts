@@ -11,7 +11,7 @@ import { DEFAULTS } from '../src/tables';
 
 const registry = createDefaultRegistry();
 const example = (name: string): string =>
-  readFileSync(fileURLToPath(new URL(`../../../examples/${name}`, import.meta.url)), 'utf8');
+  readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8');
 
 function draw(source: string, mode: 'embedded' | 'standalone' = 'standalone', colors?: 'fixed' | 'host') {
   const block = render({ blocks: [{ id: 'b', source, startLine: 1 }], mode, colors }).blocks[0]!;

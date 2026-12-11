@@ -10,3 +10,5 @@ obsidian-test-vault/.obsidian/workspace*.json
 # 확인하다 생긴 변환본
 *_converted.html
 *_converted.md
+# 예제의 변환본은 비교용으로 올린다
+!examples/*_converted.md

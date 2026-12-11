@@ -28,7 +28,7 @@ p -> e
 ```
 ````
 
-![위 블록이 그려진 모습](examples/overview.svg)
+![위 블록이 그려진 모습](examples/images/overview.svg)
 
 ## 무엇이 좋아지나
 
@@ -58,7 +58,7 @@ table {head: 2, side: 1, widths: 20% * * * *}
 ```
 ````
 
-![위 블록이 그려진 모습](examples/compare.svg)
+![위 블록이 그려진 모습](examples/images/compare.svg)
 
 ### 도식
 
@@ -153,7 +153,7 @@ VS Code와 Obsidian은 변환본이 있는 문서를 저장할 때 변환본을 
 
 - [사용 가이드](docs/guide/usage.md): 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
 - [문법 가이드](docs/guide/syntax.md): 종류, 속성, 표, 양식, 진단 번호
-- [예제](examples): `showcase.md`, `table.md`, `reference.md`
+- [예제](examples/README.md): 문서 10개. 원문과 그려진 모습을 나란히 봅니다
 
 ## 라이선스
 

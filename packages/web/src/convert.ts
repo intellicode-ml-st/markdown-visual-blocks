@@ -55,7 +55,9 @@ export async function stageDocument(
   };
   mountAll(doc, new Set(), work, fixed);
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-  mountAll(doc, new Set(), work, fixed);
+  // 기다린 뒤에는 전부 다시 잰다. 그 사이에 읽힌 이미지의 크기가 반영된다.
+  // 화면이 보이지 않는 창에서는 다음 화면 갱신 때 하는 다시 배치가 돌지 않을 수 있어, 그것에 기대지 않는다
+  mountAll(doc, new Set(work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)), work, fixed);
   return { work, lines };
 }
 
