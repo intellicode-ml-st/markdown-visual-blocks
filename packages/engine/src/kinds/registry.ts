@@ -63,6 +63,11 @@ export interface KindDefinition {
   keepsShape?: boolean;
   /** 자식을 놓는 방향. 자식을 받는 종류만 적는다 */
   flow?: 'row' | 'column';
+  /**
+   * 기본 세로 묶음: 여러 오브젝트를 하나로 묶어야 할 때 단계가 쓰는 종류 (예: 정의를 펼친 결과가 여럿일 때).
+   * 등록부에서 이 성질은 한 종류에만 켠다
+   */
+  defaultStack?: boolean;
   /** 바깥이 채우는 빈자리의 종류 */
   slot?: 'md' | 'image';
   /**
@@ -96,6 +101,12 @@ export class KindRegistry {
 
   get(name: string): KindDefinition | undefined {
     return this.kinds.get(name);
+  }
+
+  /** 기본 세로 묶음 성질을 켠 종류의 이름. 없으면 undefined */
+  defaultStack(): string | undefined {
+    for (const def of this.kinds.values()) if (def.defaultStack) return def.name;
+    return undefined;
   }
 
   names(): string[] {
