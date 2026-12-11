@@ -28,5 +28,12 @@ module.exports = {
       from: { path: '^packages/web/src/' },
       to: { path: '^packages/engine/src/index\\.ts$' },
     },
+    {
+      name: 'canary-tools-import',
+      comment: '개발용 미리보기의 화면은 화면 공통부를 실제로 가져다 쓴다. 개발 도구가 검사 범위에 들어 있는지 본다',
+      severity: 'error',
+      from: { path: '^tools/preview/' },
+      to: { path: '^packages/web/src/index\\.ts$' },
+    },
   ],
 };
