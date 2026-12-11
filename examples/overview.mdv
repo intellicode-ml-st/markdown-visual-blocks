@@ -1,0 +1,7 @@
+title: 한 문서 안에서
+cols
+  round #w 구조를 적는다
+  round #p 미리보기에서 본다
+  round #e 이미지로 내보낸다
+w -> p
+p -> e
