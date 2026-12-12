@@ -1,6 +1,6 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
-import { toPng, withPngFonts } from '../src/png';
+import { measureRuns, preparePngSvg, toPng, withPngFonts } from '../src/png';
 
 const svg = (weight: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" viewBox="0 0 300 60" font-family="system-ui, sans-serif" font-size="28"><rect width="300" height="60" fill="white"/><text x="10" y="40" font-weight="${weight}">Hello World</text></svg>`;
@@ -32,7 +32,37 @@ describe('PNG 변환의 글꼴', () => {
     },
   );
 
-  // 테스트 보완 TODO: 글자 한 덩어리에 첫 글꼴에 없는 글자가 섞이면 덩어리 전체가 굵기를 잃는다.
-  // macOS 에서 'Hello é', '한글 é', '한글 😀' 의 굵은 글자/보통 글자 픽셀 비는 1.00 이다 (png.ts 의 남은 한계)
-  it.todo('악센트 문자나 이모지가 섞인 덩어리의 한글도 굵게 나온다');
+  // 글자 종류가 섞인 줄. 나누기 전에는 굵은 글자/보통 글자 픽셀 비가 1.00 이었다 (#23)
+  it
+    .runIf(process.platform === 'darwin' || process.platform === 'win32')
+    .each(['한글 é 굵게', '한글 😀 굵게', 'Hello é'])(
+    '글자 종류가 섞인 줄 "%s" 도 굵게 나온다',
+    async (text) => {
+      const mixed = (weight: string): string =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="60" viewBox="0 0 400 60" font-family="system-ui, sans-serif" font-size="28"><rect width="400" height="60" fill="white"/><text x="200" y="30" text-anchor="middle" dominant-baseline="central" font-weight="${weight}">${text}</text></svg>`;
+      const dark = (w: string): number => {
+        const px = new Resvg(preparePngSvg(Resvg, mixed(w)), { font: { loadSystemFonts: true } }).render()
+          .pixels;
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i]! < 128) n++;
+        return n;
+      };
+      expect(dark('bold')).toBeGreaterThan(dark('normal') * 1.1);
+    },
+    30000,
+  );
+
+  it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
+    '조각의 폭은 끝의 공백까지 잰다',
+    () => {
+      const run = { fontSize: 20, bold: false, bars: true };
+      const [plain, spaced] = measureRuns(Resvg, 'sans-serif', [
+        { ...run, text: '가나' },
+        { ...run, text: '가나 ' },
+      ]);
+      expect(plain!).toBeGreaterThan(20);
+      expect(spaced!).toBeGreaterThan(plain! + 2);
+    },
+    30000,
+  );
 });

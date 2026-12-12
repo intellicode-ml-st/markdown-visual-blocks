@@ -1,0 +1,166 @@
+/**
+ * PNG 용 글자 나누기. resvg 는 대체 글꼴을 `<text>` 하나 단위로 고른다. 한 `<text>` 안에 첫 글꼴에 없는 글자
+ * (macOS 의 한글 글꼴에 없는 악센트 문자 `é`, 이모지 등)가 하나라도 있으면, 모든 글자를 담은 다른 글꼴로
+ * 통째로 넘어가 같은 줄의 한글도 굵기를 잃는다. tspan 으로 나눠도 같다.
+ * 그래서 글자 종류가 섞인 `<text>` 를 종류별 `<text>` 여럿으로 나누고, 조각마다 맞는 글꼴과 자리(x)를 준다.
+ * 자리는 조각의 폭으로 정한다. 폭은 부르는 쪽이 준 측정 함수로 잰다(실제로는 resvg 로 그려 잰다).
+ * 엔진의 SVG 출력은 바꾸지 않는다. PNG 를 만들 때만 쓴다.
+ */
+
+/** 한글 글꼴에 없는 글자(악센트 문자 등)를 그릴 글꼴. 모두 굵은 꼴이 있다. 없는 이름은 resvg 가 건너뛴다 */
+export const LATIN_FONTS = ['Helvetica Neue', 'Arial', 'Segoe UI', 'Noto Sans', 'DejaVu Sans'];
+
+type Group = 'hangul' | 'latin' | 'emoji';
+
+export interface Run {
+  text: string;
+  group: Group;
+}
+
+/** 재야 할 조각 하나. 폭은 글꼴(font-family 목록), 크기, 굵기로 정해진다 */
+export interface RunMeasure {
+  text: string;
+  /** 조각에 줄 font-family. 없으면 svg 의 것을 따른다 */
+  fontFamily?: string;
+  fontSize: number;
+  bold: boolean;
+  /**
+   * 막대(`|`)를 앞뒤에 붙여 잴 수 있는가. 이모지 조각은 막대까지 대체 글꼴로 넘어가므로 글자만 잰다
+   */
+  bars: boolean;
+}
+
+const HANGUL = /[ᄀ-ᇿ㄰-㆏ꥠ-꥿가-힯ힰ-퟿]/u;
+const EMOJI = /[\p{Extended_Pictographic}\u{1f1e6}-\u{1f1ff}]/u;
+/** 앞 글자에 붙는 것: 결합 문자(모양 고르기, 키캡 포함), 피부색, 이모지 이음(ZWJ) */
+const JOINS = /^(?:\p{M}|\p{Emoji_Modifier}|\u200d)$/u;
+/** 어느 글꼴에나 있는 글자(ASCII). 앞 조각에 붙고, 앞 조각이 없으면 뒤 조각에 붙는다 */
+const NEUTRAL = /[ -~]/;
+
+function groupOf(char: string): Group | 'neutral' | 'join' {
+  if (JOINS.test(char)) return 'join';
+  if (NEUTRAL.test(char)) return 'neutral';
+  if (HANGUL.test(char)) return 'hangul';
+  if (EMOJI.test(char)) return 'emoji';
+  return 'latin';
+}
+
+/**
+ * 글자 종류별 조각으로 나눈다. 종류가 하나뿐이면 조각도 하나.
+ * ASCII 는 앞 조각에 붙고, 앞 조각이 없으면 뒤 조각에 붙는다. 이음 글자는 앞 글자에 붙는다.
+ * 이모지 조각에는 이모지와 이음 글자만 둔다. 이모지 앞뒤의 ASCII 는 svg 의 글꼴로 그리는 조각이 된다
+ * (이모지 조각은 대체 글꼴로 그려지므로, 공백까지 그 글꼴로 넘기면 폭이 달라진다)
+ */
+export function splitRuns(text: string): Run[] {
+  const runs: Run[] = [];
+  let pending = '';
+  const flush = (): void => {
+    if (pending) runs.push({ text: pending, group: 'hangul' });
+    pending = '';
+  };
+  for (const char of text) {
+    const group = groupOf(char);
+    const last = runs.at(-1);
+    if (group === 'join') {
+      if (pending) pending += char;
+      else if (last) last.text += char;
+      else pending += char;
+    } else if (group === 'neutral') {
+      if (last && last.group !== 'emoji' && !pending) last.text += char;
+      else pending += char;
+    } else if (group === 'emoji') {
+      flush();
+      if (runs.at(-1)?.group === 'emoji') runs.at(-1)!.text += char;
+      else runs.push({ text: char, group });
+    } else if (last?.group === group && !pending) {
+      last.text += char;
+    } else {
+      runs.push({ text: pending + char, group });
+      pending = '';
+    }
+  }
+  flush();
+  return runs;
+}
+
+const unescape = (text: string): string =>
+  text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+const escape = (text: string): string =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const attr = (attrs: string, name: string): string | undefined =>
+  new RegExp(`\\s${name}="([^"]*)"`).exec(attrs)?.[1];
+const withoutAttr = (attrs: string, name: string): string =>
+  attrs.replace(new RegExp(`\\s${name}="[^"]*"`), '');
+
+const num = (n: number): string => String(Math.round(n * 100) / 100);
+
+/**
+ * 글자 종류가 섞인 `<text>` 를 종류별 `<text>` 로 나눈다. 안에 다른 요소가 든 `<text>` 는 건드리지 않는다.
+ * - 한글 글꼴에 없는 글자만 있으면(한글 없음): 나누지 않고 그 `<text>` 에 라틴 글꼴을 준다
+ * - 한글과 다른 종류가 섞였거나 이모지가 있으면: 조각마다 `<text>` 를 만든다.
+ *   라틴 조각에는 라틴 글꼴을 주고, 한글과 이모지 조각은 svg 의 글꼴을 따른다(이모지는 떼어 놓기만 한다)
+ * measure 는 조각들의 폭(px)을 같은 순서로 돌려준다. 한 번에 모아 부른다
+ */
+export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => number[]): string {
+  const rootFamily = /^<svg\b[^>]*?\bfont-family="([^"]*)"/.exec(svg)?.[1] ?? 'sans-serif';
+  const rootSize = Number(/^<svg\b[^>]*?\bfont-size="([^"]*)"/.exec(svg)?.[1] ?? 16);
+  const latinFamily = `${LATIN_FONTS.map((f) => `'${f}'`).join(', ')}, ${rootFamily}`;
+
+  interface Job {
+    match: string;
+    attrs: string;
+    runs: Run[];
+    measures: RunMeasure[];
+  }
+  const jobs: Job[] = [];
+  let out = svg.replace(/<text\b([^>]*)>([^<]*)<\/text>/g, (match, attrs: string, content: string) => {
+    const runs = splitRuns(unescape(content));
+    const groups = new Set(runs.map((r) => r.group));
+    if (!groups.has('latin') && !groups.has('emoji')) return match;
+    if (runs.length === 1 && runs[0]!.group === 'latin') {
+      return `<text${attrs} font-family="${latinFamily.replace(/"/g, "'")}">${content}</text>`;
+    }
+    const fontSize = Number(attr(attrs, 'font-size') ?? rootSize);
+    const bold = attr(attrs, 'font-weight') === 'bold';
+    const measures = runs.map((run) => ({
+      text: run.text,
+      ...(run.group === 'latin' ? { fontFamily: latinFamily } : {}),
+      fontSize,
+      bold,
+      bars: run.group !== 'emoji',
+    }));
+    jobs.push({ match, attrs, runs, measures });
+    // 폭을 모두 잰 뒤에 바꿔 넣는다. 자리표를 남긴다
+    return `\u0000${jobs.length - 1}\u0000`;
+  });
+  if (jobs.length === 0) return out;
+
+  const widths = measure(jobs.flatMap((job) => job.measures));
+  let k = 0;
+  for (const [index, job] of jobs.entries()) {
+    const own = job.runs.map(() => widths[k++] ?? 0);
+    const total = own.reduce((a, b) => a + b, 0);
+    const x = Number(attr(job.attrs, 'x') ?? 0);
+    const anchor = attr(job.attrs, 'text-anchor') ?? 'start';
+    let at = anchor === 'middle' ? x - total / 2 : anchor === 'end' ? x - total : x;
+    const rest = withoutAttr(withoutAttr(job.attrs, 'x'), 'text-anchor');
+    const parts = job.runs.map((run, i) => {
+      const family = job.measures[i]!.fontFamily;
+      const font = family ? ` font-family="${family.replace(/"/g, "'")}"` : '';
+      // 조각 앞뒤의 공백은 SVG 기본 규칙으로 지워진다. 잰 폭에는 공백이 들어 있으므로 지키게 한다
+      const part = `<text x="${num(at)}" xml:space="preserve"${rest}${font}>${escape(run.text)}</text>`;
+      at += own[i]!;
+      return part;
+    });
+    // 글자에 $ 가 있어도 바꿔 넣기 규칙으로 읽히지 않게 함수로 넘긴다
+    const group = `<g data-mdv-runs="${job.runs.length}">${parts.join('')}</g>`;
+    out = out.replace(`\u0000${index}\u0000`, () => group);
+  }
+  return out;
+}
