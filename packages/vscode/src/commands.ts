@@ -15,7 +15,7 @@ import {
   type SourceBlock,
 } from '@mdv/engine';
 import { convertedPath, findBlocks, linkBlockImages, readImageInfo } from '@mdv/markdown';
-import { convertedPage } from '@mdv/web';
+import { convertedPage, createLatestRunner } from '@mdv/web';
 import { openResultPanel } from './panel';
 
 /** 블록들이 쓰는 로컬 이미지를 읽어 그림에 넣을 자료로 만든다. 읽지 못한 것은 null 로 남긴다 */
@@ -181,7 +181,20 @@ export async function saveBlockImage(context: vscode.ExtensionContext): Promise<
  * 원문은 건드리지 않는다. 확장이 붙지 않는 뷰어에서는 이 파일을 본다.
  * 결과 창에서 실제 측정값으로 그리므로 미리보기와 같은 배치다.
  */
-async function convert(
+/**
+ * 같은 문서의 같은 변환본은 한 번에 하나만 만든다. 저장이 잇따르거나 저장과 명령이 겹쳐도
+ * 먼저 시작한 변환이 나중 결과를 덮어쓰지 않는다. 기다리는 동안 들어온 요청은 하나로 모인다
+ */
+const latest = createLatestRunner();
+
+function convert(
+  context: vscode.ExtensionContext,
+  document: vscode.TextDocument,
+): Promise<{ name: string; warnings: number }> {
+  return latest(`${document.uri.toString()}#html`, () => convertNow(context, document));
+}
+
+async function convertNow(
   context: vscode.ExtensionContext,
   document: vscode.TextDocument,
 ): Promise<{ name: string; warnings: number }> {
@@ -208,7 +221,14 @@ async function convert(
  * 결과 창에서 실제 측정값으로 그리므로 칸 안의 Markdown 이 서식대로 들어간다.
  * 원문은 건드리지 않는다. 블록이 줄어도 예전 이미지 파일은 지우지 않는다
  */
-async function convertToMarkdown(
+function convertToMarkdown(
+  context: vscode.ExtensionContext,
+  document: vscode.TextDocument,
+): Promise<{ name: string; figures: number; warnings: number }> {
+  return latest(`${document.uri.toString()}#md`, () => markdownNow(context, document));
+}
+
+async function markdownNow(
   context: vscode.ExtensionContext,
   document: vscode.TextDocument,
 ): Promise<{ name: string; figures: number; warnings: number }> {
