@@ -1,6 +1,12 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
-import { measureRuns, preparePngSvg, toPng, withPngFonts } from '../src/png';
+import { MAX_SHEET_PIXELS, measureRuns, planSheets, preparePngSvg, toPng, withPngFonts } from '../src/png';
+
+const DESKTOP = process.platform === 'darwin' || process.platform === 'win32';
+/** PNG 용 글꼴을 붙인 뒤의 글꼴 목록 */
+const PNG_FAMILY = /font-family="([^"]*)"/.exec(
+  withPngFonts('<svg font-family="system-ui, sans-serif">'),
+)![1]!;
 
 const svg = (weight: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" viewBox="0 0 300 60" font-family="system-ui, sans-serif" font-size="28"><rect width="300" height="60" fill="white"/><text x="10" y="40" font-weight="${weight}">Hello World</text></svg>`;
@@ -21,7 +27,7 @@ describe('PNG 변환의 글꼴', () => {
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     '굵은 글자는 보통 글자보다 칠해진 픽셀이 많다',
     async () => {
-      expect(await toPng(svg('bold'), 1)).toBeDefined();
+      expect((await toPng(svg('bold'), 1)).png).toBeDefined();
       const dark = async (w: string): Promise<number> => {
         const px = new Resvg(withPngFonts(svg(w)), { font: { loadSystemFonts: true } }).render().pixels;
         let n = 0;
@@ -32,12 +38,22 @@ describe('PNG 변환의 글꼴', () => {
     },
   );
 
-  // 글자 종류가 섞인 줄. 나누기 전에는 굵은 글자/보통 글자 픽셀 비가 1.00 이었다 (#23)
+  // 글자 종류가 섞인 줄. 나누기 전에는 굵은 글자/보통 글자 픽셀 비가 1.00 이었다 (#23).
+  // 가나와 한자는 나누지 않아야 굵기를 지킨다(라틴 글꼴로 보내면 굵기를 잃는다)
   it
-    .runIf(process.platform === 'darwin' || process.platform === 'win32')
-    .each(['한글 é 굵게', '한글 😀 굵게', 'Hello é'])(
+    .runIf(DESKTOP)
+    // 이모지 자리는 굵기와 상관없이 같은 상자로 그려져 비가 묽어진다. 그래서 이모지가 든 줄은 기준을 낮춘다
+    .each([
+      ['한글 é 굵게', 1.25],
+      ['Hello é', 1.25],
+      ['한글 Cafe\u0301 굵게', 1.25],
+      ['한글 カタカナ', 1.25],
+      ['東京 굵게', 1.25],
+      ['한글 😀 굵게', 1.1],
+      ['한글 1\ufe0f\u20e3 굵게', 1.1],
+    ] as const)(
     '글자 종류가 섞인 줄 "%s" 도 굵게 나온다',
-    async (text) => {
+    (text, least) => {
       const mixed = (weight: string): string =>
         `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="60" viewBox="0 0 400 60" font-family="system-ui, sans-serif" font-size="28"><rect width="400" height="60" fill="white"/><text x="200" y="30" text-anchor="middle" dominant-baseline="central" font-weight="${weight}">${text}</text></svg>`;
       const dark = (w: string): number => {
@@ -47,22 +63,81 @@ describe('PNG 변환의 글꼴', () => {
         for (let i = 0; i < px.length; i += 4) if (px[i]! < 128) n++;
         return n;
       };
-      expect(dark('bold')).toBeGreaterThan(dark('normal') * 1.1);
+      expect(dark('bold')).toBeGreaterThan(dark('normal') * least);
     },
     30000,
   );
 
-  it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
-    '조각의 폭은 끝의 공백까지 잰다',
+  it.runIf(DESKTOP)(
+    '조각의 폭은 끝의 공백까지 재고, 이모지는 진행 폭으로 잰다',
     () => {
-      const run = { fontSize: 20, bold: false, bars: true };
-      const [plain, spaced] = measureRuns(Resvg, 'sans-serif', [
+      const run = { fontSize: 20, bold: false, emoji: false };
+      const [plain, spaced, one, two] = measureRuns(Resvg, PNG_FAMILY, [
         { ...run, text: '가나' },
         { ...run, text: '가나 ' },
+        { ...run, text: '😀', emoji: true },
+        { ...run, text: '😀😀', emoji: true },
       ]);
       expect(plain!).toBeGreaterThan(20);
       expect(spaced!).toBeGreaterThan(plain! + 2);
+      // 진행 폭은 이어 놓으면 그대로 더해진다 (칠해진 너비로 재면 둘째부터 여백만큼 어긋난다)
+      expect(Math.abs(two! - 2 * one!)).toBeLessThanOrEqual(1);
     },
     30000,
   );
+
+  it('글자에 ]]> 가 있어도 PNG 를 만든다', async () => {
+    const text = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40" font-family="system-ui, sans-serif" font-size="14"><text x="5" y="20">한글 é ]]&gt; 끝</text></svg>`;
+    const result = await toPng(text, 1);
+    expect(result.png).toBeDefined();
+    expect(result.png ? result.note : result.reason).toBeUndefined();
+  });
+});
+
+/** 측정 그림을 그리지 않고 크기와 줄 수만 적어 두는 가짜 Resvg */
+function fakeResvg() {
+  const sheets: { pixels: number; rows: number }[] = [];
+  class Fake {
+    private readonly w: number;
+    private readonly h: number;
+    constructor(svg: string, options: { fitTo?: { value: number } }) {
+      const zoom = options.fitTo?.value ?? 1;
+      this.w = Math.round(Number(/width="([^"]+)"/.exec(svg)![1]) * zoom);
+      this.h = Math.round(Number(/height="([^"]+)"/.exec(svg)![1]) * zoom);
+      sheets.push({ pixels: this.w * this.h, rows: svg.match(/<text/g)?.length ?? 0 });
+    }
+    render() {
+      return { pixels: new Uint8Array(this.w * this.h * 4), width: this.w };
+    }
+  }
+  return { Resvg: Fake as unknown as typeof Resvg, sheets };
+}
+
+describe('측정 그림의 크기', () => {
+  const run = { fontSize: 14, bold: false, emoji: false };
+
+  it('같은 조각과 같은 글꼴의 막대 줄은 한 번만 그린다', () => {
+    const { Resvg: Fake, sheets } = fakeResvg();
+    measureRuns(
+      Fake,
+      PNG_FAMILY,
+      Array.from({ length: 40 }, () => ({ ...run, text: '한글 ' })),
+    );
+    // '|한글 |' 와 '||' 두 줄
+    expect(sheets).toEqual([{ pixels: expect.any(Number), rows: 2 }]);
+  });
+
+  it('줄이 많으면 픽셀 수 상한 안의 여러 장으로 나눈다', () => {
+    const { Resvg: Fake, sheets } = fakeResvg();
+    const runs = Array.from({ length: 400 }, (_, i) => ({ ...run, text: `조각 ${i} 의 글자가 조금 길다 ` }));
+    measureRuns(Fake, PNG_FAMILY, runs);
+    expect(sheets.length).toBeGreaterThan(1);
+    for (const sheet of sheets) expect(sheet.pixels).toBeLessThanOrEqual(MAX_SHEET_PIXELS);
+    expect(sheets.reduce((n, s) => n + s.rows, 0)).toBe(401);
+  });
+
+  it('한 줄만으로 상한을 넘으면 그 줄 하나로 한 장을 만든다', () => {
+    const rows = [{ text: 'x'.repeat(10), family: 'a', fontSize: 10, bold: false }];
+    expect(planSheets([...rows, ...rows], 10)).toEqual([rows, rows]);
+  });
 });
