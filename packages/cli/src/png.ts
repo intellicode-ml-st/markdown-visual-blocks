@@ -52,7 +52,8 @@ const rowWidth = (row: MeasureRow): number =>
 
 /**
  * 줄들을 측정 그림 여러 장으로 나눈다. 한 장의 픽셀 수(배율을 곱한 뒤)가 maxPixels 를 넘지 않게 채운다.
- * 한 줄만으로 넘는 경우는 그 줄 하나로 한 장을 만든다
+ * 한 줄만으로 넘으면(아주 큰 글자 등) 그리기 전에, 곧 메모리를 잡기 전에 예외를 던진다.
+ * 부르는 쪽(toPng)은 그때 나누지 않은 그림으로 PNG 를 만든다
  */
 export function planSheets(rows: MeasureRow[], maxPixels = MAX_SHEET_PIXELS): MeasureRow[][] {
   const sheets: MeasureRow[][] = [];
@@ -60,6 +61,9 @@ export function planSheets(rows: MeasureRow[], maxPixels = MAX_SHEET_PIXELS): Me
   let width = 0;
   let height = 0;
   for (const row of rows) {
+    const alone = rowWidth(row) * ZOOM * rowHeight(row) * ZOOM;
+    if (alone > maxPixels)
+      throw new Error(`측정 줄이 너무 큼 (글자 크기 ${row.fontSize}, ${alone} 픽셀, 상한 ${maxPixels})`);
     const w = Math.max(width, rowWidth(row));
     const h = height + rowHeight(row);
     if (sheet.length > 0 && w * ZOOM * h * ZOOM > maxPixels) {

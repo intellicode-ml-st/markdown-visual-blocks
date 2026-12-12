@@ -58,6 +58,7 @@ async function convertFile(file: string, format: Format, linked = false): Promis
     linked ? (n) => `${basename(blockImageName(file, n))}.svg` : undefined,
   );
   let pngs = 0;
+  let noRenderer = false;
   for (const image of converted.images) {
     const target = blockImageName(file, image.number);
     writeFileSync(`${target}.svg`, image.svg);
@@ -66,6 +67,7 @@ async function convertFile(file: string, format: Format, linked = false): Promis
       writeFileSync(`${target}.png`, result.png);
       pngs++;
     }
+    if (!result.png && result.missing) noRenderer = true;
     if (result.png ? result.note : !result.missing)
       console.error(`${basename(target)}: ${result.png ? result.note : result.reason}`);
   }
@@ -81,7 +83,13 @@ async function convertFile(file: string, format: Format, linked = false): Promis
   writeFileSync(target, output);
   for (const warning of converted.warnings) console.error(`${basename(file)}: ${warning}`);
   const saved = linked
-    ? `, 이미지 파일 ${converted.images.length}개${pngs < converted.images.length ? ' (PNG 변환기가 없어 SVG 만 저장)' : ''}`
+    ? `, 이미지 파일 ${converted.images.length}개${
+        pngs === converted.images.length
+          ? ''
+          : noRenderer
+            ? ' (PNG 변환기가 없어 SVG 만 저장)'
+            : ` (PNG ${converted.images.length - pngs}개를 만들지 못해 그 그림은 SVG 만 저장)`
+      }`
     : '';
   console.log(
     `${target} (그림 ${converted.figures}개${saved}${converted.warnings.length ? `, 경고 ${converted.warnings.length}건` : ''})`,

@@ -136,8 +136,23 @@ describe('측정 그림의 크기', () => {
     expect(sheets.reduce((n, s) => n + s.rows, 0)).toBe(401);
   });
 
-  it('한 줄만으로 상한을 넘으면 그 줄 하나로 한 장을 만든다', () => {
-    const rows = [{ text: 'x'.repeat(10), family: 'a', fontSize: 10, bold: false }];
-    expect(planSheets([...rows, ...rows], 10)).toEqual([rows, rows]);
+  it('상한에 맞춰 줄을 장으로 나눈다', () => {
+    const row = { text: 'x', family: 'a', fontSize: 10, bold: false };
+    // 한 줄: 폭 50 × 높이 15, 배율 2 → 3000 픽셀. 두 줄이면 6000
+    expect(planSheets([row, row, row], 6000)).toEqual([[row, row], [row]]);
+  });
+
+  it('한 줄만으로 상한을 넘으면 그리기 전에 예외를 던진다', () => {
+    const { Resvg: Fake, sheets } = fakeResvg();
+    const big = { text: '😀😀😀', fontSize: 500, bold: false, emoji: true };
+    expect(() => measureRuns(Fake, PNG_FAMILY, [big])).toThrow(/측정 줄이 너무 큼/);
+    expect(sheets).toEqual([]);
+  });
+
+  it('아주 큰 글자의 섞인 줄은 나누지 않은 그림으로 PNG 를 만든다', async () => {
+    const text = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" font-family="system-ui, sans-serif"><text x="5" y="150" font-size="500">한 😀😀😀</text></svg>`;
+    const result = await toPng(text, 1);
+    expect(result.png).toBeDefined();
+    expect(result.png && result.note).toMatch(/^글자 나누기에 실패해 나누지 않고 그림: 측정 줄이 너무 큼/);
   });
 });
