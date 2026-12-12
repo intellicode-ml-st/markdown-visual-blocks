@@ -22,10 +22,18 @@ import {
   extendMarkdownIt,
   findBlocks,
   LANGUAGE,
+  linkBlockImages,
   readImageInfo,
   type FoundBlock,
 } from '@mdv/markdown';
-import { convertDocument, convertedPage, mountAll } from '@mdv/web';
+import {
+  addPngs,
+  captureDocument,
+  convertDocument,
+  convertedPage,
+  createLatestRunner,
+  mountAll,
+} from '@mdv/web';
 
 /** 다른 블록이 기대는 블록: 문서의 설정과 정의. 이것들만 함께 놓으면 된다. 판정은 엔진이 한다 */
 const isShared = (source: string): boolean => describeBlock(source).shared;
@@ -36,8 +44,11 @@ export const UNMATCHED_ID = 'unmatched';
 const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
 export default class MdvPlugin extends Plugin {
-  /** 변환하는 중인 문서. 저장이 잇따라도 한 번에 하나만 돈다 */
-  private converting = new Set<string>();
+  /**
+   * 같은 문서의 같은 변환본은 한 번에 하나만 만든다. 도는 동안 들어온 요청은 하나로 모였다가
+   * 끝난 뒤 최신 내용으로 한 번 더 돈다. 합류한 요청도 결과를 받으므로 명령을 실행한 쪽이 안내를 띄운다
+   */
+  private latest = createLatestRunner();
   private timers = new Map<string, number>();
 
   override onload(): void {
@@ -54,6 +65,17 @@ export default class MdvPlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: 'convert-document-markdown',
+      name: '문서를 GitHub용 Markdown으로 변환',
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.extension !== 'md') return false;
+        if (!checking) void this.convertToMarkdown(file, true);
+        return true;
+      },
+    });
+
     // 변환본이 이미 있는 문서는 바뀔 때 변환본을 다시 만든다. Obsidian 은 적는 동안 계속 저장하므로 잠잠해진 뒤에 한다
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
@@ -62,8 +84,13 @@ export default class MdvPlugin extends Plugin {
         this.timers.set(
           file.path,
           window.setTimeout(() => {
+            // 변환본 자신(이름_converted.md)이 바뀐 것은 원문이 아니다
+            if (file.path.endsWith('_converted.md')) return;
             void this.app.vault.adapter.exists(convertedPath(file.path)).then((exists) => {
               if (exists) void this.convert(file, false);
+            });
+            void this.app.vault.adapter.exists(convertedPath(file.path, 'md')).then((exists) => {
+              if (exists) void this.convertToMarkdown(file, false);
             });
           }, 1500),
         );
@@ -173,26 +200,70 @@ export default class MdvPlugin extends Plugin {
 
   /**
    * 문서 변환 (ADR-024). 문서 옆에 이름_converted.html 을 만든다. 원문은 건드리지 않는다.
-   * 본문은 표준 Markdown 으로 바꾼다. Obsidian 만의 표기(`[[링크]]`, `![[넣기]]`)는 글자 그대로 남는다
+   * 본문은 표준 Markdown 으로 바꾼다. Obsidian 만의 표기(`[[링크]]`, `![[넣기]]`)는 글자 그대로 남는다.
+   * announce: 명령으로 실행했는가. 자동으로 다시 만들 때는 성공 안내를 띄우지 않는다
    */
   private async convert(file: TFile, announce: boolean): Promise<void> {
-    if (this.converting.has(file.path)) return;
-    this.converting.add(file.path);
     try {
-      const text = (await this.textOf(file.path)) ?? '';
-      const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
-      const html = await this.inlineImages(md.render(text), folderOf(file.path));
-      const result = await convertDocument(document, html);
-      const target = convertedPath(file.path);
-      await this.app.vault.adapter.write(target, convertedPage(file.basename, result.html));
+      const { target, warnings } = await this.latest(file.path, () => this.htmlNow(file));
       if (announce) {
-        const note = result.warnings > 0 ? ` (경고 ${result.warnings}건)` : '';
+        const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
         new Notice(`MDV: ${target} 저장 완료.${note} 이후에는 문서가 바뀔 때마다 다시 만든다.`);
       }
     } catch (error) {
       new Notice(`MDV: 문서 변환 실패. ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      this.converting.delete(file.path);
     }
+  }
+
+  private async htmlNow(file: TFile): Promise<{ target: string; warnings: number }> {
+    const text = (await this.textOf(file.path)) ?? '';
+    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
+    const html = await this.inlineImages(md.render(text), folderOf(file.path));
+    const result = await convertDocument(document, html);
+    const target = convertedPath(file.path);
+    await this.app.vault.adapter.write(target, convertedPage(file.basename, result.html));
+    return { target, warnings: result.warnings };
+  }
+
+  /**
+   * GitHub용 변환: 블록마다 그림을 `이름-mdv-N.svg`/`.png` 로 저장하고, 블록 자리에 그 참조를 넣은
+   * `이름_converted.md` 를 만든다. 원문은 건드리지 않는다. 블록이 줄어도 예전 이미지 파일은 지우지 않는다.
+   * 칸 안의 Markdown 은 표준 Markdown 으로 그린다. Obsidian 만의 표기(`[[링크]]`)는 글자 그대로 남는다
+   */
+  private async convertToMarkdown(file: TFile, announce: boolean): Promise<void> {
+    try {
+      const { target, figures, warnings } = await this.latest(`${file.path}#md`, () =>
+        this.markdownNow(file),
+      );
+      if (announce) {
+        const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
+        new Notice(
+          `MDV: ${target}와 이미지 ${figures}개 저장 완료.${note} 이후에는 문서가 바뀔 때마다 다시 만든다.`,
+        );
+      }
+    } catch (error) {
+      new Notice(`MDV: GitHub용 변환 실패. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async markdownNow(file: TFile): Promise<{ target: string; figures: number; warnings: number }> {
+    const text = (await this.textOf(file.path)) ?? '';
+    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
+    const html = await this.inlineImages(md.render(text), folderOf(file.path));
+    const captured = await captureDocument(document, html);
+    // PNG 를 만들지 못한 블록은 SVG 만 쓰고 경고 줄로 알린다. 변환은 끝까지 간다
+    const { figures, lines } = await addPngs(captured.figures);
+    const { markdown, images } = linkBlockImages(text, file.path, figures);
+    for (const { base, figure } of images) {
+      await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
+      if (!figure.pngBase64) continue;
+      const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
+      await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
+    }
+    const target = convertedPath(file.path, 'md');
+    await this.app.vault.adapter.write(target, markdown);
+    const warnings =
+      captured.lines.length + lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
+    return { target, figures: images.length, warnings };
   }
 }

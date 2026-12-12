@@ -2,7 +2,7 @@
 import { findSlots, render } from '@mdv/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { composeSvg } from '../src/capture';
-import { convertDocument } from '../src/convert';
+import { captureDocument, convertDocument } from '../src/convert';
 import { configure, mountAll, resultOf } from '../src/mount';
 
 const esc = (text: string): string =>
@@ -98,5 +98,28 @@ describe('그림에 칸의 내용을 넣기', () => {
       expect(svg.match(/<\/svg>/g), text).toHaveLength(1);
       expect(svg.endsWith('</svg>')).toBe(true);
     }
+  });
+});
+
+describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
+  it('그려진 블록만 그림이 있고, 줄 번호로 원문의 블록과 짝을 짓는다', async () => {
+    const page =
+      `<h1>제목</h1>` +
+      blockHtml('b2', 3, 'define 카드\nhide: yes\nbox $이름') +
+      blockHtml('b8', 9, 'use 카드\n이름: 김') +
+      `<p>글</p>` +
+      blockHtml('b13', 14, 'config\nfill: lightyellow') +
+      blockHtml('b17', 18, 'box 가\n없는종류 나');
+    const { figures } = await captureDocument(document, page);
+    expect(figures.map((f) => [f.line, f.status, Boolean(f.svg)])).toEqual([
+      [3, 'hidden', false],
+      [9, 'drawn', true],
+      [14, 'source', false],
+      [18, 'drawn', true],
+    ]);
+    expect(figures[1]!.svg).toMatch(/^<svg[\s\S]*김[\s\S]*<\/svg>$/);
+    expect(figures[3]!.warnings.length).toBeGreaterThan(0);
+    // 재는 자리는 치운다
+    expect(document.body.querySelectorAll('.mdv-block')).toHaveLength(0);
   });
 });

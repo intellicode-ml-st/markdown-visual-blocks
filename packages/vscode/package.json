@@ -44,6 +44,10 @@
       {
         "command": "mdv.convertDocument",
         "title": "MDV: 문서를 HTML로 변환"
+      },
+      {
+        "command": "mdv.convertDocumentToMarkdown",
+        "title": "MDV: 문서를 GitHub용 Markdown으로 변환"
       }
     ]
   },
