@@ -134,6 +134,15 @@ export function render(input: RenderInput): RenderResult;
 /** 미리보기 연결부가 영역 안 Markdown의 원문을 찾을 때 쓴다. 해석과 채우기 단계까지 돈다 */
 export function findSlots(blocks: SourceBlock[]): SlotSource[];
 
+/** 블록 하나의 역할과 참조 여부. 해석 단계만 돈다. 화면 공통부의 결과 재사용과 Obsidian 어댑터가 원문을 따로 읽어 짐작하지 않고 이것을 쓴다 */
+export function describeBlock(source: string): BlockTraits;
+
+export interface BlockTraits {
+  role: 'draw' | 'define' | 'use' | 'config' | 'help';
+  shared: boolean;                         // 문서의 다른 블록이 기대는 블록인가 (문서의 정의, 문서 설정)
+  refers: boolean;                         // 문서의 정의 블록과 한 묶음으로 봐야 하는가
+}
+
 export interface SlotSource {
   blockId: string;
   slotId: string;
@@ -206,6 +215,7 @@ export interface KindDefinition {
   shape: boolean;                          // 도형인가 영역인가 (ADR-016의 모으기와 나누기를 가른다)
   keepsShape?: boolean;                    // 나눈 칸에서도 내용에 맞춘 크기를 지킨다
   flow?: 'row' | 'column';                 // 자식을 놓는 방향. 자식을 받는 종류만
+  defaultStack?: boolean;                  // 기본 세로 묶음. 단계가 여러 오브젝트를 하나로 묶을 때 종류 이름 대신 이 성질로 고른다 (의존 규칙 5). 한 종류에만 켠다
   slot?: 'md' | 'image';                   // 바깥이 채우는 빈자리의 종류
   /** 편의 표기: 자신을 다른 종류의 오브젝트들로 푼다. 해석 단계가 부른다 (ADR-022) */
   expand?(node: AstNode, ctx: ExpandContext): AstNode | undefined;
