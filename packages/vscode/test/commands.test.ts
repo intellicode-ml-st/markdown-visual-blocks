@@ -73,6 +73,10 @@ let doc: FakeDocument;
 
 beforeEach(() => {
   host.reset();
+  // 앞의 검사가 답을 받지 못한 채 끝나도 줄이 이어지지 않게 비운다. 실패가 그 검사에 머문다
+  queue.length = 0;
+  busy = false;
+  replyTo = undefined;
   const api = activate(fakeContext() as never);
   // VS Code 의 Markdown 확장이 하는 일: 확장이 돌려준 extendMarkdownIt 를 걸고 문서를 그린다
   md = api.extendMarkdownIt(new MarkdownIt({ html: true })) as unknown as typeof md;
@@ -83,6 +87,10 @@ beforeEach(() => {
 });
 
 const run = (id: string): Promise<unknown> => Promise.resolve(host.commands.get(id)!());
+
+/** 정해진 시간 안에 끝나지 않으면 이유를 적어 실패한다. 검사 전체의 제한 시간보다 먼저 걸린다 */
+const within = <T>(promise: Promise<T>, reason: string, ms = 3000): Promise<T> =>
+  Promise.race([promise, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(reason)), ms))]);
 
 describe('GitHub용 변환 명령', () => {
   it('블록마다 SVG 와 PNG 를 쓰고, 블록 자리에 이미지 참조를 넣은 변환본을 만든다', async () => {
@@ -153,7 +161,8 @@ describe('결과 창 여럿', () => {
     const first = run('mdv.convertDocumentToMarkdown');
     host.open(other);
     const second = run('mdv.convertDocumentToMarkdown');
-    await Promise.all([first, second]);
+    await within(first, '첫 문서의 결과 창이 답을 받지 못함');
+    await within(second, '둘째 문서의 결과 창이 답을 받지 못함');
     expect(host.panels).toHaveLength(2);
     expect(host.text('/work/내 문서-mdv-1.svg')).toContain('가');
     expect(host.text('/work/내 문서-mdv-1.svg')).not.toContain('다른문서');

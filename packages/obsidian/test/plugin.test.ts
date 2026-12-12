@@ -45,7 +45,10 @@ beforeEach(() => {
     ['convert', 'html'],
     ['convertToMarkdown', 'md'],
   ] as const) {
-    const original = target[name]!.bind(plugin);
+    // 감싸는 메서드 이름이 바뀌면 여기서 바로 알린다
+    if (typeof target[name] !== 'function')
+      throw new Error(`플러그인에 ${name} 이 없음. 검사의 감싸기를 고칠 것`);
+    const original = target[name].bind(plugin);
     target[name] = (...args) => {
       conversions[kind]++;
       return track(original(...args));
