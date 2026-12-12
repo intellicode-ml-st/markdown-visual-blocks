@@ -11,3 +11,6 @@ obsidian-test-vault/.obsidian/workspace*.json
 *_converted.html
 *_converted.md
 coverage/
+
+# 작업용 git worktree
+.claude/worktrees/
