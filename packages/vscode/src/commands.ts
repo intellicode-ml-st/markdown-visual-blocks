@@ -14,7 +14,15 @@ import {
   type ImageTable,
   type SourceBlock,
 } from '@mdv/engine';
-import { convertedPath, findBlocks, readImageInfo } from '@mdv/markdown';
+import {
+  blockImageName,
+  convertedPath,
+  findBlocks,
+  imageLink,
+  readImageInfo,
+  replaceBlocks,
+  type BlockReplacement,
+} from '@mdv/markdown';
 import { convertedPage } from '@mdv/web';
 import { openResultPanel } from './panel';
 
@@ -202,6 +210,79 @@ async function convert(
   return { name, warnings: result.warnings };
 }
 
+/**
+ * GitHub용 변환: 블록마다 그림을 `이름-mdv-N.svg`/`.png` 로 저장하고, 블록 자리에 그 참조를 넣은
+ * `이름_converted.md` 를 만든다. GitHub 은 Markdown 안의 SVG 를 지우므로 이미지 파일을 참조한다.
+ * 결과 창에서 실제 측정값으로 그리므로 칸 안의 Markdown 이 서식대로 들어간다.
+ * 원문은 건드리지 않는다. 블록이 줄어도 예전 이미지 파일은 지우지 않는다
+ */
+async function convertToMarkdown(
+  context: vscode.ExtensionContext,
+  document: vscode.TextDocument,
+): Promise<{ name: string; figures: number; warnings: number }> {
+  const uri = document.uri;
+  const target = uri.with({ path: convertedPath(uri.path, 'md') });
+  const name = target.path.split('/').pop() ?? 'converted.md';
+  const text = document.getText();
+  const blocks = findBlocks(text);
+  const rendered = String(await vscode.commands.executeCommand('markdown.api.render', document));
+  const html = await inlineImages(rendered, uri);
+  const result = await openResultPanel(
+    context,
+    `MDV: ${name}`,
+    { type: 'figures', html },
+    { background: true },
+  );
+  if (result.type !== 'figures') throw new Error('결과 창의 응답이 다름');
+  const byLine = new Map(result.figures.map((figure) => [figure.line, figure]));
+
+  let figures = 0;
+  const markdown = replaceBlocks(text, blocks, (block, i): BlockReplacement => {
+    const figure = byLine.get(block.startLine);
+    if (figure?.status === 'hidden') return { kind: 'remove' };
+    // 그리지 못한 블록과 설정 블록은 원문 코드 블록으로 남는다
+    if (!figure?.svg) return { kind: 'keep' };
+    figures++;
+    const file = blockImageName(uri.path, i + 1)
+      .split('/')
+      .pop()!;
+    return { kind: 'line', text: imageLink(`그림 ${i + 1}`, `${file}.svg`) };
+  });
+
+  for (const [i, block] of blocks.entries()) {
+    const figure = byLine.get(block.startLine);
+    if (!figure?.svg) continue;
+    const base = blockImageName(uri.path, i + 1);
+    await vscode.workspace.fs.writeFile(uri.with({ path: `${base}.svg` }), Buffer.from(figure.svg, 'utf8'));
+    if (figure.pngBase64)
+      await vscode.workspace.fs.writeFile(
+        uri.with({ path: `${base}.png` }),
+        Buffer.from(figure.pngBase64, 'base64'),
+      );
+  }
+  await vscode.workspace.fs.writeFile(target, Buffer.from(markdown, 'utf8'));
+  const warnings = result.lines.length + result.figures.reduce((n, f) => n + f.warnings.length, 0);
+  return { name, figures, warnings };
+}
+
+export async function convertDocumentToMarkdown(context: vscode.ExtensionContext): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'markdown') {
+    void vscode.window.showWarningMessage('MDV: Markdown 문서를 연 상태에서 실행해야 함.');
+    return;
+  }
+  try {
+    const { name, figures, warnings } = await convertToMarkdown(context, editor.document);
+    const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
+    void vscode.window.showInformationMessage(
+      `MDV: ${name}와 이미지 ${figures}개 저장 완료.${note} 이후에는 문서를 저장할 때마다 다시 만든다.`,
+    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`MDV: GitHub용 변환 실패. ${reason}`);
+  }
+}
+
 export async function convertDocument(context: vscode.ExtensionContext): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== 'markdown') {
@@ -226,19 +307,29 @@ export async function reconvertOnSave(
   document: vscode.TextDocument,
 ): Promise<void> {
   if (document.languageId !== 'markdown') return;
-  try {
-    await vscode.workspace.fs.stat(document.uri.with({ path: convertedPath(document.uri.path) }));
-  } catch {
-    return;
-  }
-  try {
-    const { name, warnings } = await convert(context, document);
-    vscode.window.setStatusBarMessage(
-      `MDV: ${name} 갱신${warnings > 0 ? ` (경고 ${warnings}건)` : ''}`,
-      4000,
-    );
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    void vscode.window.showWarningMessage(`MDV: 변환본을 갱신하지 못함. ${reason}`);
+  const exists = async (format: 'html' | 'md'): Promise<boolean> => {
+    try {
+      await vscode.workspace.fs.stat(document.uri.with({ path: convertedPath(document.uri.path, format) }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // 두 변환본은 따로 다시 만든다. 결과 창이 겹치지 않게 차례로 한다
+  const jobs = [
+    ...((await exists('html')) ? [() => convert(context, document)] : []),
+    ...((await exists('md')) ? [() => convertToMarkdown(context, document)] : []),
+  ];
+  for (const job of jobs) {
+    try {
+      const { name, warnings } = await job();
+      vscode.window.setStatusBarMessage(
+        `MDV: ${name} 갱신${warnings > 0 ? ` (경고 ${warnings}건)` : ''}`,
+        4000,
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      void vscode.window.showWarningMessage(`MDV: 변환본을 갱신하지 못함. ${reason}`);
+    }
   }
 }

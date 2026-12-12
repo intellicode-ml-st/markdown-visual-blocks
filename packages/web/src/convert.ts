@@ -3,7 +3,7 @@
  * 화면이 있는 곳이면 어디서나 같은 방식으로 돈다: VS Code 의 결과 창, 플레이그라운드, 다른 호스트의 어댑터.
  * 호스트를 모른다. 문서의 HTML 을 받아 HTML 을 돌려줄 뿐이다 (의존 규칙 2).
  */
-import { formatWarning } from '@mdv/engine';
+import { formatWarning, type BlockResult } from '@mdv/engine';
 import { composeSvg, FRAGMENT_CLASS, FRAGMENT_CSS } from './capture';
 import { BLOCK_SELECTOR, mountAll, resultOf, type MountOptions } from './mount';
 
@@ -98,4 +98,43 @@ export async function convertDocument(
   const body = work.innerHTML;
   work.remove();
   return { html: body, warnings };
+}
+
+/** 블록 하나의 그림. line 은 블록 내용의 첫 줄로, 원문의 블록과 짝을 짓는 데 쓴다 */
+export interface BlockFigure {
+  line: number;
+  status: BlockResult['status'];
+  /** 그려진 블록만 있다. 칸 안의 Markdown 이 서식대로 들어간, 파일로 저장할 그림이다 */
+  svg?: string;
+  width: number;
+  height: number;
+  warnings: string[];
+}
+
+/**
+ * 문서의 전용 블록마다 그림을 만든다 (GitHub용 변환). 블록 이미지 저장과 같은 방식으로 실제 측정값으로 그린다.
+ * 어느 블록을 무엇으로 바꿀지와 파일 이름은 부르는 쪽이 정한다.
+ * lines: 블록 밖의 경고 (파일에 넣지 못한 이미지 등)
+ */
+export async function captureDocument(
+  doc: Document,
+  html: string,
+): Promise<{ figures: BlockFigure[]; lines: string[] }> {
+  const { work, lines } = await stageDocument(doc, html, false);
+  const figures: BlockFigure[] = [];
+  work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((wrapper) => {
+    const result = resultOf(wrapper);
+    if (!result) return;
+    const { block, slots } = result;
+    figures.push({
+      line: Number(wrapper.dataset.mdvLine),
+      status: block.status,
+      ...(block.status === 'drawn' && block.svg ? { svg: composeSvg(block, slots) } : {}),
+      width: block.width,
+      height: block.height,
+      warnings: block.warnings.map(formatWarning),
+    });
+  });
+  work.remove();
+  return { figures, lines };
 }

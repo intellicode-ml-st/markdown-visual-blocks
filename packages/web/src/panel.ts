@@ -5,7 +5,7 @@
  */
 import { formatWarning, type Warning } from '@mdv/engine';
 import { composeSvg } from './capture';
-import { convertDocument, stageDocument } from './convert';
+import { captureDocument, convertDocument, stageDocument } from './convert';
 import type { FromPanel, ToPanel } from './messages';
 import { BLOCK_SELECTOR, resultOf } from './mount';
 import { svgToPngBase64 } from './png';
@@ -45,6 +45,19 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
     show(svg, block.width, block.height, [...warnings.map(formatWarning), ...lines]);
   };
 
+  const figures = async (html: string): Promise<void> => {
+    const { figures: all, lines } = await captureDocument(doc, html);
+    const withPng = [];
+    for (const figure of all) {
+      withPng.push(
+        figure.svg
+          ? { ...figure, pngBase64: await svgToPngBase64(figure.svg, figure.width, figure.height) }
+          : figure,
+      );
+    }
+    post({ type: 'figures', figures: withPng, lines });
+  };
+
   window.addEventListener('message', (event: MessageEvent<ToPanel>) => {
     const message = event.data;
     if (message.type === 'show') {
@@ -53,6 +66,8 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
       capture(message.html, message.line).catch((error: Error) =>
         post({ type: 'error', message: error.message }),
       );
+    } else if (message.type === 'figures') {
+      figures(message.html).catch((error: Error) => post({ type: 'error', message: error.message }));
     } else if (message.type === 'convert') {
       convertDocument(doc, message.html)
         .then((result) => post({ type: 'converted', ...result }))

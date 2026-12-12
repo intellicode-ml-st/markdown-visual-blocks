@@ -1,6 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
-import { convertMarkdown, imagePaths, linkTarget, pickBlocks, renderImages } from '../src/convert';
+import { convertMarkdown, imagePaths, pickBlocks, renderImages } from '../src/convert';
 
 const F = '```';
 const doc = (...blocks: string[]): string =>
@@ -22,7 +22,12 @@ describe('명령줄의 문서 변환', () => {
   });
 
   it('md 형식에 이미지 이름을 주면: 블록 자리에 이미지 참조가 들어가고 그림은 따로 돌려준다', () => {
-    const text = doc('config\nfill: lightyellow', 'box 가', 'define 카드\nhide: yes\nbox $이름', 'box 나\n없는종류 다');
+    const text = doc(
+      'config\nfill: lightyellow',
+      'box 가',
+      'define 카드\nhide: yes\nbox $이름',
+      'box 나\n없는종류 다',
+    );
     const out = convertMarkdown(text, 'md', {}, (n) => `내 문서 (1)-mdv-${n}.svg`);
     // 번호는 문서에서 몇 번째 전용 블록인지다. 그려지지 않는 블록(설정, 숨김)도 센다. --image 의 파일 이름과 같다
     expect(out.images.map((i) => i.number)).toEqual([2, 4]);
@@ -47,15 +52,6 @@ describe('명령줄의 문서 변환', () => {
     const page = convertMarkdown(text, 'html', {}, (n) => `a-${n}.svg`);
     expect(page.images).toEqual([]);
     expect(page.markdown).toContain('<!--mdv-figure-1-->');
-  });
-
-  it('이미지 참조의 주소: #, ?, :, 빈칸, 괄호가 있어도 주소가 잘리지 않는다', () => {
-    const target = linkTarget('보고서#1 ?(a):b-mdv-1.svg');
-    expect(target).not.toMatch(/[#?:() ]/);
-    expect(decodeURIComponent(target)).toBe('보고서#1 ?(a):b-mdv-1.svg');
-    expect(linkTarget('그림/a#b.svg')).toBe(`${encodeURIComponent('그림')}/a%23b.svg`);
-    const html = new MarkdownIt().render(`![x](${target})`);
-    expect(html).toContain(`src="${target}"`);
   });
 
   it('html 형식: 자리 표시를 두었다가 본문을 바꾼 뒤 그림으로 바꾼다', () => {

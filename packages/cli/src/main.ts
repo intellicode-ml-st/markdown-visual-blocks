@@ -9,7 +9,7 @@ import { readFileSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
-import { convertedPath, readImageInfo } from '@mdv/markdown';
+import { blockImageName, convertedPath, readImageInfo } from '@mdv/markdown';
 import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
@@ -51,22 +51,21 @@ function loadImages(markdown: string, folder: string, single = false): ImageTabl
 async function convertFile(file: string, format: Format, linked = false): Promise<void> {
   const markdown = readFileSync(file, 'utf8');
   // 이미지 파일의 이름은 --image 가 만드는 것과 같다
-  const base = file.replace(/\.[^./\\]+$/, '');
   const converted = convertMarkdown(
     markdown,
     format,
     loadImages(markdown, dirname(file)),
-    linked ? (n) => `${basename(base)}-mdv-${n}.svg` : undefined,
+    linked ? (n) => `${basename(blockImageName(file, n))}.svg` : undefined,
   );
   let pngs = 0;
   for (const image of converted.images) {
-    const target = `${base}-mdv-${image.number}`;
+    const target = blockImageName(file, image.number);
     writeFileSync(`${target}.svg`, image.svg);
     const png = await renderPng(image.svg, PNG_SCALE);
     if (png) writeFileSync(`${target}.png`, png);
     if (png) pngs++;
   }
-  const target = format === 'md' ? convertedPath(file).replace(/\.html$/, '.md') : convertedPath(file);
+  const target = convertedPath(file, format);
   const title = basename(file).replace(/\.[^.]+$/, '');
   const output =
     format === 'md'
@@ -106,7 +105,7 @@ async function imageFile(file: string, numbers: number[], line: number | undefin
         console.error(`${name}: 블록 ${block.number}번(줄 ${block.from})은 그림이 없어 건너뜀.`);
       continue;
     }
-    const target = single ? base : `${base}-mdv-${block.number}`;
+    const target = single ? base : blockImageName(file, block.number);
     writeFileSync(`${target}.svg`, block.svg);
     const png = await renderPng(block.svg, PNG_SCALE);
     if (png) writeFileSync(`${target}.png`, png);
