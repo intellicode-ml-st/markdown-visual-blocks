@@ -8,7 +8,9 @@ const svg = (weight: string): string =>
 describe('PNG 변환의 글꼴', () => {
   it('맨 바깥 svg 의 font-family 앞에만 PNG 용 글꼴을 붙이고 원래 목록은 남긴다', () => {
     const out = withPngFonts('<svg width="1" font-family="system-ui, sans-serif"><g font-family="x"/></svg>');
-    expect(out).toMatch(/^<svg width="1" font-family="'Apple SD Gothic Neo', .*, system-ui, sans-serif"><g font-family="x"\/>/);
+    expect(out).toMatch(
+      /^<svg width="1" font-family="'Apple SD Gothic Neo', .*, system-ui, sans-serif"><g font-family="x"\/>/,
+    );
   });
 
   it('font-family 가 없으면 그대로 둔다', () => {
@@ -29,4 +31,8 @@ describe('PNG 변환의 글꼴', () => {
       expect(await dark('bold')).toBeGreaterThan((await dark('normal')) * 1.1);
     },
   );
+
+  // 테스트 보완 TODO: 글자 한 덩어리에 첫 글꼴에 없는 글자가 섞이면 덩어리 전체가 굵기를 잃는다.
+  // macOS 에서 'Hello é', '한글 é', '한글 😀' 의 굵은 글자/보통 글자 픽셀 비는 1.00 이다 (png.ts 의 남은 한계)
+  it.todo('악센트 문자나 이모지가 섞인 덩어리의 한글도 굵게 나온다');
 });
