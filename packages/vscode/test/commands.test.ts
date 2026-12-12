@@ -1,0 +1,233 @@
+// @vitest-environment happy-dom
+/**
+ * VS Code 어댑터의 변환 흐름. 가짜 vscode 위에서 확장을 켜고 명령을 실행한다.
+ * 결과 창의 화면 쪽은 실제 화면 공통부(startPanel)를 돌리고, 가짜가 그 사이의 메시지를 나른다
+ */
+import MarkdownIt from 'markdown-it';
+import { startPanel, type FromPanel, type ToPanel } from '@mdv/web';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activate } from '../src/extension';
+import { STUB_PNG_BASE64, stubCanvas } from '../../web/test/stub-canvas';
+import { fakeContext, host, type FakeDocument } from './fake-vscode';
+
+const F = '```';
+const DOC = '/work/내 문서.md';
+const TEXT = [
+  '# 제목',
+  '',
+  `${F}mdv`,
+  'box 가',
+  F,
+  '',
+  '글',
+  '',
+  `${F}mdv`,
+  'config',
+  'font-size: 13',
+  F,
+  '',
+  `${F}mdv`,
+  'box 나 -> box 다',
+  F,
+].join('\n');
+
+/** 실제 결과 창 화면부. 답은 마지막으로 말을 건 창으로 간다 */
+let replyTo: ((message: FromPanel) => void) | undefined;
+const realPanel = (message: ToPanel, reply: (message: FromPanel) => void): void => {
+  replyTo = reply;
+  window.dispatchEvent(new MessageEvent('message', { data: message }));
+};
+
+beforeAll(() => {
+  stubCanvas();
+  document.body.innerHTML = '<div id="stage"></div><ul id="warnings"></ul>';
+  startPanel(document, (message) => {
+    if (message.type !== 'ready') replyTo?.(message);
+  });
+});
+afterAll(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+let md: { render(src: string): string };
+let doc: FakeDocument;
+
+beforeEach(() => {
+  host.reset();
+  const api = activate(fakeContext() as never);
+  // VS Code 의 Markdown 확장이 하는 일: 확장이 돌려준 extendMarkdownIt 를 걸고 문서를 그린다
+  md = api.extendMarkdownIt(new MarkdownIt({ html: true })) as unknown as typeof md;
+  host.commands.set('markdown.api.render', (d) => md.render((d as FakeDocument).getText()));
+  host.panelSide = realPanel;
+  doc = host.document(DOC, TEXT);
+  host.open(doc);
+});
+
+const run = (id: string): Promise<unknown> => Promise.resolve(host.commands.get(id)!());
+
+describe('GitHub용 변환 명령', () => {
+  it('블록마다 SVG 와 PNG 를 쓰고, 블록 자리에 이미지 참조를 넣은 변환본을 만든다', async () => {
+    await run('mdv.convertDocumentToMarkdown');
+
+    const converted = host.text('/work/내 문서_converted.md')!;
+    expect(converted).toContain('![그림 1](%EB%82%B4%20%EB%AC%B8%EC%84%9C-mdv-1.svg)');
+    expect(converted).toContain('![그림 3](%EB%82%B4%20%EB%AC%B8%EC%84%9C-mdv-3.svg)');
+    // 설정 블록은 코드 블록으로 남는다
+    expect(converted).toContain(`${F}mdv\nconfig\nfont-size: 13\n${F}`);
+    expect(host.text('/work/내 문서-mdv-1.svg')).toMatch(/^<svg/);
+    expect(Buffer.from(host.files.get('/work/내 문서-mdv-1.png')!).toString('base64')).toBe(STUB_PNG_BASE64);
+    expect(host.files.has('/work/내 문서-mdv-2.svg')).toBe(false);
+    // 원문은 건드리지 않는다
+    expect(doc.getText()).toBe(TEXT);
+    expect(host.messages).toEqual([
+      {
+        level: 'info',
+        text: 'MDV: 내 문서_converted.md와 이미지 2개 저장 완료. 이후에는 문서를 저장할 때마다 다시 만든다.',
+      },
+    ]);
+  });
+
+  it('결과 창에는 문서를 그린 HTML 을 보내고, 일이 끝나면 창을 닫는다', async () => {
+    await run('mdv.convertDocumentToMarkdown');
+    expect(host.panels).toHaveLength(1);
+    const [panel] = host.panels;
+    expect(panel!.posted.map((m) => m.type)).toEqual(['figures']);
+    const sent = panel!.posted[0] as Extract<ToPanel, { type: 'figures' }>;
+    // 블록 자리는 내용 첫 줄로 원문과 짝을 짓는다
+    expect(sent.html).toContain('data-mdv-line="4"');
+    expect(panel!.disposed).toBe(true);
+  });
+
+  it('PNG 를 만들지 못한 블록은 SVG 만 쓰고 경고 수에 더한다', async () => {
+    stubCanvas('data:,');
+    try {
+      await run('mdv.convertDocumentToMarkdown');
+    } finally {
+      stubCanvas();
+    }
+    expect(host.files.has('/work/내 문서-mdv-1.svg')).toBe(true);
+    expect(host.files.has('/work/내 문서-mdv-1.png')).toBe(false);
+    expect(host.text('/work/내 문서_converted.md')).toContain('![그림 1]');
+    expect(host.messages[0]!.text).toContain('(경고 2건)');
+  });
+
+  it('결과 창이 실패를 알리면 아무 파일도 쓰지 않고 오류를 보인다', async () => {
+    host.panelSide = (message, reply) => {
+      if (message.type === 'figures') reply({ type: 'error', message: '그리지 못함' });
+    };
+    await run('mdv.convertDocumentToMarkdown');
+    expect([...host.files.keys()]).toEqual([]);
+    expect(host.messages).toEqual([{ level: 'error', text: 'MDV: GitHub용 변환 실패. 그리지 못함' }]);
+  });
+
+  it('Markdown 문서가 아니면 실행하지 않는다', async () => {
+    host.open(host.document('/work/a.mdv', 'box 가', 'mdv'));
+    await run('mdv.convertDocumentToMarkdown');
+    expect(host.panels).toHaveLength(0);
+    expect(host.messages[0]!.level).toBe('warning');
+  });
+});
+
+describe('HTML 변환 명령', () => {
+  it('블록을 그림으로 바꾼 HTML 파일 하나를 만든다', async () => {
+    await run('mdv.convertDocument');
+    const page = host.text('/work/내 문서_converted.html')!;
+    expect(page).toContain('<title>내 문서</title>');
+    expect(page).toContain('<svg');
+    expect(page).not.toContain('box 나 -&gt; box 다</code>');
+    expect(host.messages[0]).toEqual({
+      level: 'info',
+      text: 'MDV: 내 문서_converted.html 저장 완료. 이후에는 문서를 저장할 때마다 다시 만든다.',
+    });
+  });
+});
+
+describe('저장할 때 다시 만들기', () => {
+  it('한 번도 변환하지 않은 문서는 저장해도 아무것도 만들지 않는다', async () => {
+    await host.save(doc);
+    expect(host.panels).toHaveLength(0);
+    expect([...host.files.keys()]).toEqual([DOC]);
+  });
+
+  it('변환본이 있는 문서는 저장할 때 두 변환본을 차례로 다시 만든다', async () => {
+    await run('mdv.convertDocument');
+    await run('mdv.convertDocumentToMarkdown');
+    host.change(doc, `${TEXT}\n\n바뀐 끝 줄`);
+    await host.save(doc);
+    expect(host.text('/work/내 문서_converted.md')).toContain('바뀐 끝 줄');
+    expect(host.text('/work/내 문서_converted.html')).toContain('바뀐 끝 줄');
+    expect(host.messages.filter((m) => m.level === 'status').map((m) => m.text)).toEqual([
+      'MDV: 내 문서_converted.html 갱신',
+      'MDV: 내 문서_converted.md 갱신',
+    ]);
+  });
+
+  it('잇따른 저장에서 먼저 시작한 변환이 늦게 끝나도 마지막 내용이 남는다', async () => {
+    await run('mdv.convertDocumentToMarkdown');
+    // 그림 없이 곧바로 답하는 결과 창. 첫 요청에만 늦게 답한다. 변환본은 그때 읽은 원문 그대로가 된다
+    let calls = 0;
+    host.panelSide = (message, reply) => {
+      const delay = calls++ === 0 ? 200 : 0;
+      if (message.type === 'figures')
+        setTimeout(() => reply({ type: 'figures', figures: [], lines: [] }), delay);
+    };
+    host.change(doc, `${TEXT}\n\n첫 저장`);
+    const first = host.save(doc);
+    // 첫 변환이 원문을 읽고 결과 창에 보낸 뒤에 다시 고친다
+    await vi.waitFor(() => expect(host.panels[1]?.posted).toHaveLength(1), { interval: 5 });
+    host.change(doc, `${TEXT}\n\n둘째 저장`);
+    const second = host.save(doc);
+    await Promise.all([first, second]);
+    const converted = host.text('/work/내 문서_converted.md')!;
+    expect(converted).toContain('둘째 저장');
+    expect(converted).not.toContain('첫 저장');
+  });
+});
+
+describe('편집기의 오류 표시', () => {
+  it('문서를 열면 경고를 줄에 싣는다', () => {
+    const bad = host.document('/work/b.md', `${F}mdv\nbox 가\n없는종류 나\n${F}`);
+    host.open(bad);
+    const list = host.diagnostics.get('/work/b.md')!;
+    expect(list.length).toBeGreaterThan(0);
+    expect(list[0]!.source).toBe('mdv');
+    expect(list[0]!.range).toEqual({ line: 2 });
+  });
+
+  it('바뀐 내용은 잠잠해진 뒤에 다시 싣는다', async () => {
+    vi.useFakeTimers();
+    try {
+      const bad = host.document('/work/b.md', `${F}mdv\nbox 가\n${F}`);
+      host.open(bad);
+      expect(host.diagnostics.get('/work/b.md')).toEqual([]);
+      host.change(bad, `${F}mdv\nbox 가\n없는종류 나\n${F}`);
+      expect(host.diagnostics.get('/work/b.md')).toEqual([]);
+      vi.advanceTimersByTime(300);
+      expect(host.diagnostics.get('/work/b.md')!.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('닫은 문서는 표시를 지우고, 기다리던 갱신도 하지 않는다', () => {
+    vi.useFakeTimers();
+    try {
+      const bad = host.document('/work/b.md', `${F}mdv\nbox 가\n없는종류 나\n${F}`);
+      host.open(bad);
+      host.change(bad, `${F}mdv\nbox 가\n없는종류 다\n${F}`);
+      host.close(bad);
+      expect(host.diagnostics.has('/work/b.md')).toBe(false);
+      vi.advanceTimersByTime(300);
+      expect(host.diagnostics.has('/work/b.md')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('아직 검사하지 않은 흐름', () => {
+  it.todo('단독 파일 빌드: .mdv 파일을 결과 창에 보이고 SVG 와 PNG 를 쓴다 (buildFile)');
+  it.todo('블록 이미지 저장: 커서가 있는 블록 하나를 결과 창에서 그려 저장한다 (saveBlockImage)');
+  it.todo('미리보기 스크립트: 미리보기가 바뀔 때 블록을 다시 그린다 (preview-entry)');
+});
