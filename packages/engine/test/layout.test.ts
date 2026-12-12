@@ -306,7 +306,11 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
     )
     .map(([head, nodes]) => [head, ...nodes.flat()].join('\n'));
 
-  it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다', () => {
+  it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다. 블록 전체 실패의 비율을 기록한다 (R009)', () => {
+    let total = 0;
+    let failed = 0;
+    let expectedEmpty = 0;
+    let unexpected = 0;
     fc.assert(
       fc.property(source, fc.constantFrom('embedded' as const, 'standalone' as const), (text, mode) => {
         const parsed = parse({ id: 'b', source: text, startLine: 1 }, registry);
@@ -324,11 +328,25 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
 
         const input = { blocks: [{ id: 'b', source: text, startLine: 1 }], mode };
         const once = render(input).blocks[0]!;
+        total += 1;
+        if (once.status === 'failed') {
+          failed += 1;
+          // 도형이 하나도 없는 입력(머리 줄만 있다)은 '비어 있음'(empty)으로 실패하는 것이 예상된 동작이다
+          const hasNode = /^\s*(box|md|round|circle|diamond|text|image|rows|cols|group)\b/m.test(text);
+          if (!hasNode && once.warnings.some((w) => w.code === 'empty')) expectedEmpty += 1;
+          else unexpected += 1;
+        }
         expect(once.warnings.some((w) => w.code === 'internal')).toBe(false);
         expect(render(input).blocks[0]!.svg).toBe(once.svg);
         if (once.svg) expect(once.svg).not.toMatch(/NaN|Infinity/);
       }),
       { numRuns: 1500 },
     );
+    // 문서(implementation-plan.md R009)에는 "기록한다"만 있고 기준 숫자는 없다. 실패의 거의 전부(약 26%)가 도형이 없는 입력의 empty 이고,
+    // 도형이 있는데 실패한 경우(unexpected)가 진짜 실패다. 진짜 실패에만 상한을 건다
+    console.log(
+      `[fuzz layout] 블록 전체 실패 ${failed}/${total} (${((failed / total) * 100).toFixed(1)}%): 도형 없음 ${expectedEmpty}, 그 밖 ${unexpected} (${((unexpected / total) * 100).toFixed(1)}%)`,
+    );
+    expect(unexpected / total).toBeLessThanOrEqual(0.02);
   });
 });

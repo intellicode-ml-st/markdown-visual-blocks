@@ -209,3 +209,11 @@ describe('기준 예제', () => {
     expect(c!.y + c!.height).toBeCloseTo(434);
   });
 });
+
+describe('기본 세로 묶음 성질 (의존 규칙 5)', () => {
+  it('정확히 한 종류에만 켜져 있고, 그것이 rows 다', () => {
+    const marked = registry.names().filter((name) => registry.get(name)!.defaultStack);
+    expect(marked).toEqual(['rows']);
+    expect(registry.defaultStack()).toBe('rows');
+  });
+});

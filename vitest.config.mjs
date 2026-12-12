@@ -1,0 +1,19 @@
+import { defineConfig } from 'vitest/config';
+
+// 커버리지는 `npm run coverage`로만 잰다. 기준(thresholds)은 걸지 않고 수치만 본다.
+// 목표(브랜치 80%)의 대상은 엔진 패키지다 (implementation-plan.md 테스트 작성 원칙).
+export default defineConfig({
+  test: {
+    coverage: {
+      provider: 'v8',
+      include: [
+        'packages/engine/src/**/*.ts',
+        'packages/web/src/**/*.ts',
+        'packages/markdown/src/**/*.ts',
+        'packages/cli/src/**/*.ts',
+      ],
+      reporter: ['text', 'json-summary'],
+      reportsDirectory: 'coverage',
+    },
+  },
+});

@@ -196,7 +196,7 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
         const root: AstNode =
           inner.length === 1
             ? inner[0]!
-            : { kind: 'rows', text: '', attrs: {}, children: inner, line: node.line };
+            : { kind: registry.defaultStack(), text: '', attrs: {}, children: inner, line: node.line };
         root.attrs = { ...(node.inherited ?? {}), ...root.attrs, ...node.attrs };
         if (node.name !== undefined) root.name = node.name;
         if (node.size !== undefined) root.size = node.size;
