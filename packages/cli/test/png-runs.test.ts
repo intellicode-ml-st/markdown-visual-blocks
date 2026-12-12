@@ -130,14 +130,14 @@ describe('섞인 줄 나누기', () => {
     expect(at('end')).toBe(80);
   });
 
-  it('이모지 조각은 svg 의 글꼴을 따르고, 이모지로 재게 표시한다', () => {
+  it('이모지 조각에는 이모지 글꼴(.LastResort)을 앞에 붙여 주고, 이모지로 재게 표시한다', () => {
     const { seen, measure } = fakeMeasure();
     const out = splitMixedText(svg('<text x="0" y="0" font-size="20">한 😀</text>'), measure);
-    expect(seen.map((r) => [r.text, r.fontSize, !!r.fontFamily, r.emoji])).toEqual([
-      ['한 ', 20, false, false],
-      ['😀', 20, false, true],
+    expect(seen.map((r) => [r.text, r.fontSize, r.fontFamily, r.emoji])).toEqual([
+      ['한 ', 20, undefined, false],
+      ['😀', 20, "'.LastResort', 'A', sans-serif", true],
     ]);
-    expect(out).toContain('>😀</text>');
+    expect(out).toContain(`font-family="'.LastResort', 'A', sans-serif">😀</text>`);
   });
 
   it('특수 문자는 > 까지 다시 이스케이프하고, $ 는 바꿔 넣기 규칙으로 읽지 않는다', () => {

@@ -11,6 +11,13 @@
 export const LATIN_FONTS = ['Helvetica Neue', 'Arial', 'Segoe UI', 'Noto Sans', 'DejaVu Sans'];
 
 /**
+ * 이모지 조각의 글꼴. resvg 는 macOS 의 컬러 이모지(Apple Color Emoji, 비트맵)를 그리지 못해, 글꼴을 모두 훑은 끝에
+ * 모든 글자를 상자로 그리는 .LastResort 로 그린다. 훑는 데 줄마다 약 0.17초가 든다(192MB 이모지 글꼴도 읽음).
+ * 처음부터 .LastResort 를 주면 같은 그림을 훑지 않고 그린다. 다른 운영체제에는 이 글꼴이 없어 건너뛴다
+ */
+export const EMOJI_FONTS = ['.LastResort'];
+
+/**
  * 조각의 종류.
  * - base: svg 의 글꼴(한글 글꼴)로 그린다. 한글, 가나, 한자, 키릴, 그리스, 흔한 문장부호와 기호는 한글 글꼴에 있다
  * - latin: ASCII 가 아닌 라틴 문자(é, ñ, ß 등). macOS 의 한글 글꼴에는 거의 없다
@@ -119,13 +126,17 @@ const num = (n: number): string => String(Math.round(n * 100) / 100);
  * 한글 글꼴에 없는 글자가 섞인 `<text>` 를 종류별 `<text>` 로 나눈다. 안에 다른 요소가 든 `<text>` 는 건드리지 않는다.
  * - 한글 글꼴로 그릴 글자만 있으면: 그대로 둔다
  * - 라틴 문자만 있으면(한글 글꼴로 그릴 글자가 ASCII 뿐): 나누지 않고 그 `<text>` 에 라틴 글꼴을 준다
- * - 그 밖에는 조각마다 `<text>` 를 만든다. 라틴 조각에는 라틴 글꼴을 주고, 나머지는 svg 의 글꼴을 따른다
+ * - 그 밖에는 조각마다 `<text>` 를 만든다. 라틴 조각에는 라틴 글꼴을, 이모지 조각에는 이모지 글꼴을 주고,
+ *   나머지는 svg 의 글꼴을 따른다
  * measure 는 조각들의 폭(px)을 같은 순서로 돌려준다. 모든 줄의 조각을 모아 한 번 부른다
  */
 export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => number[]): string {
   const rootFamily = /^<svg\b[^>]*?\bfont-family="([^"]*)"/.exec(svg)?.[1] ?? 'sans-serif';
   const rootSize = Number(/^<svg\b[^>]*?\bfont-size="([^"]*)"/.exec(svg)?.[1] ?? 16);
-  const latinFamily = `${LATIN_FONTS.map((f) => `'${f}'`).join(', ')}, ${rootFamily}`.replace(/"/g, "'");
+  const familyOf = (fonts: string[]): string =>
+    `${fonts.map((f) => `'${f}'`).join(', ')}, ${rootFamily}`.replace(/"/g, "'");
+  const latinFamily = familyOf(LATIN_FONTS);
+  const emojiFamily = familyOf(EMOJI_FONTS);
 
   interface Job {
     attrs: string;
@@ -146,7 +157,11 @@ export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => num
     const collapsed = splitRuns(collapseSpaces(text));
     const measures = collapsed.map((run) => ({
       text: run.text,
-      ...(run.group === 'latin' ? { fontFamily: latinFamily } : {}),
+      ...(run.group === 'latin'
+        ? { fontFamily: latinFamily }
+        : run.group === 'emoji'
+          ? { fontFamily: emojiFamily }
+          : {}),
       fontSize,
       bold,
       emoji: run.group === 'emoji',

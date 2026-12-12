@@ -86,6 +86,41 @@ describe('PNG 변환의 글꼴', () => {
     30000,
   );
 
+  // 키캡과 이어 붙인 이모지는 표지 글자까지 상자로 그려져 잉크가 진행 폭보다 넓다. 잉크 끝까지 폭으로 잡아야 다음 글자와 겹치지 않는다
+  it.runIf(process.platform === 'darwin')(
+    '이모지 조각의 폭은 그려지는 상자 끝까지 잡는다',
+    () => {
+      const run = { fontSize: 28, bold: false, emoji: true, fontFamily: `'.LastResort', ${PNG_FAMILY}` };
+      const [face, keycap, family] = measureRuns(Resvg, PNG_FAMILY, [
+        { ...run, text: '😀' },
+        { ...run, text: '1\ufe0f\u20e3' },
+        { ...run, text: '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}' },
+      ]);
+      expect(keycap!).toBeGreaterThan(face! * 1.5);
+      expect(family!).toBeGreaterThan(face! * 2.5);
+    },
+    30000,
+  );
+
+  // 섞인 줄 40개. 글꼴 모음에서 떼어 둔 글꼴과 이모지 글꼴 지정 전에는 14초 남짓 걸렸다 (#27)
+  it.runIf(process.platform === 'darwin')(
+    '섞인 줄이 많아도 PNG 를 빨리 만든다',
+    async () => {
+      await toPng(svg('bold'), 1);
+      const rows = Array.from(
+        { length: 40 },
+        (_, i) =>
+          `<text x="400" y="${20 + i * 20}" text-anchor="middle" font-weight="bold">항목 ${i} Café é 메뉴 😀 설명 ${i}</text>`,
+      ).join('');
+      const many = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="840" font-family="system-ui, sans-serif" font-size="14"><rect width="800" height="840" fill="white"/>${rows}</svg>`;
+      const started = performance.now();
+      const result = await toPng(many, 2);
+      expect(result.png).toBeDefined();
+      expect(performance.now() - started).toBeLessThan(3000);
+    },
+    30000,
+  );
+
   it('글자에 ]]> 가 있어도 PNG 를 만든다', async () => {
     const text = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40" font-family="system-ui, sans-serif" font-size="14"><text x="5" y="20">한글 é ]]&gt; 끝</text></svg>`;
     const result = await toPng(text, 1);

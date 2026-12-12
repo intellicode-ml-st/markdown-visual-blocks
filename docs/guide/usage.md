@@ -169,6 +169,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 - 문서의 `define`, `use`, `config`가 적용됩니다. 그림이 없는 블록(설정, 숨긴 정의)은 건너뜁니다.
 - `--block`과 `--line`은 `--image`와 함께만 씁니다(`--md --image`에는 쓰지 않습니다. 문서 전체를 바꾸기 때문입니다).
 - PNG는 화면에서 저장한 것과 글꼴이 다를 수 있습니다. 브라우저가 아니라 별도의 변환기(`@resvg/resvg-js`)로 그리기 때문입니다. 변환기가 없으면 SVG만 저장합니다.
+- PNG를 빨리 그리려고, 여러 굵기를 한 파일에 담은 시스템 글꼴(macOS의 Apple SD Gothic Neo 등)에서 쓰는 굵기만 떼어 임시 폴더의 `mdv-fonts`에 둡니다. 처음 한 번만 만들고 다음부터는 다시 씁니다. 지워도 다음 실행 때 다시 만듭니다.
 
 #### GitHub에 올릴 변환본
 
