@@ -9,6 +9,8 @@ import { STUB_PNG_BASE64, stubCanvas } from '../../web/test/stub-canvas';
 import { fakeApp, Notice, type FakeApp } from './fake-obsidian';
 
 const F = '```';
+/** 변환 한 번은 약 0.4초다. 부하가 큰 곳에서도 흔들리지 않게 넉넉히 기다린다 */
+const WAIT = { timeout: 3000 };
 const DOC = '노트/내 문서.md';
 const TEXT = [
   '# 제목',
@@ -35,9 +37,41 @@ beforeEach(() => {
   Notice.shown = [];
   app = fakeApp();
   plugin = new MdvPlugin(app as never, {} as never);
+  started = [];
+  conversions = { html: 0, md: 0 };
+  // 시작된 일(변환본 확인, 변환)을 모두 모은다. 인스턴스에 덮어쓰므로 플러그인 안의 호출도 여기를 지난다
+  const target = plugin as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  for (const [name, kind] of [
+    ['convert', 'html'],
+    ['convertToMarkdown', 'md'],
+  ] as const) {
+    const original = target[name]!.bind(plugin);
+    target[name] = (...args) => {
+      conversions[kind]++;
+      return track(original(...args));
+    };
+  }
+  const exists = app.vault.adapter.exists;
+  app.vault.adapter.exists = (path: string) => track(exists(path));
   plugin.onload();
   app.open(DOC, TEXT);
 });
+
+let started: Promise<unknown>[];
+let conversions: { html: number; md: number };
+const track = <T>(promise: Promise<T>): Promise<T> => {
+  started.push(promise);
+  return promise;
+};
+/** 시작된 일이 모두 끝나고, 그 뒤로 새 일이 생기지 않을 때까지 기다린다 */
+async function idle(): Promise<void> {
+  for (;;) {
+    const count = started.length;
+    await Promise.allSettled(started);
+    await new Promise((r) => setTimeout(r, 0));
+    if (started.length === count) return;
+  }
+}
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -54,7 +88,7 @@ const text = (path: string): string | undefined => {
 describe('GitHub용 변환 명령', () => {
   it('블록마다 SVG 와 PNG 를 쓰고, 블록 자리에 이미지 참조를 넣은 변환본을 만든다', async () => {
     expect(run('convert-document-markdown')).toBe(true);
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
 
     const converted = text('노트/내 문서_converted.md')!;
     expect(converted).toContain('![그림 1](%EB%82%B4%20%EB%AC%B8%EC%84%9C-mdv-1.svg)');
@@ -73,7 +107,7 @@ describe('GitHub용 변환 명령', () => {
   it('PNG 를 만들지 못한 블록은 SVG 만 쓰고, 변환본은 끝까지 만든다', async () => {
     stubCanvas('data:,');
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     expect(app.files.has('노트/내 문서-mdv-1.svg')).toBe(true);
     expect(app.files.has('노트/내 문서-mdv-1.png')).toBe(false);
     expect(text('노트/내 문서_converted.md')).toContain('![그림 1]');
@@ -89,7 +123,7 @@ describe('GitHub용 변환 명령', () => {
 describe('HTML 변환 명령', () => {
   it('블록을 그림으로 바꾼 HTML 파일 하나를 만든다', async () => {
     run('convert-document');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     const page = text('노트/내 문서_converted.html')!;
     expect(page).toContain('<title>내 문서</title>');
     expect(page).toContain('<svg');
@@ -110,21 +144,23 @@ describe('문서가 바뀔 때 다시 만들기', () => {
 
   it('한 번도 변환하지 않은 문서는 바뀌어도 아무것도 만들지 않는다', async () => {
     modifyAndSettle(DOC, `${TEXT}\n\n끝 줄`);
-    await new Promise((r) => setTimeout(r, 50));
+    await idle();
+    expect(conversions).toEqual({ html: 0, md: 0 });
     expect([...app.files.keys()]).toEqual([DOC]);
   });
 
   it('변환본이 있는 문서는 잠잠해진 뒤 다시 만들고, 안내는 띄우지 않는다', async () => {
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     modifyAndSettle(DOC, `${TEXT}\n\n바뀐 끝 줄`);
-    await vi.waitFor(() => expect(text('노트/내 문서_converted.md')).toContain('바뀐 끝 줄'));
+    await idle();
+    expect(text('노트/내 문서_converted.md')).toContain('바뀐 끝 줄');
     expect(Notice.shown).toHaveLength(1);
   });
 
   it('잠잠해지기 전에 또 바뀌면 한 번만 다시 만든다', async () => {
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     const writes = vi.spyOn(app.vault.adapter, 'write');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     app.modify(DOC, `${TEXT}\n\n하나`);
@@ -132,14 +168,16 @@ describe('문서가 바뀔 때 다시 만들기', () => {
     app.modify(DOC, `${TEXT}\n\n둘`);
     vi.advanceTimersByTime(1500);
     vi.useRealTimers();
-    await vi.waitFor(() => expect(text('노트/내 문서_converted.md')).toContain('둘'));
-    // 그림 2개의 SVG 와 변환본 하나
+    await idle();
+    expect(text('노트/내 문서_converted.md')).toContain('둘');
+    // 명령 한 번과 다시 만들기 한 번. 쓰기는 그림 2개의 SVG 와 변환본 하나
+    expect(conversions.md).toBe(2);
     expect(writes).toHaveBeenCalledTimes(3);
   });
 
   it('변환하는 동안 문서가 바뀌고 명령을 또 실행해도, 마지막 내용으로 끝나고 명령의 안내가 뜬다', async () => {
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     // 자동 변환의 변환본 쓰기를 늦춘다(원문은 이미 읽은 뒤다). 다른 변환이 변환본을 쓰러 오면,
     // 또는 0.6초가 지나면 쓴다. 순서를 지키지 않으면 늦은 자동 변환이 명령의 결과를 덮어쓴다
     const write = app.vault.adapter.write;
@@ -162,19 +200,20 @@ describe('문서가 바뀔 때 다시 만들기', () => {
     // 자동 변환이 끝나기 전에 다시 고치고 명령을 실행한다
     app.files.set(DOC, `${TEXT}\n\n명령`);
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), { timeout: 3000 });
-    await new Promise((r) => setTimeout(r, 50));
+    await idle();
+    expect(Notice.shown).toHaveLength(2);
     expect(text('노트/내 문서_converted.md')).toContain('명령');
   });
 
   it('변환본 자신이 바뀐 것은 원문이 아니다', async () => {
     run('convert-document-markdown');
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1));
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
     const writes = vi.spyOn(app.vault.adapter, 'write');
     // 변환본의 변환본이 있어도 다시 만들지 않는다
     app.files.set('노트/내 문서_converted_converted.md', '');
     modifyAndSettle('노트/내 문서_converted.md', '고침');
-    await new Promise((r) => setTimeout(r, 50));
+    await idle();
+    expect(conversions.md).toBe(1);
     expect(writes).not.toHaveBeenCalled();
   });
 });

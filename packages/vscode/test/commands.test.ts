@@ -31,11 +31,29 @@ const TEXT = [
   F,
 ].join('\n');
 
-/** 실제 결과 창 화면부. 답은 마지막으로 말을 건 창으로 간다 */
+/**
+ * 실제 결과 창 화면부. 화면부는 전역 window 하나에 귀를 기울이므로 창마다 따로 띄울 수 없다.
+ * 그래서 화면 쪽에 줄을 세운다: 메시지 하나가 답을 받아야 다음 메시지를 넘긴다.
+ * 확장 쪽의 창들은 동시에 열려 기다리고, 답은 제 창으로 간다
+ */
 let replyTo: ((message: FromPanel) => void) | undefined;
+const queue: { message: ToPanel; reply: (message: FromPanel) => void }[] = [];
+let busy = false;
+const pump = (): void => {
+  if (busy) return;
+  const next = queue.shift();
+  if (!next) return;
+  busy = true;
+  replyTo = (message) => {
+    busy = false;
+    next.reply(message);
+    pump();
+  };
+  window.dispatchEvent(new MessageEvent('message', { data: next.message }));
+};
 const realPanel = (message: ToPanel, reply: (message: FromPanel) => void): void => {
-  replyTo = reply;
-  window.dispatchEvent(new MessageEvent('message', { data: message }));
+  queue.push({ message, reply });
+  pump();
 };
 
 beforeAll(() => {
@@ -126,6 +144,21 @@ describe('GitHub용 변환 명령', () => {
     await run('mdv.convertDocumentToMarkdown');
     expect(host.panels).toHaveLength(0);
     expect(host.messages[0]!.level).toBe('warning');
+  });
+});
+
+describe('결과 창 여럿', () => {
+  it('두 문서를 동시에 변환해도 저마다 제 그림을 받는다', async () => {
+    const other = host.document('/work/다른.md', `${F}mdv\nbox 다른문서\n${F}`);
+    const first = run('mdv.convertDocumentToMarkdown');
+    host.open(other);
+    const second = run('mdv.convertDocumentToMarkdown');
+    await Promise.all([first, second]);
+    expect(host.panels).toHaveLength(2);
+    expect(host.text('/work/내 문서-mdv-1.svg')).toContain('가');
+    expect(host.text('/work/내 문서-mdv-1.svg')).not.toContain('다른문서');
+    expect(host.text('/work/다른-mdv-1.svg')).toContain('다른문서');
+    expect(host.messages.map((m) => m.level)).toEqual(['info', 'info']);
   });
 });
 
