@@ -2,7 +2,7 @@
  * 변환본. 원문은 건드리지 않고 문서 옆에 따로 만든다.
  * 블록 자리를 바꿔 쓰는 일은 여기서 한다. 무엇으로 바꿀지(그림, 이미지 참조)는 부르는 쪽이 정한다.
  */
-import type { FoundBlock } from './fences';
+import { findBlocks, type FoundBlock } from './fences';
 
 /** 변환본의 자리: 문서 옆의 `이름_converted.html` (또는 `.md`). 원문은 건드리지 않는다 */
 export function convertedPath(path: string, format: 'html' | 'md' = 'html'): string {
@@ -62,4 +62,35 @@ export function replaceBlocks(
     }
   }
   return lines.join('\n');
+}
+
+/** 그림 하나의 결과. line 은 블록 내용의 첫 줄로 원문의 블록과 짝을 짓는다. svg 는 그려진 블록에만 있다 */
+export interface FigureOutcome {
+  line: number;
+  status: string;
+  svg?: string;
+}
+
+/**
+ * GitHub용 변환본: 그려진 블록의 자리에 이미지 참조를 넣은 Markdown 과, 저장할 이미지의 목록을 돌려준다.
+ * 숨긴 블록은 빼고, 그리지 못한 블록과 설정 블록은 원문 코드 블록으로 둔다.
+ * images 의 base 는 확장자 없는 파일 경로(`문서-mdv-N`)다. 파일은 부르는 쪽이 쓴다
+ */
+export function linkBlockImages<F extends FigureOutcome>(
+  text: string,
+  path: string,
+  figures: readonly F[],
+): { markdown: string; images: { base: string; figure: F & { svg: string } }[] } {
+  const blocks = findBlocks(text);
+  const byLine = new Map(figures.map((figure) => [figure.line, figure]));
+  const images: { base: string; figure: F & { svg: string } }[] = [];
+  const markdown = replaceBlocks(text, blocks, (block, i): BlockReplacement => {
+    const figure = byLine.get(block.startLine);
+    if (figure?.status === 'hidden') return { kind: 'remove' };
+    if (!figure?.svg) return { kind: 'keep' };
+    const base = blockImageName(path, i + 1);
+    images.push({ base, figure: figure as F & { svg: string } });
+    return { kind: 'line', text: imageLink(`그림 ${i + 1}`, `${base.split('/').pop()!}.svg`) };
+  });
+  return { markdown, images: images.reverse() };
 }

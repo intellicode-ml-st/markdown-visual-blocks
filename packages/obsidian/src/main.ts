@@ -18,18 +18,16 @@ import {
 } from 'obsidian';
 import { describeBlock, findSlots } from '@mdv/engine';
 import {
-  blockImageName,
   convertedPath,
   extendMarkdownIt,
   findBlocks,
-  imageLink,
   LANGUAGE,
+  linkBlockImages,
   readImageInfo,
-  replaceBlocks,
-  type BlockReplacement,
   type FoundBlock,
 } from '@mdv/markdown';
-import { captureDocument, convertDocument, convertedPage, mountAll, svgToPngBase64 } from '@mdv/web';
+import { addPngs, captureDocument, convertDocument, convertedPage, mountAll } from '@mdv/web';
+import { createOnce } from './once';
 
 /** 다른 블록이 기대는 블록: 문서의 설정과 정의. 이것들만 함께 놓으면 된다. 판정은 엔진이 한다 */
 const isShared = (source: string): boolean => describeBlock(source).shared;
@@ -40,8 +38,8 @@ export const UNMATCHED_ID = 'unmatched';
 const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
 export default class MdvPlugin extends Plugin {
-  /** 변환하는 중인 문서. 저장이 잇따라도 한 번에 하나만 돈다 */
-  private converting = new Set<string>();
+  /** 변환. 저장이 잇따라도 같은 일은 한 번에 하나만 돌고, 도는 동안 들어온 요청은 끝난 뒤 한 번 더 돈다 */
+  private once = createOnce();
   private timers = new Map<string, number>();
 
   override onload(): void {
@@ -195,9 +193,11 @@ export default class MdvPlugin extends Plugin {
    * 문서 변환 (ADR-024). 문서 옆에 이름_converted.html 을 만든다. 원문은 건드리지 않는다.
    * 본문은 표준 Markdown 으로 바꾼다. Obsidian 만의 표기(`[[링크]]`, `![[넣기]]`)는 글자 그대로 남는다
    */
-  private async convert(file: TFile, announce: boolean): Promise<void> {
-    if (this.converting.has(file.path)) return;
-    this.converting.add(file.path);
+  private convert(file: TFile, announce: boolean): Promise<void> {
+    return this.once(file.path, (first) => this.convertHtml(file, announce && first));
+  }
+
+  private async convertHtml(file: TFile, announce: boolean): Promise<void> {
     try {
       const text = (await this.textOf(file.path)) ?? '';
       const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
@@ -211,8 +211,6 @@ export default class MdvPlugin extends Plugin {
       }
     } catch (error) {
       new Notice(`MDV: 문서 변환 실패. ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      this.converting.delete(file.path);
     }
   }
 
@@ -221,53 +219,37 @@ export default class MdvPlugin extends Plugin {
    * `이름_converted.md` 를 만든다. 원문은 건드리지 않는다. 블록이 줄어도 예전 이미지 파일은 지우지 않는다.
    * 칸 안의 Markdown 은 표준 Markdown 으로 그린다. Obsidian 만의 표기(`[[링크]]`)는 글자 그대로 남는다
    */
-  private async convertToMarkdown(file: TFile, announce: boolean): Promise<void> {
-    const key = `${file.path}#md`;
-    if (this.converting.has(key)) return;
-    this.converting.add(key);
+  private convertToMarkdown(file: TFile, announce: boolean): Promise<void> {
+    return this.once(`${file.path}#md`, (first) => this.markdownFor(file, announce && first));
+  }
+
+  private async markdownFor(file: TFile, announce: boolean): Promise<void> {
     try {
       const text = (await this.textOf(file.path)) ?? '';
-      const blocks = findBlocks(text);
       const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
       const html = await this.inlineImages(md.render(text), folderOf(file.path));
-      const { figures: all, lines } = await captureDocument(document, html);
-      const byLine = new Map(all.map((figure) => [figure.line, figure]));
-
-      let figures = 0;
-      const markdown = replaceBlocks(text, blocks, (block, i): BlockReplacement => {
-        const figure = byLine.get(block.startLine);
-        if (figure?.status === 'hidden') return { kind: 'remove' };
-        // 그리지 못한 블록과 설정 블록은 원문 코드 블록으로 남는다
-        if (!figure?.svg) return { kind: 'keep' };
-        figures++;
-        const name = blockImageName(file.path, i + 1)
-          .split('/')
-          .pop()!;
-        return { kind: 'line', text: imageLink(`그림 ${i + 1}`, `${name}.svg`) };
-      });
-
-      for (const [i, block] of blocks.entries()) {
-        const figure = byLine.get(block.startLine);
-        if (!figure?.svg) continue;
-        const base = blockImageName(file.path, i + 1);
+      const captured = await captureDocument(document, html);
+      // PNG 를 만들지 못한 블록은 SVG 만 쓰고 경고 줄로 알린다. 변환은 끝까지 간다
+      const { figures, lines } = await addPngs(captured.figures);
+      const { markdown, images } = linkBlockImages(text, file.path, figures);
+      for (const { base, figure } of images) {
         await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
-        const png = await svgToPngBase64(figure.svg, figure.width, figure.height);
-        const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+        if (!figure.pngBase64) continue;
+        const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
         await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
       }
       const target = convertedPath(file.path, 'md');
       await this.app.vault.adapter.write(target, markdown);
       if (announce) {
-        const warnings = lines.length + all.reduce((n, f) => n + f.warnings.length, 0);
+        const warnings =
+          captured.lines.length + lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
         const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
         new Notice(
-          `MDV: ${target}와 이미지 ${figures}개 저장 완료.${note} 이후에는 문서가 바뀔 때마다 다시 만든다.`,
+          `MDV: ${target}와 이미지 ${images.length}개 저장 완료.${note} 이후에는 문서가 바뀔 때마다 다시 만든다.`,
         );
       }
     } catch (error) {
       new Notice(`MDV: GitHub용 변환 실패. ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      this.converting.delete(key);
     }
   }
 }

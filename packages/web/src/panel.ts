@@ -5,7 +5,7 @@
  */
 import { formatWarning, type Warning } from '@mdv/engine';
 import { composeSvg } from './capture';
-import { captureDocument, convertDocument, stageDocument } from './convert';
+import { addPngs, captureDocument, convertDocument, stageDocument } from './convert';
 import type { FromPanel, ToPanel } from './messages';
 import { BLOCK_SELECTOR, resultOf } from './mount';
 import { svgToPngBase64 } from './png';
@@ -46,16 +46,9 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
   };
 
   const figures = async (html: string): Promise<void> => {
-    const { figures: all, lines } = await captureDocument(doc, html);
-    const withPng = [];
-    for (const figure of all) {
-      withPng.push(
-        figure.svg
-          ? { ...figure, pngBase64: await svgToPngBase64(figure.svg, figure.width, figure.height) }
-          : figure,
-      );
-    }
-    post({ type: 'figures', figures: withPng, lines });
+    const captured = await captureDocument(doc, html);
+    const { figures: all, lines } = await addPngs(captured.figures);
+    post({ type: 'figures', figures: all, lines: [...captured.lines, ...lines] });
   };
 
   window.addEventListener('message', (event: MessageEvent<ToPanel>) => {

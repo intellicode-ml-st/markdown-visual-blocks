@@ -14,15 +14,7 @@ import {
   type ImageTable,
   type SourceBlock,
 } from '@mdv/engine';
-import {
-  blockImageName,
-  convertedPath,
-  findBlocks,
-  imageLink,
-  readImageInfo,
-  replaceBlocks,
-  type BlockReplacement,
-} from '@mdv/markdown';
+import { convertedPath, findBlocks, linkBlockImages, readImageInfo } from '@mdv/markdown';
 import { convertedPage } from '@mdv/web';
 import { openResultPanel } from './panel';
 
@@ -224,7 +216,6 @@ async function convertToMarkdown(
   const target = uri.with({ path: convertedPath(uri.path, 'md') });
   const name = target.path.split('/').pop() ?? 'converted.md';
   const text = document.getText();
-  const blocks = findBlocks(text);
   const rendered = String(await vscode.commands.executeCommand('markdown.api.render', document));
   const html = await inlineImages(rendered, uri);
   const result = await openResultPanel(
@@ -234,26 +225,10 @@ async function convertToMarkdown(
     { background: true },
   );
   if (result.type !== 'figures') throw new Error('결과 창의 응답이 다름');
-  const byLine = new Map(result.figures.map((figure) => [figure.line, figure]));
-
-  let figures = 0;
-  const markdown = replaceBlocks(text, blocks, (block, i): BlockReplacement => {
-    const figure = byLine.get(block.startLine);
-    if (figure?.status === 'hidden') return { kind: 'remove' };
-    // 그리지 못한 블록과 설정 블록은 원문 코드 블록으로 남는다
-    if (!figure?.svg) return { kind: 'keep' };
-    figures++;
-    const file = blockImageName(uri.path, i + 1)
-      .split('/')
-      .pop()!;
-    return { kind: 'line', text: imageLink(`그림 ${i + 1}`, `${file}.svg`) };
-  });
-
-  for (const [i, block] of blocks.entries()) {
-    const figure = byLine.get(block.startLine);
-    if (!figure?.svg) continue;
-    const base = blockImageName(uri.path, i + 1);
+  const { markdown, images } = linkBlockImages(text, uri.path, result.figures);
+  for (const { base, figure } of images) {
     await vscode.workspace.fs.writeFile(uri.with({ path: `${base}.svg` }), Buffer.from(figure.svg, 'utf8'));
+    // PNG 를 만들지 못한 블록은 SVG 만 쓴다. 결과 창이 경고 줄로 알려 준다
     if (figure.pngBase64)
       await vscode.workspace.fs.writeFile(
         uri.with({ path: `${base}.png` }),
@@ -262,6 +237,7 @@ async function convertToMarkdown(
   }
   await vscode.workspace.fs.writeFile(target, Buffer.from(markdown, 'utf8'));
   const warnings = result.lines.length + result.figures.reduce((n, f) => n + f.warnings.length, 0);
+  const figures = images.length;
   return { name, figures, warnings };
 }
 

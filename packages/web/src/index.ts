@@ -1,7 +1,7 @@
 export { configure, mountAll, refitAll, resultOf, watch, stats, BLOCK_SELECTOR, MAX_SCALE } from './mount';
 export { composeSvg, convertedPage, FRAGMENT_CSS } from './capture';
 export type { MountOptions } from './mount';
-export { captureDocument, convertDocument, type BlockFigure } from './convert';
+export { addPngs, captureDocument, convertDocument, type BlockFigure } from './convert';
 export { createReuse, usesReference } from './reuse';
 export { startPanel } from './panel';
 export { svgToPngBase64 } from './png';

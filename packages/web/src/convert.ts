@@ -6,6 +6,7 @@
 import { formatWarning, type BlockResult } from '@mdv/engine';
 import { composeSvg, FRAGMENT_CLASS, FRAGMENT_CSS } from './capture';
 import { BLOCK_SELECTOR, mountAll, resultOf, type MountOptions } from './mount';
+import { svgToPngBase64 } from './png';
 
 /** 늦게 읽히는 이미지가 자리를 다시 잡을 때까지 기다리는 시간 */
 const SETTLE_MS = 400;
@@ -137,4 +138,29 @@ export async function captureDocument(
   });
   work.remove();
   return { figures, lines };
+}
+
+/**
+ * 그림마다 PNG 를 만든다. 한 블록의 PNG 가 실패해도 멈추지 않는다: 그 블록은 PNG 없이 두고 경고 줄을 더한다.
+ * 변환은 끝까지 가고, 경고는 값으로 돌려준다 (ADR-009)
+ */
+export async function addPngs(
+  figures: BlockFigure[],
+): Promise<{ figures: (BlockFigure & { pngBase64?: string })[]; lines: string[] }> {
+  const out: (BlockFigure & { pngBase64?: string })[] = [];
+  const lines: string[] = [];
+  for (const figure of figures) {
+    if (!figure.svg) {
+      out.push(figure);
+      continue;
+    }
+    try {
+      out.push({ ...figure, pngBase64: await svgToPngBase64(figure.svg, figure.width, figure.height) });
+    } catch (error) {
+      out.push(figure);
+      const reason = error instanceof Error ? error.message : String(error);
+      lines.push(`경고: 줄 ${figure.line}의 블록을 PNG로 만들지 못함. SVG만 저장함. ${reason}`);
+    }
+  }
+  return { figures: out, lines };
 }

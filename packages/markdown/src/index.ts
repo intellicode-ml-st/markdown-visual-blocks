@@ -9,8 +9,10 @@ export {
   blockImageName,
   convertedPath,
   imageLink,
+  linkBlockImages,
   linkTarget,
   replaceBlocks,
   type BlockReplacement,
+  type FigureOutcome,
 } from './converted';
 export { diagnose, type Diagnosis } from './diagnose';
