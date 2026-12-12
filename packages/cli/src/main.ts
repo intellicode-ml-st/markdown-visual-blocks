@@ -10,6 +10,7 @@ import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
 import { convertedPath, readImageInfo } from '@mdv/markdown';
+import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
 
@@ -61,7 +62,7 @@ async function convertFile(file: string, format: Format, linked = false): Promis
   for (const image of converted.images) {
     const target = `${base}-mdv-${image.number}`;
     writeFileSync(`${target}.svg`, image.svg);
-    const png = await toPng(image.svg);
+    const png = await renderPng(image.svg, PNG_SCALE);
     if (png) writeFileSync(`${target}.png`, png);
     if (png) pngs++;
   }
@@ -82,18 +83,6 @@ async function convertFile(file: string, format: Format, linked = false): Promis
   console.log(
     `${target} (그림 ${converted.figures}개${saved}${converted.warnings.length ? `, 경고 ${converted.warnings.length}건` : ''})`,
   );
-}
-
-/** SVG 를 PNG 로 바꾼다. 변환기(@resvg/resvg-js)가 없으면 undefined */
-async function toPng(svg: string): Promise<Buffer | undefined> {
-  try {
-    const { Resvg } = await import('@resvg/resvg-js');
-    return new Resvg(svg, { fitTo: { mode: 'zoom', value: PNG_SCALE }, font: { loadSystemFonts: true } })
-      .render()
-      .asPng();
-  } catch {
-    return undefined;
-  }
 }
 
 async function imageFile(file: string, numbers: number[], line: number | undefined): Promise<void> {
@@ -119,7 +108,7 @@ async function imageFile(file: string, numbers: number[], line: number | undefin
     }
     const target = single ? base : `${base}-mdv-${block.number}`;
     writeFileSync(`${target}.svg`, block.svg);
-    const png = await toPng(block.svg);
+    const png = await renderPng(block.svg, PNG_SCALE);
     if (png) writeFileSync(`${target}.png`, png);
     console.log(`${target}.svg${png ? `, ${basename(target)}.png` : ' (PNG 변환기가 없어 SVG 만 저장)'}`);
   }
