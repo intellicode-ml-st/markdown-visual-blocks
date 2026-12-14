@@ -273,8 +273,14 @@ describe('떼어 둔 글꼴 파일', () => {
     const first = prepareFontFiles(['Sample Sans'], [fonts], cache);
     expect(first).toHaveLength(2);
     // 예전 형식으로 떼어 둔 파일만 지운다. 이름 형식이 다른 파일(사용자가 둔 글꼴 등)과 더 새 형식은 남긴다
-    const kept = ['note.txt', 'CustomFont.ttf', 'Sample.ttc-1-2-0.v3.ttf'];
-    for (const name of ['Sample.ttc-1-2-0.ttf', 'Sample.ttc-1-2-0.v1.ttf', ...kept])
+    const kept = [
+      'note.txt',
+      'CustomFont.ttf',
+      'CustomFont-2026-12-14.ttf',
+      'Noto-1-2-3.ttf',
+      'Sample.ttc-1-2-0.v3.ttf',
+    ];
+    for (const name of ['Sample.ttc-1-2-0.ttf', 'Sample.TTC-1-2-0.v1.ttf', ...kept])
       writeFileSync(join(cache, name), 'x');
     expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual(first);
     expect(readdirSync(cache).sort()).toEqual(
