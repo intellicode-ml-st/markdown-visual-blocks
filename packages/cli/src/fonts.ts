@@ -245,10 +245,17 @@ function privateDir(dir: string): void {
     throw new Error(`글꼴 저장소에 남이 쓸 수 있음: ${dir}`);
 }
 
-/** 다른 형식 번호(또는 번호 없는 첫 형식)로 떼어 둔 내 파일을 지운다. 지우지 못한 것은 그대로 둔다 */
+/** 떼어 둔 파일의 이름: <원본>-<크기>-<수정 시각>-<꼴 번호>[.v<형식 번호>].ttf. 번호가 없으면 첫 형식(1) */
+const CACHE_NAME = /^[\w.-]+-\d+-\d+-\d+(?:\.v(\d+))?\.ttf$/;
+
+/**
+ * 지금보다 옛 형식으로 떼어 둔 내 파일을 지운다. 이 이름 형식이 아닌 파일(사용자가 둔 글꼴 등)과
+ * 더 새 형식의 파일(새 판의 CLI 가 함께 깔린 경우)은 두고, 지우지 못한 것도 그대로 둔다
+ */
 function removeOldFormats(dir: string): void {
   for (const name of readdirSync(dir)) {
-    if (!name.endsWith('.ttf') || name.endsWith(`.v${CACHE_FORMAT}.ttf`)) continue;
+    const match = CACHE_NAME.exec(name);
+    if (!match || Number(match[1] ?? 1) >= CACHE_FORMAT) continue;
     const path = join(dir, name);
     try {
       const stat = lstatSync(path);

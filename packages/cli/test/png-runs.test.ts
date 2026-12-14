@@ -88,6 +88,11 @@ describe('글자 종류별 조각', () => {
       [' ', 'base'],
       ['\u26a1\ufe0e', 'symbol'],
     ]);
+    // 글자 모양이 기본인 기호에 FE0E 가 붙어도 기호 조각이다
+    expect(groups('\ud55c \u2714\ufe0e')).toEqual([
+      ['\ud55c ', 'base'],
+      ['\u2714\ufe0e', 'symbol'],
+    ]);
     // 이음(ZWJ) 묶음에 BMP 밖의 그림 모양 글자(🔥)가 있으면 이모지다
     expect(groups('\u2764\ufe0f\u200d\u{1f525}')).toEqual([['\u2764\ufe0f\u200d\u{1f525}', 'emoji']]);
   });

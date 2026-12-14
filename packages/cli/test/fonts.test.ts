@@ -272,13 +272,13 @@ describe('떼어 둔 글꼴 파일', () => {
     );
     const first = prepareFontFiles(['Sample Sans'], [fonts], cache);
     expect(first).toHaveLength(2);
-    // 예전 형식으로 떼어 둔 파일은 지우고, 글꼴 파일이 아닌 것은 남긴다
-    writeFileSync(join(cache, 'Sample.ttc-1-2-0.ttf'), 'old');
-    writeFileSync(join(cache, 'Sample.ttc-1-2-0.v1.ttf'), 'old');
-    writeFileSync(join(cache, 'note.txt'), 'keep');
+    // 예전 형식으로 떼어 둔 파일만 지운다. 이름 형식이 다른 파일(사용자가 둔 글꼴 등)과 더 새 형식은 남긴다
+    const kept = ['note.txt', 'CustomFont.ttf', 'Sample.ttc-1-2-0.v3.ttf'];
+    for (const name of ['Sample.ttc-1-2-0.ttf', 'Sample.ttc-1-2-0.v1.ttf', ...kept])
+      writeFileSync(join(cache, name), 'x');
     expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual(first);
     expect(readdirSync(cache).sort()).toEqual(
-      [...first.map((f) => f.slice(cache.length + 1)), 'note.txt'].sort(),
+      [...first.map((f) => f.slice(cache.length + 1)), ...kept].sort(),
     );
     // 새로 만든 저장소는 나만 읽고 쓴다
     if (process.platform !== 'win32') expect(statSync(cache).mode & 0o777).toBe(0o700);
