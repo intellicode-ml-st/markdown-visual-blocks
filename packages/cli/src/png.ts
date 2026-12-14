@@ -9,7 +9,8 @@
  * 섞이면 줄 전체가 굵은 꼴이 없는 글꼴로 넘어간다. 기본 글꼴 중 한글, 악센트 문자, 굵은 꼴을 모두 갖춘 것이 없어
  * 글꼴 순서로는 풀리지 않는다. 그래서 그런 줄은 글자 종류별 `<text>` 로 나눈다 (png-runs.ts).
  */
-import { escapeText, splitMixedText, type RunMeasure } from './png-runs';
+import { prepareFontFiles } from './fonts';
+import { escapeText, LATIN_FONTS, splitMixedText, type RunMeasure } from './png-runs';
 
 export const PNG_FONTS = [
   'Apple SD Gothic Neo', // macOS
@@ -30,6 +31,16 @@ export function withPngFonts(svg: string): string {
 }
 
 type ResvgClass = typeof import('@resvg/resvg-js').Resvg;
+
+let fontFiles: string[] | undefined;
+/**
+ * resvg 의 글꼴 설정. 쓰는 글꼴은 글꼴 모음에서 떼어 둔 작은 파일을 먼저 주고(fonts.ts), 대체 글꼴은 시스템에서 찾는다.
+ * 떼어 둔 파일과 시스템의 같은 꼴은 같은 글꼴이라, 어느 쪽이 골라져도 그림은 같다. 한 번만 준비한다
+ */
+export function pngFontOptions(): { loadSystemFonts: true; fontFiles: string[] } {
+  fontFiles ??= prepareFontFiles([...PNG_FONTS, ...LATIN_FONTS]);
+  return { loadSystemFonts: true, fontFiles };
+}
 
 /** 측정 그림의 확대 배율. 폭을 1/ZOOM px 단위로 잰다 */
 const ZOOM = 2;
@@ -80,8 +91,17 @@ export function planSheets(rows: MeasureRow[], maxPixels = MAX_SHEET_PIXELS): Me
   return sheets;
 }
 
-/** 측정 그림 한 장을 그려 줄마다 칠해진 너비(px)를 돌려준다 */
-function inkWidths(Resvg: ResvgClass, rows: MeasureRow[]): number[] {
+/** 측정 줄의 글자가 시작하는 x */
+const START = 10;
+
+/** 줄의 잉크: 칠해진 너비(width)와, 글자 시작점에서 가장 오른쪽 잉크까지(right). px */
+interface Ink {
+  width: number;
+  right: number;
+}
+
+/** 측정 그림 한 장을 그려 줄마다 잉크를 돌려준다 */
+function inkWidths(Resvg: ResvgClass, rows: MeasureRow[]): Ink[] {
   const width = Math.max(...rows.map(rowWidth));
   let top = 0;
   const lines = rows.map((row) => {
@@ -89,14 +109,14 @@ function inkWidths(Resvg: ResvgClass, rows: MeasureRow[]): number[] {
     top += rowHeight(row);
     const weight = row.bold ? ' font-weight="bold"' : '';
     // 측정 줄도 공백을 지킨다. 나눈 조각과 같은 글자를 그린다
-    return `<text x="10" y="${y}" xml:space="preserve" dominant-baseline="central" font-family="${row.family}" font-size="${row.fontSize}"${weight}>${escapeText(row.text)}</text>`;
+    return `<text x="${START}" y="${y}" xml:space="preserve" dominant-baseline="central" font-family="${row.family}" font-size="${row.fontSize}"${weight}>${escapeText(row.text)}</text>`;
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${top}">${lines.join('')}</svg>`;
   const { pixels, width: w } = new Resvg(svg, {
     fitTo: { mode: 'zoom', value: ZOOM },
-    font: { loadSystemFonts: true },
+    font: pngFontOptions(),
   }).render();
-  const out: number[] = [];
+  const out: Ink[] = [];
   top = 0;
   for (const row of rows) {
     const from = Math.round(top * ZOOM);
@@ -111,16 +131,22 @@ function inkWidths(Resvg: ResvgClass, rows: MeasureRow[]): number[] {
           if (x < left) left = x;
           if (x > right) right = x;
         }
-    out.push(right >= left ? (right - left + 1) / ZOOM : 0);
+    out.push(
+      right >= left
+        ? { width: (right - left + 1) / ZOOM, right: (right + 1) / ZOOM - START }
+        : { width: 0, right: 0 },
+    );
   }
   return out;
 }
 
 /**
- * 조각들의 폭(진행 폭)을 resvg 로 잰다. 글자 앞뒤 여백과 조각 끝의 공백까지 들어간다.
+ * 조각들의 폭을 resvg 로 잰다. 글자 앞뒤 여백과 조각 끝의 공백까지 들어간다.
  * - 보통 조각: `|조각|` 의 칠해진 너비에서 같은 글꼴의 `||` 를 뺀다. `||` 는 글꼴 조합마다 한 번만 그린다
- * - 이모지 조각: `|RR|` 에서 `|R|` 을 뺀다. 이모지는 줄 전체를 대체 글꼴로 넘기므로 막대도 그 글꼴로 그려진다.
- *   두 줄 모두 이모지가 들어 같은 글꼴로 그려지므로 차가 곧 진행 폭이다
+ * - 이모지 조각: 진행 폭과 잉크 끝 중 큰 값. 진행 폭은 `|RR|` 에서 `|R|` 을 뺀 값이다(두 줄 모두 이모지가 있어
+ *   막대도 같은 대체 글꼴로 그려진다). 잉크 끝은 조각만 그려 시작점에서 가장 오른쪽 잉크까지 잰다.
+ *   이모지는 그리지 못해 글자마다 상자로 나오는데, 키캡(1️⃣)이나 이어 붙인 이모지(👨‍👩‍👧)는 폭이 0인 표지 글자까지
+ *   상자로 그려 잉크가 진행 폭 밖으로 나간다. 진행 폭만 쓰면 다음 조각이 그 상자 위에 겹친다
  * 같은 줄은 한 번만 그리고, 모든 줄을 픽셀 수 상한 안의 몇 장에 모아 그린다(글꼴을 읽는 데 시간이 든다)
  */
 export function measureRuns(Resvg: ResvgClass, rootFamily: string, runs: RunMeasure[]): number[] {
@@ -131,22 +157,22 @@ export function measureRuns(Resvg: ResvgClass, rootFamily: string, runs: RunMeas
     if (!rows.has(key)) rows.set(key, row);
     return key;
   };
-  const pairs = runs.map((run) => {
+  const plans = runs.map((run) => {
     const base = { family: run.fontFamily ?? rootFamily, fontSize: run.fontSize, bold: run.bold };
+    const line = (text: string): string => add({ ...base, text });
     return run.emoji
-      ? {
-          plus: add({ ...base, text: `|${run.text}${run.text}|` }),
-          minus: add({ ...base, text: `|${run.text}|` }),
-        }
-      : { plus: add({ ...base, text: `|${run.text}|` }), minus: add({ ...base, text: '||' }) };
+      ? { plus: line(`|${run.text}${run.text}|`), minus: line(`|${run.text}|`), alone: line(run.text) }
+      : { plus: line(`|${run.text}|`), minus: line('||') };
   });
-  const all = [...rows.values()];
-  const ink = new Map<string, number>();
-  for (const sheet of planSheets(all)) {
-    const widths = inkWidths(Resvg, sheet);
-    sheet.forEach((row, i) => ink.set(rowKey(row), widths[i]!));
+  const ink = new Map<string, Ink>();
+  for (const sheet of planSheets([...rows.values()])) {
+    const found = inkWidths(Resvg, sheet);
+    sheet.forEach((row, i) => ink.set(rowKey(row), found[i]!));
   }
-  return pairs.map(({ plus, minus }) => Math.max(0, ink.get(plus)! - ink.get(minus)!));
+  return plans.map(({ plus, minus, alone }) => {
+    const advance = ink.get(plus)!.width - ink.get(minus)!.width;
+    return Math.max(0, advance, alone ? ink.get(alone)!.right : 0);
+  });
 }
 
 /** PNG 로 그릴 SVG: PNG 용 글꼴을 붙이고, 한글 글꼴에 없는 글자가 섞인 줄을 나눈다 */
@@ -174,9 +200,7 @@ export async function toPng(svg: string, scale: number): Promise<PngResult> {
     return { reason: 'PNG 변환기가 없어 SVG 만 저장', missing: true };
   }
   const render = (source: string): Buffer =>
-    new Resvg(source, { fitTo: { mode: 'zoom', value: scale }, font: { loadSystemFonts: true } })
-      .render()
-      .asPng();
+    new Resvg(source, { fitTo: { mode: 'zoom', value: scale }, font: pngFontOptions() }).render().asPng();
   let prepared: string;
   let note: string | undefined;
   try {
