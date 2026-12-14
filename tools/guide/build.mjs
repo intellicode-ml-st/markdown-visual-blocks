@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { noticeComment } from '../../packages/third-party-notices.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = join(root, 'docs', 'guide');
@@ -27,10 +28,16 @@ const page = await build({
   format: 'iife',
   minify: true,
   write: false,
+  metafile: true,
   logLevel: 'warning',
 });
 const inline = (text) => text.replace(/<\/script/g, '<\\/script');
-const script = inline(page.outputFiles[0].text);
+/** 묶은 스크립트. 함께 묶은 외부 코드(markdown-it 등)가 있으면 그 라이선스 전문을 끝에 붙인다 */
+const withNotice = (result) => {
+  const notice = noticeComment(result.metafile);
+  return result.outputFiles[0].text + (notice ? `${notice}\n` : '');
+};
+const script = inline(withNotice(page));
 const playground = await build({
   entryPoints: [join(root, 'tools/guide/playground.ts')],
   bundle: true,
@@ -38,6 +45,7 @@ const playground = await build({
   format: 'iife',
   minify: true,
   write: false,
+  metafile: true,
   logLevel: 'warning',
 });
 
@@ -134,7 +142,7 @@ ${THEME_BUTTON}
 </div>
 <script type="application/json" id="pg-examples">${inline(JSON.stringify(examples)).replace(/</g, '\\u003c')}</script>
 ${THEME_SCRIPT}
-<script>${inline(playground.outputFiles[0].text)}</script>
+<script>${inline(withNotice(playground))}</script>
 </body>
 </html>
 `;
