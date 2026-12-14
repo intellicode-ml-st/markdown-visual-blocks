@@ -70,6 +70,21 @@ describe('글자 종류별 조각', () => {
     const family = '\u{1f468}‍\u{1f469}‍\u{1f467}';
     expect(groups(family)).toEqual([[family, 'emoji']]);
   });
+
+  it('글자 모양 기호에 그림 모양 고르기(FE0F)가 붙은 것은 기호 조각이다. 그림 모양이 기본인 글자가 섞이면 이모지다', () => {
+    expect(groups('확인 \u2714\ufe0f\u2764\ufe0f 끝')).toEqual([
+      ['확인 ', 'base'],
+      ['\u2714\ufe0f\u2764\ufe0f', 'symbol'],
+      [' 끝', 'base'],
+    ]);
+    // 기호와 이모지가 붙어 있으면 다른 조각이다
+    expect(groups('\u00a9\ufe0f\u{1f600}')).toEqual([
+      ['\u00a9\ufe0f', 'symbol'],
+      ['\u{1f600}', 'emoji'],
+    ]);
+    // 이음(ZWJ) 묶음에 그림 모양이 기본인 글자(🔥)가 있으면 이모지다
+    expect(groups('\u2764\ufe0f\u200d\u{1f525}')).toEqual([['\u2764\ufe0f\u200d\u{1f525}', 'emoji']]);
+  });
 });
 
 describe('공백 접기', () => {
@@ -138,6 +153,16 @@ describe('섞인 줄 나누기', () => {
       ['😀', 20, "'.LastResort', 'A', sans-serif", true],
     ]);
     expect(out).toContain(`font-family="'.LastResort', 'A', sans-serif">😀</text>`);
+  });
+
+  it('기호 조각에는 이모지 글꼴을 주지 않고 svg 의 글꼴을 따르게 한다. 재는 방법은 이모지와 같다', () => {
+    const { seen, measure } = fakeMeasure();
+    const out = splitMixedText(svg('<text x="0" y="0" font-size="20">한 \u2714\ufe0f</text>'), measure);
+    expect(seen.map((r) => [r.text, r.fontFamily, r.emoji])).toEqual([
+      ['한 ', undefined, false],
+      ['\u2714\ufe0f', undefined, true],
+    ]);
+    expect(out).not.toContain('LastResort');
   });
 
   it('특수 문자는 > 까지 다시 이스케이프하고, $ 는 바꿔 넣기 규칙으로 읽지 않는다', () => {

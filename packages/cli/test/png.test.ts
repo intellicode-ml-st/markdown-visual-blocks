@@ -1,6 +1,14 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
-import { MAX_SHEET_PIXELS, measureRuns, planSheets, preparePngSvg, toPng, withPngFonts } from '../src/png';
+import {
+  MAX_SHEET_PIXELS,
+  measureRuns,
+  planSheets,
+  pngFontOptions,
+  preparePngSvg,
+  toPng,
+  withPngFonts,
+} from '../src/png';
 
 const DESKTOP = process.platform === 'darwin' || process.platform === 'win32';
 /** PNG 용 글꼴을 붙인 뒤의 글꼴 목록 */
@@ -102,7 +110,24 @@ describe('PNG 변환의 글꼴', () => {
     30000,
   );
 
-  // 섞인 줄 40개. 글꼴 모음에서 떼어 둔 글꼴과 이모지 글꼴 지정 전에는 14초 남짓 걸렸다 (#27)
+  // ✔️ ❤️ ©️ 는 FE0F 가 붙어도 기호 자체는 보통 글꼴에 있다. 상자(.LastResort)로 그리면 안 된다
+  it.runIf(process.platform === 'darwin').each(['\u2714', '\u2764', '\u00a9'])(
+    '그림 모양 고르기(FE0F)가 붙은 기호 %s 도 FE0F 없는 기호와 같게 그린다',
+    (symbol) => {
+      const dark = (text: string): number => {
+        const one = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" font-family="system-ui, sans-serif" font-size="28"><rect width="120" height="60" fill="white"/><text x="10" y="40">${text}</text></svg>`;
+        const px = new Resvg(preparePngSvg(Resvg, one), { font: pngFontOptions() }).render().pixels;
+        let n = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i]! < 128) n++;
+        return n;
+      };
+      expect(dark(`${symbol}\ufe0f`)).toBe(dark(symbol));
+    },
+    30000,
+  );
+
+  // 섞인 줄 40개. 글꼴 모음에서 떼어 둔 글꼴과 이모지 글꼴 지정 전에는 14초 남짓 걸렸다 (#27).
+  // 지금은 0.6초 안팎이다. 기계 부하로 흔들리지 않게 여유를 두되, 되돌아가면(7초 이상) 걸리게 5초로 둔다
   it.runIf(process.platform === 'darwin')(
     '섞인 줄이 많아도 PNG 를 빨리 만든다',
     async () => {
@@ -116,7 +141,7 @@ describe('PNG 변환의 글꼴', () => {
       const started = performance.now();
       const result = await toPng(many, 2);
       expect(result.png).toBeDefined();
-      expect(performance.now() - started).toBeLessThan(3000);
+      expect(performance.now() - started).toBeLessThan(5000);
     },
     30000,
   );

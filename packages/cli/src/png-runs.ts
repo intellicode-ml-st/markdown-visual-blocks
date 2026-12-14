@@ -13,7 +13,8 @@ export const LATIN_FONTS = ['Helvetica Neue', 'Arial', 'Segoe UI', 'Noto Sans', 
 /**
  * 이모지 조각의 글꼴. resvg 는 macOS 의 컬러 이모지(Apple Color Emoji, 비트맵)를 그리지 못해, 글꼴을 모두 훑은 끝에
  * 모든 글자를 상자로 그리는 .LastResort 로 그린다. 훑는 데 줄마다 약 0.17초가 든다(192MB 이모지 글꼴도 읽음).
- * 처음부터 .LastResort 를 주면 같은 그림을 훑지 않고 그린다. 다른 운영체제에는 이 글꼴이 없어 건너뛴다
+ * 처음부터 .LastResort 를 주면 같은 그림을 훑지 않고 그린다. 다른 운영체제에는 이 글꼴이 없어 건너뛴다.
+ * 그래서 어떤 글꼴로도 그릴 수 없는 글자(emoji 조각)에만 준다. symbol 조각에 주면 실제 기호가 상자가 된다
  */
 export const EMOJI_FONTS = ['.LastResort'];
 
@@ -21,9 +22,14 @@ export const EMOJI_FONTS = ['.LastResort'];
  * 조각의 종류.
  * - base: svg 의 글꼴(한글 글꼴)로 그린다. 한글, 가나, 한자, 키릴, 그리스, 흔한 문장부호와 기호는 한글 글꼴에 있다
  * - latin: ASCII 가 아닌 라틴 문자(é, ñ, ß 등). macOS 의 한글 글꼴에는 거의 없다
- * - emoji: 그림 문자. 떼어 놓기만 한다
+ * - emoji: 그림 모양이 기본인 글자(😀), 키캡, 피부색, 국기. 컬러 이모지 글꼴로만 그릴 수 있어 상자로 그려진다
+ * - symbol: 글자 모양이 기본인 기호에 그림 모양 고르기(FE0F)가 붙은 것(✔️ ❤️ ©️). 기호 자체는 보통 글꼴에 있어
+ *   대체 글꼴로 실제 기호가 그려진다. 이모지처럼 따로 떼어 재지만 글꼴은 svg 의 것을 따른다
  */
-type Group = 'base' | 'latin' | 'emoji';
+type Group = 'base' | 'latin' | 'emoji' | 'symbol';
+
+/** 따로 떼어 두는 조각. 대체 글꼴로 그려지므로 ASCII 도 붙이지 않는다 */
+const apart = (group: Group | 'neutral'): boolean => group === 'emoji' || group === 'symbol';
 
 export interface Run {
   text: string;
@@ -37,12 +43,14 @@ export interface RunMeasure {
   fontFamily?: string;
   fontSize: number;
   bold: boolean;
-  /** 이모지 조각인가. 이모지는 대체 글꼴로 그려지므로 재는 방법이 다르다 */
+  /** 이모지나 기호 조각인가. 대체 글꼴로 그려지므로 재는 방법이 다르다 */
   emoji: boolean;
 }
 
-/** 그림 모양이 기본인 글자, 그림 모양 고르기(FE0F), 키캡, 피부색, 국기 글자. ™ © ↔ 같은 글자 모양 기호는 아니다 */
-const EMOJI = /\p{Emoji_Presentation}|️|⃣|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
+/** 그림 모양이 기본인 글자, 키캡, 피부색, 국기 글자. ™ © ↔ 같은 글자 모양 기호는 아니다 */
+const EMOJI = /\p{Emoji_Presentation}|\u20e3|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
+/** 그림 모양 고르기(VS16). EMOJI 에 들지 않는 글자 묶음에 붙어 있으면 symbol 이다 */
+const VS16 = /\ufe0f/u;
 const LATIN = /\p{Script=Latin}/u;
 const ASCII = /^[ -~]$/;
 
@@ -51,6 +59,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 /** 글자 묶음(grapheme) 하나의 종류. ASCII 한 글자는 neutral: 이웃 조각에 붙는다 */
 function groupOf(grapheme: string): Group | 'neutral' {
   if (EMOJI.test(grapheme)) return 'emoji';
+  if (VS16.test(grapheme)) return 'symbol';
   if (ASCII.test(grapheme)) return 'neutral';
   // 분해형 악센트(e + 결합 문자)처럼 ASCII 바탕에 결합 문자가 붙은 것도 라틴이다
   const base = String.fromCodePoint(grapheme.codePointAt(0)!);
@@ -60,7 +69,7 @@ function groupOf(grapheme: string): Group | 'neutral' {
 
 /**
  * 종류별 조각으로 나눈다. 글자 묶음 단위로 판정하므로 결합 문자, 키캡, 이음(ZWJ) 이모지는 쪼개지지 않는다.
- * ASCII 는 앞 조각에 붙고, 앞 조각이 없으면 뒤 조각에 붙는다. 다만 이모지 조각에는 붙지 않는다
+ * ASCII 는 앞 조각에 붙고, 앞 조각이 없으면 뒤 조각에 붙는다. 다만 이모지와 기호 조각에는 붙지 않는다
  * (이모지 조각은 대체 글꼴로 그려지므로, 공백까지 그 글꼴로 넘기면 폭이 달라진다). 종류가 하나뿐이면 조각도 하나
  */
 export function splitRuns(text: string): Run[] {
@@ -74,11 +83,11 @@ export function splitRuns(text: string): Run[] {
     const group = groupOf(segment);
     const last = runs.at(-1);
     if (group === 'neutral') {
-      if (last && last.group !== 'emoji' && !pending) last.text += segment;
+      if (last && !apart(last.group) && !pending) last.text += segment;
       else pending += segment;
-    } else if (group === 'emoji') {
+    } else if (apart(group)) {
       flush();
-      if (runs.at(-1)?.group === 'emoji') runs.at(-1)!.text += segment;
+      if (runs.at(-1)?.group === group) runs.at(-1)!.text += segment;
       else runs.push({ text: segment, group });
     } else if (last?.group === group && !pending) {
       last.text += segment;
@@ -127,7 +136,7 @@ const num = (n: number): string => String(Math.round(n * 100) / 100);
  * - 한글 글꼴로 그릴 글자만 있으면: 그대로 둔다
  * - 라틴 문자만 있으면(한글 글꼴로 그릴 글자가 ASCII 뿐): 나누지 않고 그 `<text>` 에 라틴 글꼴을 준다
  * - 그 밖에는 조각마다 `<text>` 를 만든다. 라틴 조각에는 라틴 글꼴을, 이모지 조각에는 이모지 글꼴을 주고,
- *   나머지는 svg 의 글꼴을 따른다
+ *   나머지(기호 조각 포함)는 svg 의 글꼴을 따른다
  * measure 는 조각들의 폭(px)을 같은 순서로 돌려준다. 모든 줄의 조각을 모아 한 번 부른다
  */
 export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => number[]): string {
@@ -148,7 +157,7 @@ export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => num
     const text = unescape(content);
     const runs = splitRuns(text);
     const groups = new Set(runs.map((r) => r.group));
-    if (!groups.has('latin') && !groups.has('emoji')) return match;
+    if ([...groups].every((group) => group === 'base')) return match;
     if (runs.length === 1 && runs[0]!.group === 'latin') {
       return `<text${attrs} font-family="${latinFamily}">${content}</text>`;
     }
@@ -164,7 +173,7 @@ export function splitMixedText(svg: string, measure: (runs: RunMeasure[]) => num
           : {}),
       fontSize,
       bold,
-      emoji: run.group === 'emoji',
+      emoji: apart(run.group),
     }));
     jobs.push({ attrs, runs: collapsed, measures });
     // 폭을 모두 잰 뒤에 바꿔 넣는다. 자리표를 남긴다

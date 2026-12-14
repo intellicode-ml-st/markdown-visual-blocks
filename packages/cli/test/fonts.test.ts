@@ -1,27 +1,76 @@
-import { mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   chooseFaces,
   collectionFaces,
   extractFace,
   fileReader,
+  fontCacheDir,
   prepareFontFiles,
   type Face,
 } from '../src/fonts';
 import { pngFontOptions } from '../src/png';
 
-/** name 표: 윈도 영어 갈래 이름(1) 하나 */
-function nameTable(family: string): Buffer {
+/** 시험이 만든 임시 폴더. 시험마다 지운다 */
+const made: string[] = [];
+const tempDir = (prefix: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+};
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/**
+ * name 표: 윈도 영어 이름 기록들. 기본은 갈래 이름(1) 하나.
+ * - shared: 큰 갈래 이름(16)도 같은 문자열 자리를 가리킨다
+ * - odd: 앞에 길이가 홀수인 깨진 큰 갈래 이름(16)을 둔다
+ */
+function nameTable(family: string, kind: 'plain' | 'shared' | 'odd' = 'plain'): Buffer {
   const text = Buffer.from(family, 'utf16le').swap16();
-  const head = Buffer.alloc(6 + 12);
+  const records: [id: number, length: number][] =
+    kind === 'shared'
+      ? [
+          [1, text.length],
+          [16, text.length],
+        ]
+      : kind === 'odd'
+        ? [
+            [16, text.length - 1],
+            [1, text.length],
+          ]
+        : [[1, text.length]];
+  const head = Buffer.alloc(6 + records.length * 12);
   head.writeUInt16BE(0, 0);
-  head.writeUInt16BE(1, 2);
-  head.writeUInt16BE(18, 4);
-  [3, 1, 0x409, 1, text.length, 0].forEach((v, i) => head.writeUInt16BE(v, 6 + i * 2));
+  head.writeUInt16BE(records.length, 2);
+  head.writeUInt16BE(head.length, 4);
+  records.forEach(([id, length], r) =>
+    [3, 1, 0x409, id, length, 0].forEach((v, i) => head.writeUInt16BE(v, 6 + r * 12 + i * 2)),
+  );
   return Buffer.concat([head, text]);
+}
+
+/** head 표: 54바이트. 8번 자리가 전체 체크섬 조정값(checkSumAdjustment) */
+function headTable(): Buffer {
+  const table = Buffer.alloc(54);
+  table.writeUInt32BE(0x00010000, 0);
+  table.writeUInt32BE(0x12345678, 8);
+  table.writeUInt32BE(0x5f0f3cf5, 12);
+  return table;
 }
 
 /** OS/2 표: 굵기와 기울임만 */
@@ -32,11 +81,18 @@ function os2Table(weight: number, italic: boolean): Buffer {
   return table;
 }
 
-/** 꼴 여럿을 담은 글꼴 모음(TTC). 꼴마다 name, OS/2, 그리고 표시용 표 하나(zzzz)를 둔다 */
-function collection(faces: { family: string; weight: number; italic?: boolean }[]): Buffer {
+interface SampleFace {
+  family: string;
+  weight: number;
+  italic?: boolean;
+  name?: Buffer;
+}
+
+/** 꼴 여럿을 담은 글꼴 모음(TTC). 꼴마다 OS/2, head, name, 그리고 표시용 표 하나(zzzz)를 둔다 */
+function collection(faces: SampleFace[]): Buffer {
   const parts: Buffer[] = [];
   const headerSize = 12 + faces.length * 4;
-  const directorySize = 12 + 3 * 16;
+  const directorySize = 12 + 4 * 16;
   let at = headerSize + faces.length * directorySize;
   const header = Buffer.alloc(headerSize);
   header.write('ttcf', 0, 'latin1');
@@ -47,7 +103,8 @@ function collection(faces: { family: string; weight: number; italic?: boolean }[
     header.writeUInt32BE(headerSize + i * directorySize, 12 + i * 4);
     const tables: [string, Buffer][] = [
       ['OS/2', os2Table(face.weight, face.italic ?? false)],
-      ['name', nameTable(face.family)],
+      ['head', headTable()],
+      ['name', face.name ?? nameTable(face.family)],
       ['zzzz', Buffer.from(`face-${i}-data`)],
     ];
     const directory = Buffer.alloc(directorySize);
@@ -74,7 +131,7 @@ const readOf =
   (position: number, length: number): Buffer =>
     Buffer.from(buffer.subarray(position, position + length));
 
-const SAMPLE = [
+const SAMPLE: SampleFace[] = [
   { family: 'Sample Sans', weight: 300 },
   { family: 'Sample Sans', weight: 400 },
   { family: 'Sample Sans', weight: 400, italic: true },
@@ -89,6 +146,18 @@ describe('글꼴 모음 읽기', () => {
     expect(faces.map(({ family, weight, italic }) => ({ family, weight, italic }))).toEqual(
       SAMPLE.map((f) => ({ ...f, italic: f.italic ?? false })),
     );
+  });
+
+  it('두 이름 기록이 같은 문자열을 가리켜도, 길이가 홀수인 깨진 기록이 있어도 이름을 읽는다', () => {
+    const faces = collectionFaces(
+      readOf(
+        collection([
+          { family: 'Sample Sans', weight: 400, name: nameTable('Sample Sans', 'shared') },
+          { family: 'Sample Sans', weight: 700, name: nameTable('Sample Sans', 'odd') },
+        ]),
+      ),
+    );
+    expect(faces.map((f) => f.family)).toEqual(['Sample Sans', 'Sample Sans']);
   });
 
   it('모음이 아닌 파일은 빈 목록이다', () => {
@@ -115,12 +184,19 @@ describe('글꼴 모음 읽기', () => {
     });
     expect(tables.map(([tag, checksum]) => [tag, checksum])).toEqual([
       ['OS/2', 1000],
-      ['name', 1001],
-      ['zzzz', 1002],
+      ['head', 1001],
+      ['name', 1002],
+      ['zzzz', 1003],
     ]);
-    expect(tables[2]![2]).toBe('face-3-data');
+    expect(tables[3]![2]).toBe('face-3-data');
     // 뗀 파일도 홀로 읽힌다
     expect(collectionFaces(readOf(alone))).toEqual([]);
+  });
+
+  it('뗀 파일의 전체 체크섬을 규격 값(0xB1B0AFBA)에 맞춘다', () => {
+    const file = collection(SAMPLE);
+    const [, bold] = collectionFaces(readOf(file)) as Face[];
+    expect(fileChecksum(extractFace(readOf(file), bold!.offset))).toBe(0xb1b0afba);
   });
 
   it('갈래마다 보통(400)과 굵은(700)에 가장 가까운 바로 선 꼴만 고른다', () => {
@@ -131,10 +207,64 @@ describe('글꼴 모음 읽기', () => {
   });
 });
 
+/** 파일 전체를 4바이트 정수로 더한 값 */
+function fileChecksum(data: Buffer): number {
+  let sum = 0;
+  for (let i = 0; i + 4 <= data.length; i += 4) sum = (sum + data.readUInt32BE(i)) >>> 0;
+  return sum;
+}
+
+describe('떼어 둔 글꼴의 저장소', () => {
+  it('macOS 와 Windows 는 사용자마다 따로 있는 임시 폴더, 리눅스는 사용자 캐시 폴더를 쓴다', () => {
+    expect(fontCacheDir('darwin', {}, '/home/u', '/var/folders/x/T')).toBe(
+      join('/var/folders/x/T', 'mdv-fonts'),
+    );
+    expect(fontCacheDir('win32', {}, 'C:/Users/u', 'C:/Users/u/AppData/Local/Temp')).toBe(
+      join('C:/Users/u/AppData/Local/Temp', 'mdv-fonts'),
+    );
+    expect(fontCacheDir('linux', {}, '/home/u', '/tmp')).toBe(join('/home/u/.cache', 'mdv-fonts'));
+    expect(fontCacheDir('linux', { XDG_CACHE_HOME: '/data/cache' }, '/home/u', '/tmp')).toBe(
+      join('/data/cache', 'mdv-fonts'),
+    );
+    // XDG 규칙: 절대 경로가 아니면 무시한다
+    expect(fontCacheDir('linux', { XDG_CACHE_HOME: 'cache' }, '/home/u', '/tmp')).toBe(
+      join('/home/u/.cache', 'mdv-fonts'),
+    );
+  });
+
+  it.runIf(process.platform !== 'win32')('남도 쓸 수 있는 저장소 폴더는 쓰지 않는다', () => {
+    const fonts = tempDir('mdv-fonts-src-');
+    const cache = tempDir('mdv-fonts-cache-');
+    writeFileSync(join(fonts, 'Sample.ttc'), collection(SAMPLE));
+    chmodSync(cache, 0o777);
+    expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual([]);
+    expect(readdirSync(cache)).toEqual([]);
+  });
+
+  it.runIf(process.platform !== 'win32')(
+    '떼어 둘 자리에 심볼릭 링크가 있으면 따라가지도 쓰지도 않는다',
+    () => {
+      const fonts = tempDir('mdv-fonts-src-');
+      const cache = tempDir('mdv-fonts-cache-');
+      const victim = join(tempDir('mdv-fonts-victim-'), 'victim.txt');
+      writeFileSync(victim, 'keep');
+      writeFileSync(join(fonts, 'Sample.ttc'), collection(SAMPLE));
+      const names = prepareFontFiles(['Sample Sans'], [fonts], cache);
+      expect(names).toHaveLength(2);
+      for (const name of names) {
+        unlinkSync(name);
+        symlinkSync(victim, name);
+      }
+      expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual([]);
+      expect(readFileSync(victim, 'utf8')).toBe('keep');
+    },
+  );
+});
+
 describe('떼어 둔 글꼴 파일', () => {
   it('고른 꼴을 저장소에 쓰고, 다시 부르면 다시 쓰지 않는다', () => {
-    const fonts = mkdtempSync(join(tmpdir(), 'mdv-fonts-src-'));
-    const cache = mkdtempSync(join(tmpdir(), 'mdv-fonts-cache-'));
+    const fonts = tempDir('mdv-fonts-src-');
+    const cache = join(tempDir('mdv-fonts-cache-'), 'new');
     writeFileSync(join(fonts, 'Sample.ttc'), collection(SAMPLE));
     writeFileSync(
       join(fonts, 'Broken.ttc'),
@@ -142,6 +272,8 @@ describe('떼어 둔 글꼴 파일', () => {
     );
     const first = prepareFontFiles(['Sample Sans'], [fonts], cache);
     expect(first).toHaveLength(2);
+    // 새로 만든 저장소는 나만 읽고 쓴다
+    if (process.platform !== 'win32') expect(statSync(cache).mode & 0o777).toBe(0o700);
     expect(readdirSync(cache).filter((f) => f.endsWith('.part'))).toEqual([]);
     const written = first.map((f) => statSync(f).mtimeMs);
     expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual(first);
@@ -159,10 +291,11 @@ describe('떼어 둔 글꼴 파일', () => {
   });
 
   it.runIf(process.platform === 'darwin')(
-    'macOS: 한글 글꼴을 떼어 두고, 떼어 둔 글꼴로 그린 그림은 시스템 글꼴로 그린 것과 같다',
+    'macOS: 한글 글꼴을 떼어 두고, 떼어 둔 글꼴로 그린 글자는 시스템 글꼴로 그린 것과 같다',
     () => {
       const files = pngFontOptions().fontFiles;
       expect(files.some((f) => /AppleSDGothicNeo/.test(f))).toBe(true);
+      for (const file of files) expect(fileChecksum(readFileSync(file))).toBe(0xb1b0afba);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80" font-family="'Apple SD Gothic Neo'" font-size="20"><rect width="300" height="80" fill="white"/><text x="10" y="30">한글 메뉴 Hello</text><text x="10" y="60" font-weight="bold">굵은 설명 World</text></svg>`;
       const system = new Resvg(svg, { font: { loadSystemFonts: true } }).render().pixels;
       const extracted = new Resvg(svg, { font: { loadSystemFonts: false, fontFiles: files } }).render()

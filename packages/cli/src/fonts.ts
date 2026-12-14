@@ -3,21 +3,25 @@
  * 그래서 그리는 시간이 "글자 수 × 글꼴 파일 크기" 를 따른다. macOS 의 한글 글꼴(Apple SD Gothic Neo)은
  * 굵기 18개를 담은 55MB 글꼴 모음(TTC)이라 글자 하나에 약 7ms 가 든다(한글 40줄에 3.7초).
  * 그래서 쓰는 글꼴의 보통 꼴과 굵은 꼴만 모음에서 떼어 임시 폴더에 두고 resvg 에 먼저 준다(한 굵기 약 3MB).
- * 같은 글꼴의 같은 꼴이라 그림은 바이트 단위로 같다. 어떤 실패든 빈 목록을 돌려준다(시스템 글꼴만으로 그림).
+ * 같은 글꼴의 같은 꼴이라, 그 글꼴로 그리는 글자는 바이트 단위로 같다. 다만 지정한 글꼴에 없어 대체 글꼴로 그리는
+ * 글자(전각 Ａ 등)는 고르는 대체 글꼴이 달라질 수 있다. 어떤 실패든 빈 목록을 돌려준다(시스템 글꼴만으로 그림).
  */
+import { randomBytes } from 'node:crypto';
 import {
   closeSync,
-  existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   readSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
+  type Stats,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 
 /** 글꼴 모음 안의 꼴 하나 */
 export interface Face {
@@ -78,9 +82,10 @@ function familyName(read: Read, table: Table): string {
     ) as [number, number, number, number, number, number];
     if (id !== 1 && id !== 16) continue;
     const bytes = data.subarray(strings + offset, strings + offset + length);
-    if (platform === 3 && (encoding === 1 || encoding === 10) && language === 0x409)
-      names.set(`w${id}`, bytes.swap16().toString('utf16le'));
-    else if (platform === 1 && encoding === 0 && language === 0)
+    // 두 기록이 같은 문자열 자리를 가리킬 수 있어 원본을 뒤집지 않고 복사본을 뒤집는다. 홀수 길이는 깨진 기록이다
+    if (platform === 3 && (encoding === 1 || encoding === 10) && language === 0x409) {
+      if (bytes.length % 2 === 0) names.set(`w${id}`, Buffer.from(bytes).swap16().toString('utf16le'));
+    } else if (platform === 1 && encoding === 0 && language === 0)
       names.set(`m${id}`, bytes.toString('latin1'));
   }
   return names.get('w16') ?? names.get('w1') ?? names.get('m16') ?? names.get('m1') ?? '';
@@ -109,7 +114,14 @@ export function collectionFaces(read: Read): Face[] {
   });
 }
 
-/** 모음 안의 꼴 하나를 홀로 선 글꼴 파일(sfnt)로 만든다. 표는 그대로 옮기고 자리만 새로 적는다 */
+/** 파일 전체 체크섬이 맞춰야 하는 값 (OpenType head 표) */
+const CHECKSUM_MAGIC = 0xb1b0afba;
+
+/**
+ * 모음 안의 꼴 하나를 홀로 선 글꼴 파일(sfnt)로 만든다. 표는 그대로 옮기고 자리만 새로 적는다.
+ * 표 자리가 바뀌면 파일 전체 체크섬도 바뀌므로 head 표의 checkSumAdjustment 를 다시 계산한다.
+ * 표별 체크섬은 규격상 이 값을 0으로 두고 계산하므로 그대로 둔다
+ */
 export function extractFace(read: Read, offset: number): Buffer {
   const { header, tables } = tablesAt(read, offset);
   const directory = 12 + tables.length * 16;
@@ -130,6 +142,14 @@ export function extractFace(read: Read, offset: number): Buffer {
     out.writeUInt32BE(table.length, record + 12);
     read(table.offset, table.length).copy(out, placed[i]!);
   });
+  const head = tables.findIndex((table) => table.tag === 'head');
+  if (head >= 0 && tables[head]!.length >= 12) {
+    const adjustment = placed[head]! + 8;
+    out.writeUInt32BE(0, adjustment);
+    let sum = 0;
+    for (let i = 0; i < out.length; i += 4) sum = (sum + out.readUInt32BE(i)) >>> 0;
+    out.writeUInt32BE((CHECKSUM_MAGIC - sum) >>> 0, adjustment);
+  }
   return out;
 }
 
@@ -191,14 +211,58 @@ function collections(dir: string, depth = 0): string[] {
   });
 }
 
-export const FONT_CACHE_DIR = join(tmpdir(), 'mdv-fonts');
+/**
+ * 떼어 둔 글꼴을 둘 폴더. 남이 파일을 심을 수 없게 사용자마다 따로 있는 곳을 쓴다.
+ * macOS 와 Windows 의 임시 폴더는 사용자마다 따로 있다. 리눅스의 임시 폴더(/tmp)는 모든 계정이 함께 쓰므로
+ * 사용자 캐시 폴더($XDG_CACHE_HOME, 없으면 ~/.cache)를 쓴다. XDG 규칙대로 절대 경로가 아닌 값은 무시한다
+ */
+export function fontCacheDir(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+  temp = tmpdir(),
+): string {
+  if (platform === 'darwin' || platform === 'win32') return join(temp, 'mdv-fonts');
+  const xdg = env.XDG_CACHE_HOME;
+  return join(xdg && isAbsolute(xdg) ? xdg : join(home, '.cache'), 'mdv-fonts');
+}
+
+/** 떼어 둔 파일의 형식. 파일 내용을 바꾸면 올려서 옛 파일을 다시 쓰지 않게 한다 (2: 전체 체크섬을 맞춤) */
+const CACHE_FORMAT = 2;
+
+/** 현재 사용자의 것인가. 사용자 번호가 없는 운영체제(Windows)에서는 보지 않는다 */
+const ownedByMe = (stat: Stats): boolean => !process.getuid || stat.uid === process.getuid();
+
+/**
+ * 저장소 폴더를 만들고, 심볼릭 링크가 아닌 내 폴더이며 남이 쓸 수 없는지 확인한다. 아니면 예외를 던진다.
+ * 이미 있던 폴더의 권한은 바꾸지 않는다 (남이 만든 폴더라면 바꿀 수도 없다)
+ */
+function privateDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(dir);
+  if (!stat.isDirectory() || !ownedByMe(stat)) throw new Error(`글꼴 저장소를 쓸 수 없음: ${dir}`);
+  if (process.platform !== 'win32' && (stat.mode & 0o022) !== 0)
+    throw new Error(`글꼴 저장소에 남이 쓸 수 있음: ${dir}`);
+}
+
+/** 떼어 둔 파일이 이미 있는가. 내 일반 파일만 인정한다(링크나 남의 파일은 쓰지도 덮지도 않는다) */
+function cached(path: string): 'yes' | 'no' | 'unusable' {
+  let stat;
+  try {
+    stat = lstatSync(path);
+  } catch {
+    return 'no';
+  }
+  return stat.isFile() && ownedByMe(stat) ? 'yes' : 'unusable';
+}
 
 /**
  * 이름이 families 에 든 글꼴을 글꼴 모음에서 떼어 cacheDir 에 두고 그 경로들을 돌려준다.
  * 떼어 둔 파일은 원본 파일의 크기와 수정 시각으로 이름을 지어 다시 쓴다. 어떤 실패든 빈 목록이다
  */
-export function prepareFontFiles(families: string[], dirs = fontDirs(), cacheDir = FONT_CACHE_DIR): string[] {
+export function prepareFontFiles(families: string[], dirs = fontDirs(), cacheDir = fontCacheDir()): string[] {
   const out: string[] = [];
+  let ready = false;
   for (const file of dirs.flatMap((dir) => collections(dir))) {
     try {
       const stat = statSync(file);
@@ -206,14 +270,29 @@ export function prepareFontFiles(families: string[], dirs = fontDirs(), cacheDir
       try {
         const read = reader(fd);
         for (const face of chooseFaces(collectionFaces(read), families)) {
-          const name = `${basename(file).replace(/[^\w.-]/g, '_')}-${stat.size}-${Math.round(stat.mtimeMs)}-${face.index}.ttf`;
+          if (!ready) {
+            privateDir(cacheDir);
+            ready = true;
+          }
+          const name = `${basename(file).replace(/[^\w.-]/g, '_')}-${stat.size}-${Math.round(stat.mtimeMs)}-${face.index}.v${CACHE_FORMAT}.ttf`;
           const target = join(cacheDir, name);
-          if (!existsSync(target)) {
-            mkdirSync(cacheDir, { recursive: true });
-            // 여러 명령이 함께 돌아도 반쯤 쓴 파일을 읽지 않게, 다른 이름으로 쓴 뒤 바꾼다
-            const partial = `${target}.${process.pid}.part`;
-            writeFileSync(partial, extractFace(read, face.offset));
-            renameSync(partial, target);
+          const state = cached(target);
+          if (state === 'unusable') continue;
+          if (state === 'no') {
+            // 여러 명령이 함께 돌아도 반쯤 쓴 파일을 읽지 않게, 다른 이름으로 쓴 뒤 바꾼다.
+            // 임시 이름은 미리 알 수 없게 하고, 이미 있으면 따라가지 않고 실패한다(wx)
+            const partial = `${target}.${process.pid}-${randomBytes(6).toString('hex')}.part`;
+            try {
+              writeFileSync(partial, extractFace(read, face.offset), { flag: 'wx', mode: 0o600 });
+              renameSync(partial, target);
+            } catch (error) {
+              try {
+                unlinkSync(partial);
+              } catch {
+                // 만들지 못했으면 지울 것도 없다
+              }
+              throw error;
+            }
           }
           out.push(target);
         }
@@ -221,7 +300,7 @@ export function prepareFontFiles(families: string[], dirs = fontDirs(), cacheDir
         closeSync(fd);
       }
     } catch {
-      // 이 파일은 건너뛴다. 시스템 글꼴로 그려진다
+      // 이 파일은 건너뛴다. 시스템 글꼴로 그려진다. 저장소를 쓸 수 없으면 모든 파일이 여기로 온다
     }
   }
   return out;
