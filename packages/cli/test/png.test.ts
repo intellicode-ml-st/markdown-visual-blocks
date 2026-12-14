@@ -110,18 +110,23 @@ describe('PNG 변환의 글꼴', () => {
     30000,
   );
 
-  // ✔️ ❤️ ©️ 는 FE0F 가 붙어도 기호 자체는 보통 글꼴에 있다. 상자(.LastResort)로 그리면 안 된다
-  it.runIf(process.platform === 'darwin').each(['\u2714', '\u2764', '\u00a9'])(
-    '그림 모양 고르기(FE0F)가 붙은 기호 %s 도 FE0F 없는 기호와 같게 그린다',
+  // ✔️ ❤️ ©️ 는 FE0F 가 붙어도 기호 자체는 보통 글꼴에 있다. ⌚ ⚡ ☕ 는 그림 모양이 기본이지만 기호 글꼴에 있다.
+  // 상자(.LastResort)로 그리면 안 된다. 고르기 문자(FE0E, FE0F)가 붙어도 없는 것과 같게 그린다
+  it.runIf(process.platform === 'darwin').each(['\u2714', '\u2764', '\u00a9', '\u231a', '\u26a1', '\u2615'])(
+    '기호 %s 는 실제 기호로 그리고, 고르기 문자가 붙어도 같게 그린다',
     (symbol) => {
-      const dark = (text: string): number => {
-        const one = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" font-family="system-ui, sans-serif" font-size="28"><rect width="120" height="60" fill="white"/><text x="10" y="40">${text}</text></svg>`;
-        const px = new Resvg(preparePngSvg(Resvg, one), { font: pngFontOptions() }).render().pixels;
+      const dark = (text: string, family = 'system-ui, sans-serif', prepare = true): number => {
+        const one = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" font-family="${family}" font-size="28"><rect width="120" height="60" fill="white"/><text x="10" y="40">${text}</text></svg>`;
+        const source = prepare ? preparePngSvg(Resvg, one) : one;
+        const px = new Resvg(source, { font: pngFontOptions() }).render().pixels;
         let n = 0;
         for (let i = 0; i < px.length; i += 4) if (px[i]! < 128) n++;
         return n;
       };
-      expect(dark(`${symbol}\ufe0f`)).toBe(dark(symbol));
+      const plain = dark(symbol);
+      expect(plain).not.toBe(dark(symbol, "'.LastResort'", false));
+      expect(dark(`${symbol}\ufe0f`)).toBe(plain);
+      expect(dark(`${symbol}\ufe0e`)).toBe(plain);
     },
     30000,
   );

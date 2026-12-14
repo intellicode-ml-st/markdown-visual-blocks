@@ -272,6 +272,14 @@ describe('떼어 둔 글꼴 파일', () => {
     );
     const first = prepareFontFiles(['Sample Sans'], [fonts], cache);
     expect(first).toHaveLength(2);
+    // 예전 형식으로 떼어 둔 파일은 지우고, 글꼴 파일이 아닌 것은 남긴다
+    writeFileSync(join(cache, 'Sample.ttc-1-2-0.ttf'), 'old');
+    writeFileSync(join(cache, 'Sample.ttc-1-2-0.v1.ttf'), 'old');
+    writeFileSync(join(cache, 'note.txt'), 'keep');
+    expect(prepareFontFiles(['Sample Sans'], [fonts], cache)).toEqual(first);
+    expect(readdirSync(cache).sort()).toEqual(
+      [...first.map((f) => f.slice(cache.length + 1)), 'note.txt'].sort(),
+    );
     // 새로 만든 저장소는 나만 읽고 쓴다
     if (process.platform !== 'win32') expect(statSync(cache).mode & 0o777).toBe(0o700);
     expect(readdirSync(cache).filter((f) => f.endsWith('.part'))).toEqual([]);

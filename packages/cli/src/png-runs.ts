@@ -22,9 +22,11 @@ export const EMOJI_FONTS = ['.LastResort'];
  * 조각의 종류.
  * - base: svg 의 글꼴(한글 글꼴)로 그린다. 한글, 가나, 한자, 키릴, 그리스, 흔한 문장부호와 기호는 한글 글꼴에 있다
  * - latin: ASCII 가 아닌 라틴 문자(é, ñ, ß 등). macOS 의 한글 글꼴에는 거의 없다
- * - emoji: 그림 모양이 기본인 글자(😀), 키캡, 피부색, 국기. 컬러 이모지 글꼴로만 그릴 수 있어 상자로 그려진다
- * - symbol: 글자 모양이 기본인 기호에 그림 모양 고르기(FE0F)가 붙은 것(✔️ ❤️ ©️). 기호 자체는 보통 글꼴에 있어
- *   대체 글꼴로 실제 기호가 그려진다. 이모지처럼 따로 떼어 재지만 글꼴은 svg 의 것을 따른다
+ * - emoji: 기본 다국어 평면(BMP) 밖의 그림 모양 글자(😀 🔥), 키캡, 피부색, 국기. 컬러 이모지 글꼴로만 그릴 수 있어
+ *   상자로 그려진다
+ * - symbol: BMP 안의 그림 모양 글자(⌚ ⚡ ☕), 그리고 고르기 문자(FE0E, FE0F)가 붙은 기호(✔️ ❤️ ⚡︎).
+ *   기호 자체가 보통 글꼴에 있는 경우가 많아 대체 글꼴로 실제 기호가 그려진다(없으면 상자). 이모지처럼 따로 떼어
+ *   재지만 글꼴은 svg 의 것을 따른다
  */
 type Group = 'base' | 'latin' | 'emoji' | 'symbol';
 
@@ -47,10 +49,16 @@ export interface RunMeasure {
   emoji: boolean;
 }
 
-/** 그림 모양이 기본인 글자, 키캡, 피부색, 국기 글자. ™ © ↔ 같은 글자 모양 기호는 아니다 */
-const EMOJI = /\p{Emoji_Presentation}|\u20e3|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
-/** 그림 모양 고르기(VS16). EMOJI 에 들지 않는 글자 묶음에 붙어 있으면 symbol 이다 */
-const VS16 = /\ufe0f/u;
+/**
+ * BMP 밖의 그림 모양 글자, 키캡, 피부색, 국기 글자. macOS 의 시스템 글꼴에서 BMP 밖의 그림 모양 글자는 모두
+ * 컬러 이모지 글꼴에만 있다(전수 조사). BMP 안의 것은 ⌚ ⚡ ☕ 처럼 기호 글꼴에 있는 것이 섞여 있어 넣지 않는다
+ */
+const PICTURE = /\p{Emoji_Presentation}/u;
+const EMOJI_MARK = /\u20e3|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
+const isEmoji = (grapheme: string): boolean =>
+  EMOJI_MARK.test(grapheme) || [...grapheme].some((ch) => ch.codePointAt(0)! > 0xffff && PICTURE.test(ch));
+/** BMP 안의 그림 모양 글자와 고르기 문자(VS15 글자 모양, VS16 그림 모양). 이모지가 아니면 symbol 이다 */
+const SYMBOL = /\p{Emoji_Presentation}|\ufe0e|\ufe0f/u;
 const LATIN = /\p{Script=Latin}/u;
 const ASCII = /^[ -~]$/;
 
@@ -58,8 +66,8 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** 글자 묶음(grapheme) 하나의 종류. ASCII 한 글자는 neutral: 이웃 조각에 붙는다 */
 function groupOf(grapheme: string): Group | 'neutral' {
-  if (EMOJI.test(grapheme)) return 'emoji';
-  if (VS16.test(grapheme)) return 'symbol';
+  if (isEmoji(grapheme)) return 'emoji';
+  if (SYMBOL.test(grapheme)) return 'symbol';
   if (ASCII.test(grapheme)) return 'neutral';
   // 분해형 악센트(e + 결합 문자)처럼 ASCII 바탕에 결합 문자가 붙은 것도 라틴이다
   const base = String.fromCodePoint(grapheme.codePointAt(0)!);

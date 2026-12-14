@@ -82,7 +82,13 @@ describe('글자 종류별 조각', () => {
       ['\u00a9\ufe0f', 'symbol'],
       ['\u{1f600}', 'emoji'],
     ]);
-    // 이음(ZWJ) 묶음에 그림 모양이 기본인 글자(🔥)가 있으면 이모지다
+    // BMP 안의 그림 모양 글자는 기호 글꼴에 있는 것이 섞여 있어 기호 조각이다. 글자 모양 고르기(FE0E)도 같다
+    expect(groups('\u231a\u26a1\u2615 \u26a1\ufe0e')).toEqual([
+      ['\u231a\u26a1\u2615', 'symbol'],
+      [' ', 'base'],
+      ['\u26a1\ufe0e', 'symbol'],
+    ]);
+    // 이음(ZWJ) 묶음에 BMP 밖의 그림 모양 글자(🔥)가 있으면 이모지다
     expect(groups('\u2764\ufe0f\u200d\u{1f525}')).toEqual([['\u2764\ufe0f\u200d\u{1f525}', 'emoji']]);
   });
 });

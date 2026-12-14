@@ -245,6 +245,20 @@ function privateDir(dir: string): void {
     throw new Error(`글꼴 저장소에 남이 쓸 수 있음: ${dir}`);
 }
 
+/** 다른 형식 번호(또는 번호 없는 첫 형식)로 떼어 둔 내 파일을 지운다. 지우지 못한 것은 그대로 둔다 */
+function removeOldFormats(dir: string): void {
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.ttf') || name.endsWith(`.v${CACHE_FORMAT}.ttf`)) continue;
+    const path = join(dir, name);
+    try {
+      const stat = lstatSync(path);
+      if (stat.isFile() && ownedByMe(stat)) unlinkSync(path);
+    } catch {
+      // 다른 명령이 먼저 지웠을 수 있다
+    }
+  }
+}
+
 /** 떼어 둔 파일이 이미 있는가. 내 일반 파일만 인정한다(링크나 남의 파일은 쓰지도 덮지도 않는다) */
 function cached(path: string): 'yes' | 'no' | 'unusable' {
   let stat;
@@ -273,6 +287,7 @@ export function prepareFontFiles(families: string[], dirs = fontDirs(), cacheDir
           if (!ready) {
             privateDir(cacheDir);
             ready = true;
+            removeOldFormats(cacheDir);
           }
           const name = `${basename(file).replace(/[^\w.-]/g, '_')}-${stat.size}-${Math.round(stat.mtimeMs)}-${face.index}.v${CACHE_FORMAT}.ttf`;
           const target = join(cacheDir, name);
