@@ -94,7 +94,11 @@ table {head: 2, side: 1, widths: 20% * * * *}
 
 ## 설치
 
-아직 마켓플레이스에 올리지 않았습니다. 저장소를 받아 직접 만듭니다. Node.js가 필요합니다.
+아직 마켓플레이스에 올리지 않았습니다. 저장소를 받아 직접 만듭니다. **Node.js 26**이 필요합니다.
+
+- 만드는 데 쓰는 개발 도구(시험, 코드 점검, 의존 규칙 검사 등)가 모두 지원하는 가장 높은 안정판으로 통일했습니다.
+- 다른 판에서는 `npm install`이 멈춥니다(`.npmrc`의 `engine-strict`).
+- nvm 같은 판 관리 도구를 쓰면 저장소의 `.nvmrc`를 보고 26을 고릅니다(`nvm use`).
 
 ```sh
 git clone https://github.com/intellicode-ml-st/markdown-visual-blocks.git
