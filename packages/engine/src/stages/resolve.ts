@@ -7,27 +7,11 @@ import { parseAmounts } from '../attrs';
 import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
 import type { AstNode, ParsedBlock, SourceValue } from '../model';
-import { MAX_DEPTH, type MessageCode } from '../tables';
+import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
+import { closest } from '../suggest';
 import { makeWarning } from '../warn';
 
 const PLACEHOLDER = /^\$(\S+)$/;
-
-/** 설정 블록에 적을 수 있는 키. 문서의 모든 블록에 기본으로 깔린다 */
-const CONFIG_KEYS = new Set([
-  'font-size',
-  'gap',
-  'padding',
-  'fill',
-  'stroke',
-  'border',
-  'color',
-  'overflow',
-  'align',
-  'divider',
-  'arrange',
-  'background',
-  'font-weight',
-]);
 
 /** 조각을 쓰는 줄의 종류 이름. 해석 단계가 만들고 여기서 조각으로 바꾼다 */
 const USE_KIND = 'use';
@@ -129,8 +113,9 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
       line: number,
       arg = '',
       severity: 'recoverable' | 'fatal' = 'recoverable',
+      suggestion?: string,
     ): void => {
-      warnings.push(makeWarning(code, line, arg, severity));
+      warnings.push(makeWarning(code, line, arg, severity, suggestion));
     };
 
     const depends = new Set<string>();
@@ -152,7 +137,13 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
         const outer = local ? undefined : definitions.get(name);
         const key = local ? `${trail[0] ?? ''}/${name}` : `doc/${name}`;
         if (!local && (!outer || outer.fatal)) {
-          warn('unknown-part', node.line, name);
+          warn(
+            'unknown-part',
+            node.line,
+            name,
+            'recoverable',
+            closest(name, [...Object.keys(parts ?? {}), ...definitions.keys()]),
+          );
           return [];
         }
         if (trail.includes(key)) {
@@ -258,7 +249,15 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     }
     if (block.role === 'config') {
       if (block !== config) warn('duplicate-config', block.line);
-      else for (const key of unknownKeys) warn('unknown-attr', key.line, key.value);
+      else
+        for (const key of unknownKeys)
+          warn(
+            'unknown-attr',
+            key.line,
+            key.value,
+            'recoverable',
+            closest(key.value, [...CONFIG_KEYS, 'hide']),
+          );
       return { ...block, warnings };
     }
     if (block.role !== 'draw' && block.role !== 'use') return block;
@@ -271,7 +270,13 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     if (block.role === 'use') {
       definition = block.refName === undefined ? undefined : definitions.get(block.refName);
       if (!definition) {
-        warn('unknown-define', block.line, block.refName, 'fatal');
+        warn(
+          'unknown-define',
+          block.line,
+          block.refName,
+          'fatal',
+          closest(block.refName ?? '', definitions.keys()),
+        );
         return { ...block, warnings, fatal: true };
       }
       if (definition.fatal) {

@@ -15,7 +15,8 @@ import type {
   SourceValue,
   Warning,
 } from '../model';
-import { MAX_DEPTH, type MessageCode } from '../tables';
+import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
+import { attributeHint, closest } from '../suggest';
 import { makeWarning } from '../warn';
 
 const TEXT_FENCE = '"""';
@@ -81,6 +82,7 @@ export function parse(
   shared: SharedStyles = {},
   fragment = false,
 ): ParsedBlock {
+  const objectKeys = [...COMMON_ATTRS, 'id', 'size', 'each', 'widths'];
   const warnings: Warning[] = [];
   const result: ParsedBlock = {
     id: block.id,
@@ -98,8 +100,9 @@ export function parse(
     line: number,
     arg = '',
     severity: Warning['severity'] = 'recoverable',
+    suggestion?: string,
   ): void => {
-    warnings.push(makeWarning(code, line, arg, severity));
+    warnings.push(makeWarning(code, line, arg, severity, suggestion));
     if (severity === 'fatal') result.fatal = true;
   };
 
@@ -164,7 +167,7 @@ export function parse(
       if (piece === '') continue;
       const match = ATTRIBUTE.exec(piece);
       if (!match) {
-        warn('bad-attr', line, piece);
+        warn('bad-attr', line, piece, 'recoverable', attributeHint(piece, objectKeys));
         continue;
       }
       into[match[1]!] = { value: (match[2] ?? '').trim(), line };
@@ -217,7 +220,13 @@ export function parse(
       } else if (attribute && l.indent === 0) {
         result.attrs[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
       } else {
-        warn('bad-config-line', l.line, l.text);
+        warn(
+          'bad-config-line',
+          l.line,
+          l.text,
+          'recoverable',
+          attributeHint(l.text, [...CONFIG_KEYS, 'hide']),
+        );
       }
     }
     return result;
@@ -326,7 +335,7 @@ export function parse(
     else if (openStyle) {
       const attribute = ATTRIBUTE.exec(l.text);
       if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
-      else warn('bad-attr', l.line, l.text);
+      else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, objectKeys));
       continue;
     }
     const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
@@ -445,7 +454,18 @@ export function parse(
         result.connections.push(connection);
         continue;
       }
-      warn('unknown-line', l.line, head);
+      const choices = [...registry.names(), USE_KIND];
+      if (l.indent === 0) {
+        choices.push('style', 'define');
+        if (l === first && !fragment) {
+          choices.push('config');
+          if (meaningful === 1) choices.push('/help');
+        }
+      }
+      const hint =
+        attributeHint(l.text, l.indent ? objectKeys : [...COMMON_ATTRS, ...BLOCK_ATTRS]) ??
+        closest(head, choices);
+      warn('unknown-line', l.line, head, 'recoverable', hint);
       skipDeeperThan = l.indent;
       continue;
     }
@@ -584,6 +604,7 @@ export function parse(
     });
     const at = siblings.indexOf(node);
     if (replaced && at >= 0) {
+      if (replaced !== node) replaced.sourceKind = node.kind;
       siblings[at] = replaced;
       // 줄에 적은 .스타일은 바뀐 오브젝트가 이어받는다
       const carried = applied.get(node);
@@ -597,7 +618,7 @@ export function parse(
     for (const name of list) {
       const style = styles.get(name);
       if (style) Object.assign(merged, style);
-      else warn('unknown-style', line, name);
+      else warn('unknown-style', line, name, 'recoverable', closest(name, styles.keys()));
     }
     return merged;
   };

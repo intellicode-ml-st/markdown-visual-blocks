@@ -26,10 +26,17 @@ interface Cell {
 const DEFINITION = /^([^\s:|][^:|]*?)\s*:\s*(.*)$/;
 const PLACEHOLDER = /^\$(\S+)$/;
 const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
-/** 표가 스스로 쓰는 속성. 나머지는 바깥 틀에 넘긴다 */
 /** 칸에 넣은 오브젝트의 기본 여백 */
 const CELL_PADDING = '8 12';
-const OWN = new Set(['head', 'side', 'widths', 'aligns', 'head-style', 'padding', 'divider', 'align']);
+/** 표가 스스로 쓰는 속성. 나머지는 바깥 틀에 넘긴다 */
+const attributeExamples = {
+  head: '1',
+  side: '1',
+  widths: '30% *',
+  aligns: 'left right',
+  'head-style': 'accent',
+};
+const OWN = new Set([...Object.keys(attributeExamples), 'padding', 'divider', 'align']);
 
 function splitRow(line: string): string[] {
   let body = line.trim().slice(1);
@@ -309,5 +316,6 @@ export const table: KindDefinition = {
   expand,
   anchor: rectAnchor,
   draw: () => '',
+  attributeExamples,
   helpExample: 'table {head: 1}\n  | 항목 | 값 |\n  | 응답 시간 | 0.42초 |',
 };

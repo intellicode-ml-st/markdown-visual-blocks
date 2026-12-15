@@ -93,6 +93,14 @@ export const host = {
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   panels: [] as FakePanel[],
   documents: [] as FakeDocument[],
+  completions: undefined as
+    | {
+        provideCompletionItems(
+          document: FakeDocument,
+          position: { line: number; character: number },
+        ): CompletionItem[] | undefined;
+      }
+    | undefined,
   diagnostics: new Map<string, Diagnostic[]>(),
   activeTextEditor: undefined as { document: FakeDocument } | undefined,
   /**
@@ -148,6 +156,7 @@ export const host = {
     this.commands.clear();
     this.panels = [];
     this.documents = [];
+    this.completions = undefined;
     this.diagnostics.clear();
     this.activeTextEditor = undefined;
     this.panelSide = undefined;
@@ -247,7 +256,31 @@ export const commands = {
   },
 };
 
+export const CompletionItemKind = { Keyword: 13, Property: 9, Value: 12 };
+export class Range {
+  constructor(
+    readonly line: number,
+    readonly start: number,
+    readonly endLine: number,
+    readonly end: number,
+  ) {}
+}
+export class CompletionItem {
+  constructor(
+    readonly label: string,
+    readonly kind: number,
+  ) {}
+}
+
 export const languages = {
+  registerCompletionItemProvider: (_selector: string[], provider: typeof host.completions) => {
+    host.completions = provider;
+    return {
+      dispose: () => {
+        host.completions = undefined;
+      },
+    };
+  },
   createDiagnosticCollection: () => ({
     set: (uri: Uri, list: Diagnostic[]) => host.diagnostics.set(uri.path, list),
     delete: (uri: Uri) => host.diagnostics.delete(uri.path),

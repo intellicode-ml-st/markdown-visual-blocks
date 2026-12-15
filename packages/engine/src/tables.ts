@@ -70,6 +70,66 @@ export interface Palette {
   background: string;
 }
 
+export const ALIGNS = ['left', 'center', 'right'] as const;
+export const OVERFLOWS = ['clip', 'grow'] as const;
+export const ARRANGES = ['pack', 'split'] as const;
+export const WEIGHTS = ['normal', 'bold'] as const;
+export const BORDERS = ['solid', 'dashed', 'dotted', 'none'] as const;
+/** 어느 오브젝트에나 적을 수 있는 속성 */
+export const COMMON_ATTRS = new Set([
+  'width',
+  'height',
+  'padding',
+  'gap',
+  'font-size',
+  'align',
+  'overflow',
+  'arrange',
+  'fill',
+  'stroke',
+  'border',
+  'color',
+  'divider',
+  'font-weight',
+]);
+/** 블록 전체에만 적는 속성 */
+export const BLOCK_ATTRS = ['title', 'ratio', 'background', 'hide'];
+
+/** 설정 블록에 적을 수 있는 키. 문서의 모든 블록에 기본으로 깔린다 */
+export const CONFIG_KEYS = new Set([
+  'font-size',
+  'gap',
+  'padding',
+  'fill',
+  'stroke',
+  'border',
+  'color',
+  'overflow',
+  'align',
+  'divider',
+  'arrange',
+  'background',
+  'font-weight',
+]);
+
+export const HIDE_VALUES = ['yes', 'true', 'no', 'false'];
+export const COLOR_VALUES = [...Object.keys(COLORS), 'none'];
+export const ATTRIBUTE_CHOICES: Readonly<Record<string, readonly string[]>> = {
+  align: ALIGNS,
+  overflow: OVERFLOWS,
+  arrange: ARRANGES,
+  'font-weight': WEIGHTS,
+  border: BORDERS,
+  divider: BORDERS,
+  hide: HIDE_VALUES,
+  color: COLOR_VALUES,
+  background: COLOR_VALUES,
+  stroke: COLOR_VALUES,
+  fill: COLOR_VALUES,
+};
+
+export const hintText = (suggestion: string) => ` 힌트: "${suggestion}"`;
+
 /**
  * 진단 문구. 도구가 낸 메시지임이 드러나도록 번호와 함께 표시한다 (formatWarning).
  * 문구는 사실만 적는다: 무엇이 잘못됐는가, 도구가 어떻게 처리했는가.

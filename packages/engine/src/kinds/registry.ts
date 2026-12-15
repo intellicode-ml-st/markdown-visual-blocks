@@ -86,8 +86,20 @@ export interface KindDefinition {
   /** 연결선이 닿는 가장자리 위의 점 */
   anchor(box: Box, toward: Point): Point;
   draw(placed: PlacedNode, ctx: DrawContext): string;
+  /** 이 종류가 직접 읽는 속성의 값 예시 */
+  attributeExamples?: Readonly<Record<string, string>>;
   /** /help 와 종류별 예제 검사에 쓴다 */
   helpExample: string;
+}
+
+// 해석·채우기 단계에서 처리한 속성도 원문을 쓰거나 오타를 고칠 때는 후보에 포함한다.
+export function objectAttributes(def?: KindDefinition): string[] {
+  return [
+    'id',
+    'size',
+    ...(def?.flow ? ['each', 'widths'] : []),
+    ...Object.keys(def?.attributeExamples ?? {}),
+  ];
 }
 
 export class KindRegistry {
