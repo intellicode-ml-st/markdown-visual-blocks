@@ -27,6 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { composePage, examplesOf, pageFingerprint } from './compose.mts';
 import { outsideInputs } from './inputs.mts';
+import { introSource } from './intro.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
@@ -126,10 +127,18 @@ try {
 
   const notice = notices.noticeComment(page.metafile, { cwd: work });
   const syntax = readFileSync(join(work, 'docs', 'guide', 'syntax.md'), 'utf8');
+  let intro;
+  try {
+    intro = introSource(readFileSync(join(work, 'README.md'), 'utf8'));
+  } catch (error) {
+    throw new Stop(error instanceof Error ? error.message : String(error));
+  }
+  for (const src of intro.dropped) console.warn(`소개 쪽에서 artifact 가 열지 못하는 그림을 뺐다: ${src}`);
   const parts = {
     tag,
     banner: own.sourceBanner(tag),
     style: readFileSync(join(work, 'tools', 'guide', 'style.css'), 'utf8'),
+    intro: renderGuide(intro.text),
     syntax: renderGuide(syntax),
     usage: renderGuide(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8')),
     examples: examplesOf(syntax),

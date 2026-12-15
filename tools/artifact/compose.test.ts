@@ -26,6 +26,9 @@ const PARTS: PageParts = {
   tag: TAG,
   banner: `/*! MD Visual Block ${TAG} | GPL-3.0-only | 소스: ${SOURCE} */`,
   style: 'body { margin: 0; }',
+  intro: part(
+    '<h1>이름</h1><p><strong>한 줄 설명</strong></p><h2 id="h-1">가</h2><p><a href="LICENSE">라이선스</a></p><h2 id="h-2">나</h2>',
+  ),
   syntax: part('<h2 id="h-1">가</h2><p><a href="playground.html">플레이그라운드</a></p><h2 id="h-2">나</h2>'),
   usage: part(
     '<h2 id="h-1">가</h2><p><a href="syntax.html">문법 가이드</a>, <a href="syntax.html#h-2">나</a></p><h2 id="h-2">나</h2>',
@@ -73,7 +76,7 @@ describe('한 페이지 합치기', () => {
     }
   });
 
-  it('두 가이드의 제목 id 가 겹치지 않고, 쪽 안 링크는 모두 있는 곳을 가리킨다', () => {
+  it('소개와 두 가이드의 제목 id 가 겹치지 않고, 쪽 안 링크는 모두 있는 곳을 가리킨다', () => {
     const all = ids(html);
     expect(new Set(all).size).toBe(all.length);
     for (const target of hashLinks(html)) {
@@ -81,10 +84,42 @@ describe('한 페이지 합치기', () => {
     }
   });
 
-  it('플레이그라운드가 처음 보이고 두 가이드는 숨어 있다', () => {
-    expect(html).toMatch(/<section id="playground">/);
+  it('소개가 처음 보이고 나머지 쪽은 숨어 있다', () => {
+    expect(html).toMatch(/<section id="intro">/);
+    expect(html).toMatch(/<section id="playground" hidden>/);
     expect(html).toMatch(/<section id="syntax" hidden>/);
     expect(html).toMatch(/<section id="usage" hidden>/);
+  });
+
+  it('소개의 한 줄 설명 바로 뒤에 바로 써 보기, 문법 가이드, 설치 방법 단추가 있다', () => {
+    const intro = /<section id="intro">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
+    expect(intro).toMatch(
+      /한 줄 설명<\/strong><\/p>\s*<div class="cta" role="navigation"[^>]*><a href="#playground">바로 써 보기<\/a><a href="#syntax">문법 가이드<\/a><a href="#usage">설치 방법<\/a><\/div>/,
+    );
+  });
+
+  it('직접 고쳐 보기 단추(늘 보인다)가 원문 첫 줄을 가리지 않게 원문 위에 자리를 둔다', () => {
+    expect(html).toMatch(/\.mdv-source:has\(> \.try\) > pre \{[^}]*padding-top: \d+px/);
+  });
+
+  it('설치 방법 단추는 사용 가이드의 설치 제목으로 간다', () => {
+    const withInstall = composePage({
+      ...PARTS,
+      usage: {
+        body: '<h2 id="h-1">가</h2><h2 id="h-2">2. 설치와 띄우기</h2>',
+        headings: [
+          { level: 2, text: '가', id: 'h-1' },
+          { level: 2, text: '2. 설치와 띄우기', id: 'h-2' },
+        ],
+      },
+    });
+    expect(withInstall).toContain('<a href="#usage-h-2">설치 방법</a>');
+  });
+
+  it('소개의 상대 링크는 그 판의 GitHub 주소로 간다', () => {
+    expect(html).toContain(
+      `href="https://github.com/intellicode-ml-st/markdown-visual-blocks/blob/${TAG}/LICENSE"`,
+    );
   });
 
   it('고지 글은 HTML 로 해석되지 않게 넣는다', () => {

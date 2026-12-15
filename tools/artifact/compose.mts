@@ -9,7 +9,8 @@
  */
 import { createHash } from 'node:crypto';
 import { inlineScript } from '../guide/inline-script.mts';
-import { IDS, PAGES } from './ids.mts';
+import { IDS, PAGES, REPO_URL, type PageName } from './ids.mts';
+import { absoluteLinks } from './intro.mts';
 
 export interface Heading {
   level: number;
@@ -32,6 +33,8 @@ export interface PageParts {
   banner: string;
   /** 가이드의 style.css */
   style: string;
+  /** 태그 README 의 앞부분을 그린 것 (intro.mts 의 introSource) */
+  intro: GuidePart;
   syntax: GuidePart;
   usage: GuidePart;
   /** 플레이그라운드의 예제 목록 */
@@ -44,16 +47,16 @@ export interface PageParts {
   noticeText: string;
 }
 
-const REPO_URL = 'https://github.com/intellicode-ml-st/markdown-visual-blocks';
 /** 창 제목이자 artifact 제목. 사용자가 저장소 이름으로 정했다. 서버가 artifact 제목에 맞춰 이 요소를 고쳐 쓰므로 같게 둔다 */
 const TITLE = 'markdown-visual-blocks';
 /** 위 막대에 보이는 이름. 가이드 본문이 쓰는 이름 */
 const BRAND = 'MD 비주얼 블록';
 const SEARCH =
-  'MD 비주얼 블록의 문법 가이드, 사용 가이드, 플레이그라운드를 한 페이지에 모은 문서입니다. ' +
+  'MD 비주얼 블록의 소개, 문법 가이드, 사용 가이드, 플레이그라운드를 한 페이지에 모은 문서입니다. ' +
   '왼쪽에 블록 문법을 적으면 오른쪽에 그림이 바로 그려지고, 예제를 불러와 고치거나 변환한 HTML 을 복사할 수 있습니다. ' +
   'Markdown 코드 블록으로 상자, 표, 흐름 그림을 그리는 도구의 설명서이자 연습장입니다.';
-const PAGE_TITLES: Record<(typeof PAGES)[number], string> = {
+const PAGE_TITLES: Record<PageName, string> = {
+  intro: '소개',
   playground: '플레이그라운드',
   syntax: '문법 가이드',
   usage: '사용 가이드',
@@ -81,7 +84,7 @@ export function examplesOf(markdown: string): Example[] {
 }
 
 /** 제목 id 와 그것을 가리키는 쪽 안 링크에 쪽 이름을 붙인다 */
-export function prefixIds(part: GuidePart, page: 'syntax' | 'usage'): GuidePart {
+export function prefixIds(part: GuidePart, page: Exclude<PageName, 'playground'>): GuidePart {
   return {
     body: part.body
       .replace(/ id="(h-\d+)"/g, ` id="${page}-$1"`)
@@ -126,6 +129,13 @@ header.top .tab[aria-current='page'] { background: var(--accent); border-color: 
   position: sticky; top: var(--top); width: auto; height: calc(100vh - var(--top)); box-sizing: border-box;
 }
 :is(#syntax, #usage) > main { margin-left: 0; }
+#intro > main { margin: 0 auto; max-width: 960px; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 26px; }
+.cta a {
+  display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px;
+  border: 1px solid var(--line); border-radius: 8px; color: var(--fg); text-decoration: none; font-weight: 600;
+}
+.cta a:first-child { background: var(--accent); border-color: var(--accent); color: #fff; }
 #playground { display: flex; flex-direction: column; height: calc(100vh - var(--top)); }
 #playground .pg-panes { flex: 1; min-height: 360px; }
 #pg-result { border-top: 1px solid var(--line); padding: 8px 14px 12px; }
@@ -137,6 +147,8 @@ header.top .tab[aria-current='page'] { background: var(--accent); border-color: 
   font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .mdv-source .try { opacity: 1; font: inherit; font-size: 12px; color: var(--fg); cursor: pointer; }
+/* 가이드는 단추를 마우스를 올릴 때만 보여 원문 위에 겹쳐도 됐다. 여기서는 늘 보이므로 원문 위에 자리를 둔다 */
+.mdv-source:has(> .try) > pre { padding-top: 34px; }
 footer.site { border-top: 1px solid var(--line); padding: 16px 20px 40px; color: var(--muted); font-size: 13px; }
 footer.site a { color: var(--accent); overflow-wrap: anywhere; }
 footer.site pre { white-space: pre-wrap; max-height: 320px; overflow: auto; background: var(--soft); padding: 10px; }
@@ -159,6 +171,21 @@ function guideSection(page: 'syntax' | 'usage', part: GuidePart): string {
 </section>`;
 }
 
+/** 소개 쪽. 한 줄 설명(첫 문단) 바로 뒤에 세 쪽으로 가는 단추를 둔다 */
+function introSection(parts: PageParts): string {
+  const body = absoluteLinks(prefixIds(parts.intro, 'intro').body, parts.tag);
+  const install = prefixIds(parts.usage, 'usage').headings.find((h) => h.text.includes('설치'));
+  const cta =
+    // nav 로 두면 가이드의 nav(목차 막대) 모양을 물려받는다
+    `<div class="cta" role="navigation" aria-label="바로 가기"><a href="#playground">바로 써 보기</a>` +
+    `<a href="#syntax">문법 가이드</a><a href="#${install?.id ?? 'usage'}">설치 방법</a></div>`;
+  const at = body.indexOf('</p>');
+  const withCta = at < 0 ? cta + body : body.slice(0, at + 4) + cta + body.slice(at + 4);
+  return `<section id="intro">
+<main class="doc">${withCta}</main>
+</section>`;
+}
+
 /** mark: 머리에 적을 판과 지문. 지문을 잴 때는 빈 글로 그린다 */
 function render(parts: PageParts, mark: string): string {
   const source = `${REPO_URL}/tree/${parts.tag}`;
@@ -177,7 +204,8 @@ function render(parts: PageParts, mark: string): string {
 </head>
 <body>
 <header class="top"><div class="brand">${BRAND}</div><div class="tabs">${tabs}</div></header>
-<section id="playground">
+${introSection(parts)}
+<section id="playground" hidden>
 <div class="pg-bar">
 <select id="${IDS.picker}" aria-label="예제"><option value="">예제 불러오기…</option></select>
 <button id="${IDS.copy}" type="button">내용 복사</button>

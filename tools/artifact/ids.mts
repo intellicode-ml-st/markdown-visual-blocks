@@ -4,8 +4,11 @@
  */
 
 /** 주소 이름(#playground 등)이자 구역의 id. 맨 앞이 처음 보이는 쪽이다 */
-export const PAGES = ['playground', 'syntax', 'usage'] as const;
+export const PAGES = ['intro', 'playground', 'syntax', 'usage'] as const;
 export type PageName = (typeof PAGES)[number];
+
+/** 저장소 주소. 바닥의 소스 링크와 소개 쪽의 상대 링크가 쓴다 */
+export const REPO_URL = 'https://github.com/intellicode-ml-st/markdown-visual-blocks';
 
 /** 플레이그라운드 요소의 id */
 export const IDS = {

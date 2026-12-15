@@ -152,15 +152,15 @@ export function startApp(doc: Document): () => void {
     } catch {
       // 깨진 주소는 첫 쪽으로 본다
     }
-    if (isPage(name)) {
-      // 탭은 숨은 구역을 가리키는 링크라 브라우저가 스크롤하지 않는다. 앞 쪽의 위치에 남지 않게 맨 위로
-      show(name);
+    const target = name && !isPage(name) ? doc.getElementById(name) : null;
+    const page = target?.closest('section')?.id ?? '';
+    if (!target || !isPage(page)) {
+      // 쪽 이름이 아니면(모르는 주소, 빈 주소) 첫 쪽. 탭은 숨은 구역을 가리키는 링크라 브라우저가
+      // 스크롤하지 않으므로, 앞 쪽의 위치에 남지 않게 맨 위로 올린다
+      show(isPage(name) ? name : PAGES[0]);
       win.scrollTo?.(0, 0);
       return;
     }
-    const target = name ? doc.getElementById(name) : null;
-    const page = target?.closest('section')?.id ?? '';
-    if (!target || !isPage(page)) return show('playground');
     show(page);
     target.scrollIntoView?.();
   }

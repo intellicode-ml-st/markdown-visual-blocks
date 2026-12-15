@@ -10,10 +10,14 @@ const BLOCK =
   '<div class="mdv-block" data-mdv-id="b1" data-mdv-line="1" data-mdv-source="box 가">' +
   '<div class="mdv-source"><pre><code>box 가</code></pre></div><div class="mdv-fragments" hidden></div></div>';
 
+/** 소개 쪽의 예시 블록 (가이드의 블록과 id 가 다르다) */
+const INTRO_BLOCK = BLOCK.replace('data-mdv-id="b1"', 'data-mdv-id="i1"');
+
 const PARTS: PageParts = {
   tag: '0.1.0-rc.1',
   banner: '',
   style: '',
+  intro: { body: `<h1>이름</h1><p>한 줄</p>${INTRO_BLOCK}`, headings: [] },
   syntax: { body: `<h2 id="h-2">가</h2>${BLOCK}`, headings: [{ level: 2, text: '가', id: 'h-2' }] },
   usage: { body: '<h2 id="h-1">쓰기</h2>', headings: [{ level: 2, text: '쓰기', id: 'h-1' }] },
   examples: [{ label: '첫 예제', source: 'box 첫' }],
@@ -61,11 +65,11 @@ afterEach(() => {
 });
 
 describe('쪽 고르기', () => {
-  it('주소가 없으면 플레이그라운드', () => {
+  it('주소가 없으면 소개', () => {
     start();
-    expect(visible()).toEqual(['playground']);
-    expect(document.querySelector('a.tab[href="#playground"]')?.getAttribute('aria-current')).toBe('page');
-    expect(document.querySelector('a.tab[href="#syntax"]')?.hasAttribute('aria-current')).toBe(false);
+    expect(visible()).toEqual(['intro']);
+    expect(document.querySelector('a.tab[href="#intro"]')?.getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('a.tab[href="#playground"]')?.hasAttribute('aria-current')).toBe(false);
   });
 
   it('#syntax 이면 문법 쪽만', () => {
@@ -88,11 +92,11 @@ describe('쪽 고르기', () => {
     expect(visible()).toEqual(['syntax']);
   });
 
-  it('모르는 주소는 플레이그라운드', () => {
+  it('모르는 주소는 소개', () => {
     for (const hash of ['', 'nope', '%E0%A4%A']) {
       start('usage');
       go(hash);
-      expect(visible(), hash).toEqual(['playground']);
+      expect(visible(), hash).toEqual(['intro']);
       stop?.();
     }
   });
@@ -104,6 +108,12 @@ describe('그리기', () => {
     expect($('syntax').querySelector('.mdv-view')).toBeNull();
     go('syntax');
     expect($('syntax').querySelector('.mdv-view')).not.toBeNull();
+  });
+
+  it('처음 보이는 소개 쪽의 예시도 그리고, 직접 고쳐 보기를 붙인다', () => {
+    start();
+    expect($('intro').querySelector('.mdv-view')).not.toBeNull();
+    expect($('intro').querySelectorAll('.try')).toHaveLength(1);
   });
 
   it('직접 고쳐 보기: 같은 페이지 안에서 플레이그라운드로 그 예제를 연다', () => {
