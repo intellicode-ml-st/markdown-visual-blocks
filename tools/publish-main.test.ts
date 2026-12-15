@@ -31,6 +31,15 @@ describe('publish:main --tag', () => {
     expect(git(origin, 'tag', '-l', '--format=%(contents)', '0.0.1')).toBe('첫 예비판\n\n- 무엇이 바뀌었나');
   }, 60_000);
 
+  it('태그까지 올리면 다음 단계(artifact 갱신)를 안내하고, 미리보기에서는 안내하지 않는다', () => {
+    const preview = publish(fixture('0.0.1').work, '--tag');
+    expect(preview.status, preview.stderr).toBe(0);
+    expect(preview.stdout).not.toMatch(/npm run artifact/);
+    const pushed = publish(fixture('0.0.1').work, '--push', '--tag');
+    expect(pushed.status, pushed.stderr).toBe(0);
+    expect(pushed.stdout).toMatch(/다음: npm run artifact 로 이 판의 페이지를 만들고 artifact 를 갱신한다/);
+  }, 60_000);
+
   it('주석의 # 줄(Markdown 제목, #42 같은 이슈 번호)을 지우지 않는다', () => {
     const { base, origin, work } = fixture('0.0.1');
     const notes = join(base, 'notes.md');
