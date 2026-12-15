@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  ENGINE_SOURCE,
   VERSION_FILES,
   compareVersions,
   isReleaseVersion,
@@ -32,7 +33,7 @@ afterEach(() => {
 function copyFixture(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mdv-versions-')));
   dirs.push(dir);
-  for (const file of [...VERSION_FILES, 'package-lock.json']) {
+  for (const file of [...VERSION_FILES, ENGINE_SOURCE, 'package-lock.json']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     copyFileSync(join(REPO, file), join(dir, file));
   }
@@ -76,8 +77,11 @@ describe('판 비교', () => {
 describe('저장소', () => {
   it('일곱 곳과 잠금 파일의 판이 모두 같다', () => {
     expect(isReleaseVersion(projectVersion(REPO))).toBe(true);
-    expect(readVersions(REPO).size).toBe(13);
+    expect(readVersions(REPO).size).toBe(14);
   });
+
+  it('엔진이 SVG 에 적는 판(ENGINE_VERSION)도 저장소의 판과 같다', () =>
+    expect(readVersions(REPO).get(ENGINE_SOURCE)).toBe(projectVersion(REPO)));
 });
 
 describe('판 바꾸기', () => {
@@ -87,6 +91,26 @@ describe('판 바꾸기', () => {
     expect(projectVersion(dir)).toBe('9.8.7-rc.1');
     for (const file of VERSION_FILES) expect(changedLines(file, dir), file).toBe(1);
     expect(changedLines('package-lock.json', dir)).toBe(6);
+  });
+
+  it('엔진 소스는 ENGINE_VERSION 줄 하나만 바뀐다', () => {
+    const dir = copyFixture();
+    setVersion(dir, '9.8.7-rc.1');
+    expect(changedLines(ENGINE_SOURCE, dir)).toBe(1);
+    expect(readFileSync(join(dir, ENGINE_SOURCE), 'utf8')).toContain(
+      "export const ENGINE_VERSION = '9.8.7-rc.1';",
+    );
+  });
+
+  it('엔진 소스의 판만 달라도 그 파일 이름을 대며 멈춘다', () => {
+    const dir = copyFixture();
+    setVersion(dir, '9.8.7');
+    const path = join(dir, ENGINE_SOURCE);
+    writeFileSync(
+      path,
+      readFileSync(path, 'utf8').replace("ENGINE_VERSION = '9.8.7'", "ENGINE_VERSION = '9.8.6'"),
+    );
+    expect(() => projectVersion(dir)).toThrow(/packages\/engine\/src\/index\.ts: 9\.8\.6/);
   });
 
   it('한 곳이라도 다르면 그 파일 이름을 대며 멈춘다', () => {

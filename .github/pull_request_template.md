@@ -4,6 +4,7 @@
 ## 확인한 것
 
 - [ ] `npm run check` 통과
+- [ ] 판을 올렸다 (`npm run release -- <판>`. 바뀐 내용에 따라 major, minor, patch 중 고른다)
 
 ## 대상 뷰어 검증
 

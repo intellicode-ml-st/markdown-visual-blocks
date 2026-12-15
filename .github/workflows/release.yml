@@ -62,7 +62,7 @@ jobs:
           path: release
       - name: 명령줄 꾸러미를 설치해 변환해 본다
         run: |
-          npm install -g ./release/mdv-cli-"$GITHUB_REF_NAME".tgz
+          npm install -g ./release/markdown-visual-blocks-"$GITHUB_REF_NAME".tgz
           mkdir "$RUNNER_TEMP/doc"
           cp examples/01-flow.md "$RUNNER_TEMP/doc/"
           cd "$RUNNER_TEMP/doc"

@@ -53,7 +53,7 @@ function vsix(over: Record<string, string | undefined> = {}): Archive {
 }
 
 const CLI_MANIFEST = {
-  name: '@mdv/cli',
+  name: 'markdown-visual-blocks',
   version: V,
   bin: { mdv: 'dist/mdv.mjs' },
   dependencies: { '@resvg/resvg-js': '^2.6.2' },
@@ -75,7 +75,12 @@ const manifest = (over: Record<string, unknown> = {}) => json({ ...OBSIDIAN_MANI
 
 describe('릴리스 폴더', () => {
   it('네 파일의 이름은 판을 담는다', () =>
-    expect(releaseFileNames(V)).toEqual(['main.js', 'manifest.json', `mdv-${V}.vsix`, `mdv-cli-${V}.tgz`]));
+    expect(releaseFileNames(V)).toEqual([
+      'main.js',
+      'manifest.json',
+      `mdv-${V}.vsix`,
+      `markdown-visual-blocks-${V}.tgz`,
+    ]));
   it('정확히 네 파일이면 통과한다', () => expect(checkReleaseDir(releaseFileNames(V), V)).toEqual([]));
   it('빠진 파일을 잡는다', () =>
     expect(checkReleaseDir(['main.js', 'manifest.json', `mdv-${V}.vsix`], V)).toHaveLength(1));
@@ -133,6 +138,8 @@ describe('명령줄 꾸러미', () => {
     expect(checkCliPackage(cli({}, { 'package/LICENSE': 'MIT' }), V, LICENSE)).toHaveLength(1));
   it.each<[string, Record<string, unknown>]>([
     ['판이 다르다', { version: '0.0.1' }],
+    // npm 의 mdv 는 다른 프로젝트의 꾸러미다. 그 이름이면 npm update -g 가 이것을 그 꾸러미로 바꾼다
+    ['꾸러미 이름이 다르다', { name: 'mdv' }],
     ['비공개 표시가 남았다', { private: true }],
     ['PNG 변환기가 의존성에 없다', { dependencies: {} }],
     ['Node 하한이 다르다', { engines: { node: '>=26' } }],

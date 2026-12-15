@@ -2,7 +2,7 @@
 
 **Markdown 문서 안에서, 구조만 적어 도식과 화면 배치를 그립니다.**
 
-> 개발 중인 판입니다(0.0.1). 문법과 동작이 바뀔 수 있습니다.
+> 개발 중인 판입니다. 문법과 동작이 바뀔 수 있습니다.
 
 ## 무엇을 제공하나
 
@@ -104,7 +104,7 @@ table {head: 2, side: 1, widths: 20% * * * *}
 |---|---|
 | `mdv-<판>.vsix` | VS Code |
 | `main.js`, `manifest.json` | Obsidian (BRAT가 받아 갑니다) |
-| `mdv-cli-<판>.tgz` | 명령줄 |
+| `markdown-visual-blocks-<판>.tgz` | 명령줄 |
 
 #### VS Code
 
@@ -129,12 +129,14 @@ BRAT는 시험판도 받습니다. 한 판에 머물고 싶으면 BRAT에서 판
 **Node.js 22 이상**이 필요합니다. 받을 판의 주소로 설치합니다. PNG를 만드는 변환기도 함께 설치됩니다.
 
 ```sh
-npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/releases/download/<판>/mdv-cli-<판>.tgz
+npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/releases/download/<판>/markdown-visual-blocks-<판>.tgz
 ```
 
-`<판>`이 `0.1.0`이면 주소는 `.../releases/download/0.1.0/mdv-cli-0.1.0.tgz`입니다.
+`<판>`이 `0.1.0`이면 주소는 `.../releases/download/0.1.0/markdown-visual-blocks-0.1.0.tgz`입니다.
 
-새 판으로 올릴 때는 새 판의 주소로 같은 설치 명령을 다시 실행합니다. `npm update -g`로는 올라가지 않습니다. 이 꾸러미(`@mdv/cli`)는 npm 공개 저장소에 올리지 않아서, `npm update -g`는 그 이름을 공개 저장소에서 찾다가 오류를 냅니다. 공개 저장소에 같은 이름의 꾸러미가 보이더라도 이 프로젝트의 것이 아닙니다.
+꾸러미 이름은 `markdown-visual-blocks`이고, 설치하면 `mdv` 명령이 생깁니다. npm 공개 저장소의 `mdv` 꾸러미는 다른 프로젝트의 것이니 `npm install -g mdv`로 설치하지 않습니다.
+
+새 판으로 올릴 때는 새 판의 주소로 같은 설치 명령을 다시 실행합니다. `npm update -g`로는 올라가지 않습니다. 이 꾸러미는 npm 공개 저장소에 올리지 않아서, `npm update -g`는 그 이름을 공개 저장소에서 찾다가 오류를 냅니다.
 
 ```sh
 mdv convert 문서.md            # 문서_converted.html
@@ -162,7 +164,7 @@ npm run package
 끝나면 `release/` 폴더에 릴리스와 같은 파일 넷이 만들어집니다. 설치는 위와 같고, 다음 둘만 다릅니다.
 
 - **Obsidian**: BRAT 대신 보관소 폴더 안에 `.obsidian/plugins/mdv/` 폴더를 만들고 `main.js`와 `manifest.json`을 넣습니다. 그리고 **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 켭니다. 목록에 없으면 Obsidian을 다시 띄웁니다.
-- **명령줄**: `npm install -g ./release/mdv-cli-<판>.tgz`로 설치합니다. 설치하지 않고 `node packages/cli/dist/mdv.mjs convert 문서.md`처럼 바로 실행해도 됩니다.
+- **명령줄**: `npm install -g ./release/markdown-visual-blocks-<판>.tgz`로 설치합니다. 설치하지 않고 `node packages/cli/dist/mdv.mjs convert 문서.md`처럼 바로 실행해도 됩니다.
 
 ## 삭제
 
@@ -170,7 +172,7 @@ npm run package
 
 - **VS Code**: 확장 보기(`Cmd+Shift+X` 또는 `Ctrl+Shift+X`)에서 **MD Visual Block**을 찾아 **제거**를 누릅니다.
 - **Obsidian**: **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 끄고, 보관소의 `.obsidian/plugins/mdv/` 폴더를 지웁니다. BRAT로 설치했다면 BRAT의 목록에서도 지웁니다.
-- **명령줄**: `npm uninstall -g @mdv/cli`로 지웁니다. 설치하지 않고 저장소에서 바로 실행했다면 받은 저장소 폴더를 지웁니다.
+- **명령줄**: `npm uninstall -g markdown-visual-blocks`로 지웁니다. 설치하지 않고 저장소에서 바로 실행했다면 받은 저장소 폴더를 지웁니다.
 
 도구가 만든 파일은 함께 지워지지 않습니다. 필요 없으면 직접 지웁니다.
 

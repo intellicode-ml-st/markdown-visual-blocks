@@ -1,6 +1,7 @@
 /**
  * 판 번호. 세 배포물(VS Code 확장, Obsidian 플러그인, 명령줄 도구)은 판 번호 하나를 같이 쓴다.
- * 그 번호가 적힌 일곱 파일과 잠금 파일의 작업공간 항목 여섯을 함께 읽고 바꾼다.
+ * 그 번호가 적힌 일곱 파일, 잠금 파일의 작업공간 항목 여섯, 엔진이 SVG 에 적는 판(ENGINE_VERSION)을 함께 읽고 바꾼다.
+ * 엔진의 판도 저장소의 판을 따른다. 판은 PR 마다 올리므로 "같은 판이면 같은 SVG" 가 저절로 지켜진다.
  *
  * 판 꼴은 `x.y.z` 또는 `x.y.z-식별자.n` 이다(예: 0.1.0, 0.1.0-rc.1). Obsidian 과 BRAT 는 릴리스 태그와
  * manifest.json 의 판이 같기를 바라므로 태그에도 같은 꼴을 쓰고, 앞에 v 를 붙이지 않는다.
@@ -21,6 +22,10 @@ export const VERSION_FILES: readonly string[] = [
   'packages/cli/package.json',
   'packages/obsidian/manifest.json',
 ];
+
+/** 엔진이 그린 SVG 에 적는 판(data-mdv-engine). 저장소 기준 경로다 */
+export const ENGINE_SOURCE = 'packages/engine/src/index.ts';
+const ENGINE_VERSION_LINE = /^(export const ENGINE_VERSION = ')([^']*)(';)$/m;
 
 /** 작업공간. 잠금 파일의 packages["<작업공간>"].version 에도 판이 적힌다 */
 export const WORKSPACES: readonly string[] = [
@@ -75,6 +80,10 @@ export function readVersions(root: string): Map<string, string> {
   for (const workspace of WORKSPACES) {
     versions.set(`${LOCK}#${workspace}`, lock.packages[workspace]?.version ?? '(없음)');
   }
+  versions.set(
+    ENGINE_SOURCE,
+    ENGINE_VERSION_LINE.exec(readFileSync(join(root, ENGINE_SOURCE), 'utf8'))?.[2] ?? '(없음)',
+  );
   return versions;
 }
 
@@ -89,7 +98,7 @@ export function projectVersion(root: string): string {
   throw new Error(`판 번호가 어긋난다. 대부분은 ${common} 인데 다음이 다르다\n${odd.join('\n')}`);
 }
 
-/** 일곱 파일과 잠금 파일의 판을 바꾼다. 판 줄 말고는 손대지 않는다 */
+/** 일곱 파일, 잠금 파일, 엔진 소스의 판을 바꾼다. 판 줄 말고는 손대지 않는다 */
 export function setVersion(root: string, version: string): void {
   if (!isReleaseVersion(version)) throw new Error(`${version} 은 판 꼴(예: 0.1.0, 0.1.0-rc.1)이 아니다`);
   const lock = readLock(root);
@@ -103,9 +112,13 @@ export function setVersion(root: string, version: string): void {
     if (!entry) throw new Error(`${LOCK} 에 ${workspace} 항목이 없다`);
     entry.version = version;
   }
+  const engine = readFileSync(join(root, ENGINE_SOURCE), 'utf8');
+  if (!ENGINE_VERSION_LINE.test(engine))
+    throw new Error(`${ENGINE_SOURCE} 에서 ENGINE_VERSION 줄을 찾지 못했다`);
   // 다 읽고 바꾼 뒤에 쓴다. 중간에 멈추면 아무 파일도 바뀌지 않는다
   VERSION_FILES.forEach((file, i) => writeFileSync(join(root, file), texts[i]!));
   writeFileSync(join(root, LOCK), JSON.stringify(lock, null, 2) + '\n');
+  writeFileSync(join(root, ENGINE_SOURCE), engine.replace(ENGINE_VERSION_LINE, `$1${version}$3`));
 }
 
 function readLock(root: string): Lock {

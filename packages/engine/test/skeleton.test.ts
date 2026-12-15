@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { findSlots, render, type Measurer } from '../src/index';
+import { ENGINE_VERSION, findSlots, render, type Measurer } from '../src/index';
+import { markEngineVersion } from './engine-version-mark';
 
 const SKELETON = [
   'cols',
@@ -13,7 +14,8 @@ const SKELETON = [
 ].join('\n');
 
 /** 기대 결과(골든) 비교. 의도한 변경일 때만 UPDATE_GOLDEN=1 로 갱신한다 */
-function expectGolden(name: string, actual: string): void {
+function expectGolden(name: string, svg: string): void {
+  const actual = markEngineVersion(svg);
   const path = fileURLToPath(new URL(`./golden/${name}`, import.meta.url));
   if (process.env.UPDATE_GOLDEN === '1') writeFileSync(path, actual);
   // 없으면 조용히 새로 만들지 않는다. 지워진 것을 통과로 보면 안 된다
@@ -29,6 +31,12 @@ describe('뼈대 경로: 해석부터 SVG 까지', () => {
     const block = result.blocks[0]!;
     expect(block.status).toBe('drawn');
     expectGolden('skeleton.standalone.svg', block.svg!);
+  });
+
+  it('SVG 에 엔진의 판(ENGINE_VERSION)을 적는다 (R004)', () => {
+    const svg = render({ blocks: [{ id: 'f', source: SKELETON, startLine: 1 }], mode: 'standalone' })
+      .blocks[0]!.svg!;
+    expect(svg).toContain(`data-mdv-engine="${ENGINE_VERSION}"`);
   });
 
   it('같은 입력을 두 번 그리면 같은 SVG 가 나온다', () => {

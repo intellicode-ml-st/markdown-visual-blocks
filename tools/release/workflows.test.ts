@@ -60,7 +60,7 @@ describe('release.yml', () => {
 
   it('명령줄 꾸러미를 Node 22, 24, 26 에서 설치해 돌려 본다', () => {
     expect(release).toContain('node: [22, 24, 26]');
-    expect(release).toContain('npm install -g ./release/mdv-cli-');
+    expect(release).toContain('npm install -g ./release/markdown-visual-blocks-');
   });
 
   it('쓰기 권한은 릴리스를 만드는 작업 하나에만 준다', () =>

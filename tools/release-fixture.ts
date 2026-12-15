@@ -60,6 +60,7 @@ export function fixtureRepo(
     );
   }
   write(join(work, 'packages/obsidian/manifest.json'), JSON.stringify({ id: 'mdv', version }, null, 2));
+  write(join(work, 'packages/engine/src/index.ts'), `export const ENGINE_VERSION = '${version}';\n`);
   execFileSync('npm', ['install', '--package-lock-only', '--offline', '--no-audit', '--no-fund'], {
     cwd: work,
   });

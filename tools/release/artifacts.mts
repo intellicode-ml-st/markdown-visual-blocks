@@ -22,9 +22,16 @@ export const RELEASE_DIR = 'release';
 const NOTICE_HEAD = '외부 코드 고지 (third-party notices)';
 const SHEBANG = '#!/usr/bin/env node\n';
 
+/**
+ * 명령줄 꾸러미의 npm 이름. 명령 이름은 mdv 다. npm 공개 저장소에 올리지 않아도 npm update -g 는 이 이름을
+ * 공개 저장소에서 찾는다. 그래서 남이 가진 이름(mdv 는 다른 프로젝트의 꾸러미, @mdv 범위도 남의 것)을 쓰면
+ * 그 꾸러미로 바뀔 수 있다. 저장소 이름을 쓴다.
+ */
+export const CLI_PACKAGE = 'markdown-visual-blocks';
+
 /** 릴리스에 붙는 네 파일의 이름. 이름순이다 */
 export function releaseFileNames(version: string): string[] {
-  return ['main.js', 'manifest.json', `mdv-${version}.vsix`, `mdv-cli-${version}.tgz`];
+  return ['main.js', 'manifest.json', `mdv-${version}.vsix`, `${CLI_PACKAGE}-${version}.tgz`];
 }
 
 /** 릴리스 폴더에 정확히 네 파일만 있는가. 예전 판의 파일이 남으면 엉뚱한 파일이 릴리스에 붙는다 */
@@ -85,6 +92,7 @@ export function checkCliPackage(tgz: Archive, version: string, license: string):
   }
   if (entries.includes('package/package.json')) {
     const manifest = JSON.parse(tgz.read('package/package.json')) as {
+      name?: string;
       version?: string;
       private?: boolean;
       dependencies?: Record<string, string>;
@@ -93,6 +101,7 @@ export function checkCliPackage(tgz: Archive, version: string, license: string):
       repository?: unknown;
     };
     const wrong = [
+      manifest.name !== CLI_PACKAGE && `이름 ${String(manifest.name)} 이 ${CLI_PACKAGE} 가 아니다`,
       manifest.version !== version && `판 ${String(manifest.version)} 이 ${version} 과 다르다`,
       manifest.private !== undefined && '비공개 표시(private)가 남아 있다',
       !manifest.dependencies?.['@resvg/resvg-js'] && 'PNG 변환기(@resvg/resvg-js)가 의존성에 없다',

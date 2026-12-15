@@ -2,7 +2,8 @@
  * 배포물 네 파일을 release/ 에 만든다. 릴리스 워크플로가 이 폴더째 GitHub 릴리스에 붙인다.
  *
  *   mdv-<판>.vsix      VS Code 확장. 묶음 안에 LICENSE
- *   mdv-cli-<판>.tgz   명령줄 npm 꾸러미. 묶음 안에 LICENSE, 설치하면 PNG 변환기도 함께 설치된다
+ *   markdown-visual-blocks-<판>.tgz
+ *                      명령줄 npm 꾸러미(명령 이름은 mdv). 묶음 안에 LICENSE, 설치하면 PNG 변환기도 함께 설치된다
  *   main.js            Obsidian 플러그인. 안에 머리 주석, GPL 전문, 외부 코드 고지
  *   manifest.json      Obsidian 플러그인 설명
  *
@@ -13,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RELEASE_DIR } from './release/artifacts.mts';
+import { CLI_PACKAGE, RELEASE_DIR } from './release/artifacts.mts';
 import { npmCommand, vsceCommand } from './release/commands.mts';
 import { projectVersion } from './release/versions.mts';
 
@@ -44,7 +45,7 @@ run(
   vsceCommand(root, ['package', '--no-dependencies', '--out', join(out, `mdv-${version}.vsix`)]),
   join(root, 'packages', 'vscode'),
 );
-run('npm pack', npmCommand(['pack', '--workspace', '@mdv/cli', '--pack-destination', out]));
+run('npm pack', npmCommand(['pack', '--workspace', CLI_PACKAGE, '--pack-destination', out]));
 for (const name of ['main.js', 'manifest.json']) {
   copyFileSync(join(root, 'packages', 'obsidian', 'dist', name), join(out, name));
 }
