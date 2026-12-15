@@ -8,11 +8,15 @@
  * 순서: dev 에서 브랜치를 따고 이 명령을 돌린다 → 커밋하고 dev 로 PR → 병합 →
  *       npm run publish:main -- --push --tag 로 main 에 올리고 태그를 건다.
  *
+ * 판의 첫 자리(major)를 올리려면 설계서를 재검토하고 표시 줄을 새 첫 자리로 고쳐 둔다. 아니면 멈춘다
+ * (tools/design-review.mts, docs/workflow.md).
+ *
  * 한 번 쓴 번호는 다시 쓰지 않는다. 태그를 올린 뒤 릴리스가 실패하면 그 번호는 버리고 다음 번호로 간다
  * (예: 0.1.0-rc.1 이 실패하면 고쳐서 0.1.0-rc.2). 판 번호 태그는 지우거나 옮길 수 없게 막혀 있다.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkDesignReview } from './design-review.mts';
 import { compareVersions, isReleaseVersion, projectVersion, setVersion } from './release/versions.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -29,6 +33,13 @@ if (version.startsWith('v'))
 if (!isReleaseVersion(version)) stop(2, `${version} 은 판 꼴이 아니다. 예: 0.1.0, 0.1.0-rc.1`);
 const current = projectVersion(root);
 if (compareVersions(version, current) <= 0) stop(2, `${version} 은 지금 판 ${current} 보다 커야 한다`);
+const design = checkDesignReview(root, current, version);
+if (design.length) {
+  stop(
+    2,
+    `판의 첫 자리를 올리려면 설계서를 재검토하고 표시를 고친다 (docs/workflow.md)\n${design.map((line) => `- ${line}`).join('\n')}`,
+  );
+}
 
 if (git(['status', '--porcelain', '--untracked-files=no']) !== '')
   stop(2, '커밋하지 않은 변경이 있다. 정리한 뒤 다시 실행한다');

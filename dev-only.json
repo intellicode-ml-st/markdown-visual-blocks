@@ -6,7 +6,9 @@
     "tools/release.mjs",
     "tools/release.test.ts",
     "tools/publish-main.test.ts",
-    "tools/release-fixture.ts"
+    "tools/release-fixture.ts",
+    "tools/design-review.mts",
+    "tools/design-review.test.ts"
   ],
   "scripts": ["preview", "preview:check", "publish:main", "release"]
 }

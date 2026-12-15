@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DESIGN_DOCS } from './design-review.mts';
 import { fixtureRepo, git } from './release-fixture.ts';
 import { projectVersion, readVersions } from './release/versions.mts';
 
@@ -34,7 +35,11 @@ describe('판 올리기 명령이 아무것도 바꾸지 않고 멈추는 경우
 
   /** 판 올리기 명령만 든 작은 저장소. 원격에 dev 와 main 이 있다 */
   function fixture(): string {
-    const { base, work } = fixtureRepo('0.0.1', ['tools/release.mjs', 'tools/release/versions.mts']);
+    const { base, work } = fixtureRepo('0.0.1', [
+      'tools/release.mjs',
+      'tools/release/versions.mts',
+      'tools/design-review.mts',
+    ]);
     dirs.push(base);
     git(work, 'switch', '--quiet', '--create', 'chore/release');
     return work;
@@ -65,5 +70,19 @@ describe('판 올리기 명령이 아무것도 바꾸지 않고 멈추는 경우
     git(work, 'push', '--quiet', 'origin', 'refs/tags/0.0.2');
     git(work, 'tag', '--delete', '0.0.2');
     expectStopped(work, /이미 쓴 번호/);
+  }, 60_000);
+
+  it('판의 첫 자리를 올리는데 설계서의 검토 표시가 지난 첫 자리임', () => {
+    const work = fixture();
+    for (const file of DESIGN_DOCS) {
+      mkdirSync(dirname(join(work, file)), { recursive: true });
+      writeFileSync(join(work, file), '# 제목\n\n> 설계 검토: 판 0.x (2026-12-15)\n');
+    }
+    const before = readVersions(work);
+    const result = release(work, '1.0.0');
+    expect(result.status, result.stdout).toBe(2);
+    expect(result.stderr).toMatch(/설계서를 재검토/);
+    expect(result.stderr).toContain('docs/architecture.md: 설계 검토가 판 0.x 기준이다');
+    expect(readVersions(work)).toEqual(before);
   }, 60_000);
 });

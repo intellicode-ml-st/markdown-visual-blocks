@@ -1,5 +1,7 @@
 # 아키텍처: MD 비주얼 블록 (가칭)
 
+> 설계 검토: 판 0.x (2026-12-15)
+
 > 입력: `arch-story.md`, `architecture-drivers.md`, `syntax-spec.md`
 > 상태: Stage 4 검증 반영본 (Refined Architecture). 조건부 승인. 전술의 비교와 근거, 리스크, ADR은 `validation-report.md`에 있다.
 
