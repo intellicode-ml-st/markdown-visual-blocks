@@ -31,11 +31,15 @@ export interface BuildResult {
 export interface Where {
   /** 빌드한 작업 폴더. metafile 의 경로는 이 폴더 기준이다. 기본은 지금 작업 폴더 */
   cwd?: string;
-  /** 저장소 폴더. 이 안에서 node_modules 밖에 있는 코드는 우리 코드로 본다. 기본은 이 파일이 든 저장소 */
-  root?: string;
+  /**
+   * 우리 코드가 있는 폴더들. 이 안에서 node_modules 밖에 있는 코드만 우리 코드로 본다. 기본은 저장소의
+   * packages/ 와 tools/ 다. 저장소 전체로 잡으면 `file:./vendor/foo` 로 들인 남의 코드도 우리 코드가 된다
+   */
+  own?: string[];
 }
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
+const OWN = [join(REPO, 'packages'), join(REPO, 'tools')];
 const NODE_MODULES = 'node_modules/';
 /** 빌드가 뺀 파일. 브라우저 빌드에서 꾸러미가 빼라고 적은 파일 자리에 빈 껍데기만 들어간다 */
 const DISABLED = '(disabled):';
@@ -46,7 +50,7 @@ const SCRIPT_FILE = /\.[cm]?js$/;
 /** 결과물에 실제로 들어간 외부 꾸러미의 폴더. cwd 기준 경로이고, 꾸러미 이름순이다 */
 export function bundledPackageDirs(
   metafile: Metafile,
-  { cwd = process.cwd(), root = REPO }: Where = {},
+  { cwd = process.cwd(), own = OWN }: Where = {},
 ): string[] {
   const dirs = new Set<string>();
   for (const output of Object.values(metafile.outputs)) {
@@ -54,9 +58,10 @@ export function bundledPackageDirs(
       if (bytesInOutput === 0 || input.startsWith(DISABLED)) continue;
       const at = input.lastIndexOf(NODE_MODULES);
       if (at < 0) {
-        if (isInside(root, resolve(cwd, input))) continue;
+        const path = resolve(cwd, input);
+        if (own.some((dir) => isInside(dir, path))) continue;
         throw new Error(
-          `${input} 는 저장소 밖에 있고 node_modules 안도 아니어서 어느 꾸러미인지 알 수 없다. ` +
+          `${input} 는 우리 코드 폴더(packages/, tools/) 밖이면서 node_modules 안도 아니어서 어느 꾸러미인지 알 수 없다. ` +
             '고지를 만들 수 없다 (file: 나 npm link 로 들인 꾸러미일 수 있다)',
         );
       }
@@ -70,8 +75,8 @@ export function bundledPackageDirs(
 
 const nameOf = (dir: string): string => dir.slice(dir.lastIndexOf(NODE_MODULES) + NODE_MODULES.length);
 
-function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path);
+function isInside(dir: string, path: string): boolean {
+  const rel = relative(dir, path);
   return !isAbsolute(rel) && rel.split(sep)[0] !== '..';
 }
 

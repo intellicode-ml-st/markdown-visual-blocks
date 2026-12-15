@@ -1,5 +1,6 @@
 /**
  * 가이드 빌드: docs/guide/*.md → docs/guide/*.html (파일 하나로 열리는 HTML).
+ * 세 쪽을 모두 만든 뒤에 한꺼번에 쓴다. 도중에 멈추면(외부 코드 고지를 만들지 못하는 등) 예전 판이 그대로 남는다.
  * 실행: npm run guide
  */
 import { build } from 'esbuild';
@@ -7,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
+import { inlineScript } from './inline-script.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = join(root, 'docs', 'guide');
@@ -31,10 +33,9 @@ const page = await build({
   metafile: true,
   logLevel: 'warning',
 });
-const inline = (text) => text.replace(/<\/script/g, '<\\/script');
 /** 묶은 스크립트. 함께 묶은 외부 코드(markdown-it 등)가 있으면 그 라이선스 전문을 끝에 붙인다 */
 const withNotice = (result) => attachNotice(result.outputFiles[0].text, noticeComment(result.metafile));
-const script = inline(withNotice(page));
+const script = inlineScript(withNotice(page));
 const playground = await build({
   entryPoints: [join(root, 'tools/guide/playground.ts')],
   bundle: true,
@@ -45,6 +46,7 @@ const playground = await build({
   metafile: true,
   logLevel: 'warning',
 });
+const playgroundScript = inlineScript(withNotice(playground));
 
 /** 문법 가이드의 예제를 플레이그라운드의 예제 목록으로 쓴다 */
 function examplesOf(markdown) {
@@ -77,6 +79,8 @@ const PAGES = [
 ];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const style = readFileSync(join(root, 'tools/guide/style.css'), 'utf8');
+/** 만든 쪽. 모두 만든 뒤에 쓴다 */
+const built = [];
 
 for (const current of PAGES) {
   if (current.playground) continue;
@@ -105,8 +109,7 @@ ${THEME_SCRIPT}
 </body>
 </html>
 `;
-  writeFileSync(join(out, `${current.file}.html`), html);
-  console.log(`docs/guide/${current.file}.html`);
+  built.push({ file: current.file, html });
 }
 
 {
@@ -137,12 +140,16 @@ ${THEME_BUTTON}
 <textarea id="pg-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="블록 내용"></textarea>
 <div id="pg-out" class="pg-out"></div>
 </div>
-<script type="application/json" id="pg-examples">${inline(JSON.stringify(examples)).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="pg-examples">${inlineScript(JSON.stringify(examples)).replace(/</g, '\\u003c')}</script>
 ${THEME_SCRIPT}
-<script>${inline(withNotice(playground))}</script>
+<script>${playgroundScript}</script>
 </body>
 </html>
 `;
-  writeFileSync(join(out, 'playground.html'), html);
-  console.log('docs/guide/playground.html');
+  built.push({ file: 'playground', html });
+}
+
+for (const { file, html } of built) {
+  writeFileSync(join(out, `${file}.html`), html);
+  console.log(`docs/guide/${file}.html`);
 }

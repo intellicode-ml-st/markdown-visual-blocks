@@ -84,21 +84,27 @@ describe('결과물에 든 외부 꾸러미 찾기', () => {
     expect(found).toEqual([]);
   });
 
-  it('저장소 밖이면서 node_modules 안도 아닌 코드가 들어 있으면 빌드를 멈춘다', () => {
-    expect(() => bundledPackageDirs(metafile('../outside-foo/index.js'))).toThrow(/outside-foo/);
+  it.each([
+    ['저장소 밖', '../outside-foo/index.js'],
+    ['저장소 안이지만 packages/, tools/ 밖', 'vendor/foo/index.js'],
+  ])('%s이면서 node_modules 안도 아닌 코드가 들어 있으면 빌드를 멈춘다', (_, input) => {
+    expect(() => bundledPackageDirs(metafile(input))).toThrow(input);
   });
 });
 
 describe('실제 esbuild 결과에서 외부 꾸러미 찾기', () => {
-  /** proj 가 빌드할 작업 폴더이자 저장소 폴더다. links 는 proj/node_modules 안의 링크 이름과 가리킬 곳 */
+  /**
+   * proj 가 빌드할 작업 폴더이고, 우리 코드는 proj/src 에만 있다.
+   * links 는 proj/node_modules 안의 링크 이름과 가리킬 곳이다
+   */
   async function bundle(entry: string, files: Record<string, string>, links: Record<string, string>) {
-    const dir = fixture({ 'proj/entry.js': entry, 'proj/node_modules/.keep': '', ...files });
+    const dir = fixture({ 'proj/src/entry.js': entry, 'proj/node_modules/.keep': '', ...files });
     for (const [name, target] of Object.entries(links)) {
       symlinkSync(target, join(dir, 'proj/node_modules', name));
     }
     const proj = join(dir, 'proj');
     const result = await build({
-      entryPoints: ['entry.js'],
+      entryPoints: ['src/entry.js'],
       absWorkingDir: proj,
       bundle: true,
       platform: 'browser',
@@ -107,7 +113,7 @@ describe('실제 esbuild 결과에서 외부 꾸러미 찾기', () => {
       metafile: true,
       logLevel: 'silent',
     });
-    return { metafile: result.metafile, where: { cwd: proj, root: proj } };
+    return { metafile: result.metafile, where: { cwd: proj, own: [join(proj, 'src')] } };
   }
 
   it('트리 셰이킹으로 빠진 꾸러미와 빌드가 뺀 파일은 빼고, 링크된 node_modules 의 꾸러미는 센다', async () => {
@@ -149,15 +155,21 @@ describe('실제 esbuild 결과에서 외부 꾸러미 찾기', () => {
     expect(text).not.toContain('shaken');
   });
 
-  it('file: 처럼 node_modules 밖을 가리키는 링크로 들인 꾸러미가 있으면 빌드를 멈춘다', async () => {
-    const { metafile, where } = await bundle(
-      'import { f } from "foo"; console.log(f);',
-      licensed('outside-foo', 'foo', 'export const f = "foo";'),
-      { foo: '../../outside-foo' },
-    );
-    expect(Object.keys(metafile.inputs)).toContain('../outside-foo/index.js');
-    expect(() => bundledPackageDirs(metafile, where)).toThrow(/outside-foo/);
-  });
+  it.each([
+    ['저장소 밖', 'outside-foo', '../../outside-foo', '../outside-foo/index.js'],
+    ['저장소 안', 'proj/vendor/foo', '../vendor/foo', 'vendor/foo/index.js'],
+  ])(
+    'file: 처럼 node_modules 밖(%s)을 가리키는 링크로 들인 꾸러미가 있으면 빌드를 멈춘다',
+    async (_, at, link, input) => {
+      const { metafile, where } = await bundle(
+        'import { f } from "foo"; console.log(f);',
+        licensed(at, 'foo', 'export const f = "foo";'),
+        { foo: link },
+      );
+      expect(Object.keys(metafile.inputs)).toContain(input);
+      expect(() => bundledPackageDirs(metafile, where)).toThrow(input);
+    },
+  );
 });
 
 describe('고지 주석', () => {
