@@ -2,7 +2,13 @@
   "name": "mdv",
   "displayName": "MD Visual Block",
   "description": "Markdown 코드 블록 안에서 영역 분할 배치와 개념 도식을 그린다",
-  "version": "0.0.1",
+  "version": "0.1.0-rc.1",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intellicode-ml-st/markdown-visual-blocks.git",
+    "directory": "packages/vscode"
+  },
   "publisher": "local",
   "private": true,
   "engines": {
@@ -44,6 +50,10 @@
       {
         "command": "mdv.convertDocument",
         "title": "MDV: 문서를 HTML로 변환"
+      },
+      {
+        "command": "mdv.convertDocumentToMarkdown",
+        "title": "MDV: 문서를 GitHub용 Markdown으로 변환"
       }
     ]
   },

@@ -13,7 +13,14 @@ export function svgToPngBase64(svg: string, width: number, height: number, scale
       }
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       try {
-        resolve(canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, ''));
+        const url = canvas.toDataURL('image/png');
+        // 그릴 수 없는 캔버스(크기 한도를 넘거나 폭·높이가 0)는 예외 없이 "data:," 를 돌려준다. 실패로 본다
+        const head = 'data:image/png;base64,';
+        if (!url.startsWith(head) || url.length === head.length) {
+          reject(new Error(`PNG 를 만들지 못했다 (캔버스 ${canvas.width}x${canvas.height})`));
+          return;
+        }
+        resolve(url.slice(head.length));
       } catch (error) {
         reject(error instanceof Error ? error : new Error(String(error)));
       }

@@ -3,9 +3,10 @@
  * 화면이 있는 곳이면 어디서나 같은 방식으로 돈다: VS Code 의 결과 창, 플레이그라운드, 다른 호스트의 어댑터.
  * 호스트를 모른다. 문서의 HTML 을 받아 HTML 을 돌려줄 뿐이다 (의존 규칙 2).
  */
-import { formatWarning } from '@mdv/engine';
+import { formatWarning, type BlockResult } from '@mdv/engine';
 import { composeSvg, FRAGMENT_CLASS, FRAGMENT_CSS } from './capture';
 import { BLOCK_SELECTOR, mountAll, resultOf, type MountOptions } from './mount';
+import { svgToPngBase64 } from './png';
 
 /** 늦게 읽히는 이미지가 자리를 다시 잡을 때까지 기다리는 시간 */
 const SETTLE_MS = 400;
@@ -98,4 +99,68 @@ export async function convertDocument(
   const body = work.innerHTML;
   work.remove();
   return { html: body, warnings };
+}
+
+/** 블록 하나의 그림. line 은 블록 내용의 첫 줄로, 원문의 블록과 짝을 짓는 데 쓴다 */
+export interface BlockFigure {
+  line: number;
+  status: BlockResult['status'];
+  /** 그려진 블록만 있다. 칸 안의 Markdown 이 서식대로 들어간, 파일로 저장할 그림이다 */
+  svg?: string;
+  width: number;
+  height: number;
+  warnings: string[];
+}
+
+/**
+ * 문서의 전용 블록마다 그림을 만든다 (GitHub용 변환). 블록 이미지 저장과 같은 방식으로 실제 측정값으로 그린다.
+ * 어느 블록을 무엇으로 바꿀지와 파일 이름은 부르는 쪽이 정한다.
+ * lines: 블록 밖의 경고 (파일에 넣지 못한 이미지 등)
+ */
+export async function captureDocument(
+  doc: Document,
+  html: string,
+): Promise<{ figures: BlockFigure[]; lines: string[] }> {
+  const { work, lines } = await stageDocument(doc, html, false);
+  const figures: BlockFigure[] = [];
+  work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((wrapper) => {
+    const result = resultOf(wrapper);
+    if (!result) return;
+    const { block, slots } = result;
+    figures.push({
+      line: Number(wrapper.dataset.mdvLine),
+      status: block.status,
+      ...(block.status === 'drawn' && block.svg ? { svg: composeSvg(block, slots) } : {}),
+      width: block.width,
+      height: block.height,
+      warnings: block.warnings.map(formatWarning),
+    });
+  });
+  work.remove();
+  return { figures, lines };
+}
+
+/**
+ * 그림마다 PNG 를 만든다. 한 블록의 PNG 가 실패해도 멈추지 않는다: 그 블록은 PNG 없이 두고 경고 줄을 더한다.
+ * 변환은 끝까지 가고, 경고는 값으로 돌려준다 (ADR-009)
+ */
+export async function addPngs(
+  figures: BlockFigure[],
+): Promise<{ figures: (BlockFigure & { pngBase64?: string })[]; lines: string[] }> {
+  const out: (BlockFigure & { pngBase64?: string })[] = [];
+  const lines: string[] = [];
+  for (const figure of figures) {
+    if (!figure.svg) {
+      out.push(figure);
+      continue;
+    }
+    try {
+      out.push({ ...figure, pngBase64: await svgToPngBase64(figure.svg, figure.width, figure.height) });
+    } catch (error) {
+      out.push(figure);
+      const reason = error instanceof Error ? error.message : String(error);
+      lines.push(`경고: 줄 ${figure.line}의 블록을 PNG로 만들지 못함. SVG만 저장함. ${reason}`);
+    }
+  }
+  return { figures: out, lines };
 }

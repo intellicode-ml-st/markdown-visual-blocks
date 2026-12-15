@@ -5,5 +5,15 @@
 export { extendMarkdownIt, LANGUAGE, type HookOptions, type MarkdownItLike } from './hook';
 export { findBlocks, type FoundBlock } from './fences';
 export { readImageInfo } from './imageSize';
-export { convertedPath } from './converted';
+export {
+  blockImageName,
+  convertedPath,
+  imageLink,
+  linkBlockImages,
+  linkTarget,
+  replaceBlocks,
+  type BlockReplacement,
+  type FigureOutcome,
+} from './converted';
 export { diagnose, type Diagnosis } from './diagnose';
+export { completeAt, type Completion } from './completion';

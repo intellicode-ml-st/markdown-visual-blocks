@@ -1,6 +1,10 @@
 {
   "name": "mdv-workspace",
   "private": true,
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": "^26.0.0"
+  },
   "workspaces": [
     "packages/*"
   ],
@@ -8,6 +12,7 @@
     "build": "node packages/vscode/esbuild.mjs && node packages/cli/esbuild.mjs && node packages/obsidian/esbuild.mjs && node tools/guide/build.mjs",
     "convert": "node packages/cli/dist/mdv.mjs convert",
     "test": "vitest run",
+    "coverage": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint packages tools",
     "format": "prettier --write \"packages/**/*.{ts,mjs,json}\"",
@@ -15,7 +20,7 @@
     "arch:canary": "node tools/arch-canary.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run arch && npm run arch:canary",
     "guide": "node tools/guide/build.mjs",
-    "package": "npm run build && cd packages/vscode && vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../mdv.vsix"
+    "package": "node tools/package.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -23,6 +28,7 @@
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^26.6.11",
     "@types/vscode": "1.90",
+    "@vitest/coverage-v8": "5.1.2",
     "@vscode/vsce": "^4.1.1",
     "dependency-cruiser": "^18.9.1",
     "esbuild": "^0.28.2",
@@ -31,6 +37,7 @@
     "happy-dom": "^21.0.4",
     "markdown-it": "^15.0.3",
     "obsidian": "^1.16.0",
+    "parse5": "^8.1.1",
     "prettier": "^3.10.2",
     "typescript": "~6.0",
     "typescript-eslint": "^8.75.0",

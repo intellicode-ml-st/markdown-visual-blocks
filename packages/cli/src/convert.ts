@@ -3,7 +3,7 @@
  * 파일을 읽고 쓰지 않는다. 글자를 받아 글자를 돌려준다. 파일은 main.ts 가 맡는다.
  */
 import { findSlots, formatWarning, render, type ImageTable } from '@mdv/engine';
-import { findBlocks, type FoundBlock } from '@mdv/markdown';
+import { findBlocks, imageLink, replaceBlocks, type BlockReplacement, type FoundBlock } from '@mdv/markdown';
 
 export type Format = 'html' | 'md';
 
@@ -15,6 +15,8 @@ export interface Converted {
   warnings: string[];
   /** 그림으로 바뀐 블록 수 */
   figures: number;
+  /** 이미지 참조로 바꿨을 때, 따로 저장할 그림들. number 는 문서에서 몇 번째 전용 블록인지 (1부터) */
+  images: { number: number; svg: string }[];
 }
 
 /** 블록들이 쓰는 로컬 이미지의 경로. main.ts 가 읽어서 표로 만들어 넘긴다 */
@@ -30,42 +32,48 @@ export function imagePaths(markdown: string, single = false): string[] {
 
 const mark = (index: number): string => `<!--mdv-figure-${index}-->`;
 
-export function convertMarkdown(markdown: string, format: Format, images: ImageTable = {}): Converted {
+/**
+ * imageName: md 형식에서, 그림을 문서에 넣지 않고 이미지 파일의 참조로 바꾼다.
+ * 블록 번호를 받아 그 파일의 이름(문서에서 본 상대 경로)을 돌려준다. 저장할 그림은 images 로 돌려준다.
+ * Markdown 안의 SVG 를 지우는 곳(GitHub 등)에 올릴 때 쓴다
+ */
+export function convertMarkdown(
+  markdown: string,
+  format: Format,
+  images: ImageTable = {},
+  imageName?: (number: number) => string,
+): Converted {
+  const linked = format === 'md' ? imageName : undefined;
+  const saved: Converted['images'] = [];
   const blocks: FoundBlock[] = findBlocks(markdown);
   const results = render({ blocks, mode: 'standalone', document: true, images }).blocks;
-  const lines = markdown.split(/\r?\n/);
   const figures = new Map<number, string>();
-  const warnings: string[] = [];
+  const warnings = results.flatMap((result) => result.warnings.map(formatWarning));
 
-  // 뒤에서부터 바꿔야 앞 블록의 줄 번호가 밀리지 않는다
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const block = blocks[i]!;
+  const replaced = replaceBlocks(markdown, blocks, (_block, i): BlockReplacement => {
     const result = results[i];
-    if (!result) continue;
-    warnings.unshift(...result.warnings.map(formatWarning));
-    const count = block.close - block.open + 1;
-    if (result.status === 'hidden') {
-      lines.splice(block.open, count);
-    } else if (result.status === 'drawn' && result.svg) {
-      // 한 줄로 만든다. 빈 줄이 끼면 Markdown 이 HTML 덩어리를 거기서 끊는다
-      const figure = `<div class="mdv-figure">${result.svg.replace(/\s*\n\s*/g, ' ')}</div>`;
-      figures.set(i, figure);
-      // 인용문이나 목록 안의 블록은 그 앞머리를 지켜 넣는다. 그림이 인용문과 목록 밖으로 빠지지 않는다
-      const blank = block.rest.trimEnd();
-      const body = format === 'md' ? figure : mark(i);
-      lines.splice(block.open, count, blank, block.lead + body, blank);
-    }
+    if (result?.status === 'hidden') return { kind: 'remove' };
     // 그리지 못한 블록은 원문 코드 블록으로 남는다
-  }
+    if (result?.status !== 'drawn' || !result.svg) return { kind: 'keep' };
+    // 한 줄로 만든다. 빈 줄이 끼면 Markdown 이 HTML 덩어리를 거기서 끊는다
+    const figure = `<div class="mdv-figure">${result.svg.replace(/\s*\n\s*/g, ' ')}</div>`;
+    figures.set(i, figure);
+    if (linked) {
+      saved.push({ number: i + 1, svg: result.svg });
+      return { kind: 'line', text: imageLink(`그림 ${i + 1}`, linked(i + 1)) };
+    }
+    return { kind: 'line', text: format === 'md' ? figure : mark(i) };
+  });
 
   return {
-    markdown: lines.join('\n'),
+    markdown: replaced,
     finish: (body) =>
       format === 'md'
         ? body
         : body.replace(/<!--mdv-figure-(\d+)-->/g, (all, n: string) => figures.get(Number(n)) ?? all),
     warnings,
     figures: figures.size,
+    images: saved.sort((a, b) => a.number - b.number),
   };
 }
 

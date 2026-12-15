@@ -327,11 +327,15 @@ describe('fuzz: 어떤 입력에도 무너지지 않는다 (R004)', () => {
     );
   });
 
-  it('끝까지 그리는 경로도 예외를 내보내지 않고, 실패한 블록에는 이유가 있다', () => {
+  it('끝까지 그리는 경로도 예외를 내보내지 않고, 실패한 블록에는 이유가 있다. 블록 전체 실패의 비율을 기록한다 (R009)', () => {
+    let total = 0;
+    let failed = 0;
     fc.assert(
       fc.property(source, fc.constantFrom('embedded' as const, 'standalone' as const), (text, mode) => {
         const result = render({ blocks: [{ id: 'f', source: text, startLine: 1 }], mode });
         const block = result.blocks[0]!;
+        total += 1;
+        if (block.status === 'failed') failed += 1;
         expect(block.warnings.some((w) => w.code === 'internal')).toBe(false);
         // 그리지 못한 블록에는 이유가 있다. 그림이 없는 블록(숨긴 블록, 설정, /help)은 그림을 보지 않는다
         if (block.status === 'failed') expect(block.warnings.length).toBeGreaterThan(0);
@@ -339,5 +343,9 @@ describe('fuzz: 어떤 입력에도 무너지지 않는다 (R004)', () => {
       }),
       { numRuns: 1000 },
     );
+    // 문서(implementation-plan.md R009)에는 "기록한다"만 있고 기준 숫자는 없다. 측정값(약 80%)보다 넉넉한 상한이며, 넘으면 해석이 이전보다 쉽게 무너진 것이다
+    const rate = failed / total;
+    console.log(`[fuzz parse] 블록 전체 실패 ${failed}/${total} (${(rate * 100).toFixed(1)}%)`);
+    expect(rate).toBeLessThanOrEqual(0.95);
   });
 });
