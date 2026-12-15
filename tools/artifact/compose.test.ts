@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type GuidePart,
+  type PageParts,
+  composePage,
+  examplesOf,
+  pageFingerprint,
+  prefixIds,
+  rewritePageLinks,
+} from './compose.mts';
+import { PAGES } from './ids.ts';
+
+const TAG = '0.1.0-rc.1';
+const SOURCE = `https://github.com/intellicode-ml-st/markdown-visual-blocks/tree/${TAG}`;
+
+/** 두 가이드가 똑같이 h-1, h-2 를 가진다. 지금 가이드 빌드가 쪽마다 번호를 새로 매기기 때문이다 */
+const part = (body: string): GuidePart => ({
+  body,
+  headings: [
+    { level: 2, text: '가', id: 'h-1' },
+    { level: 2, text: '나', id: 'h-2' },
+  ],
+});
+
+const PARTS: PageParts = {
+  tag: TAG,
+  banner: `/*! MD Visual Block ${TAG} | GPL-3.0-only | 소스: ${SOURCE} */`,
+  style: 'body { margin: 0; }',
+  syntax: part('<h2 id="h-1">가</h2><p><a href="playground.html">플레이그라운드</a></p><h2 id="h-2">나</h2>'),
+  usage: part(
+    '<h2 id="h-1">가</h2><p><a href="syntax.html">문법 가이드</a>, <a href="syntax.html#h-2">나</a></p><h2 id="h-2">나</h2>',
+  ),
+  examples: [{ label: '가', source: 'box 가' }],
+  script: 'console.log(1);',
+  licenseText: 'GNU GENERAL PUBLIC LICENSE <b>3</b>',
+  noticeText: '외부 코드 고지 markdown-it <MIT>',
+};
+
+const ids = (html: string): string[] => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1] ?? '');
+const hashLinks = (html: string): string[] => [...html.matchAll(/href="#([^"]*)"/g)].map((m) => m[1] ?? '');
+
+describe('한 페이지 합치기', () => {
+  const html = composePage(PARTS);
+
+  it('HTML 문서로 시작하고 제목 바로 뒤에 검색용 설명이 있다', () => {
+    expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
+    expect(html).toMatch(
+      /<title>MD 비주얼 블록<\/title>\s*<meta name="claude:search" content="[^"]{1,599}">/,
+    );
+  });
+
+  it('그 판의 소스 링크와 라이선스 이름을 담는다', () => {
+    expect(html).toContain(SOURCE);
+    expect(html).toContain('GPL-3.0-only');
+  });
+
+  it('artifact 에서 깨지는 것(내려받기, 주소에 담은 내용, 다른 쪽 파일 링크, 화면 모드 단추)이 없다', () => {
+    for (const broken of [
+      'download',
+      '#src=',
+      'playground.html',
+      'syntax.html',
+      'usage.html',
+      'mdv-guide-theme',
+    ]) {
+      expect(html, broken).not.toContain(broken);
+    }
+  });
+
+  it('두 가이드의 제목 id 가 겹치지 않고, 쪽 안 링크는 모두 있는 곳을 가리킨다', () => {
+    const all = ids(html);
+    expect(new Set(all).size).toBe(all.length);
+    for (const target of hashLinks(html)) {
+      expect((PAGES as readonly string[]).includes(target) || all.includes(target), target).toBe(true);
+    }
+  });
+
+  it('플레이그라운드가 처음 보이고 두 가이드는 숨어 있다', () => {
+    expect(html).toMatch(/<section id="playground">/);
+    expect(html).toMatch(/<section id="syntax" hidden>/);
+    expect(html).toMatch(/<section id="usage" hidden>/);
+  });
+
+  it('고지 글은 HTML 로 해석되지 않게 넣는다', () => {
+    expect(html).toContain('GNU GENERAL PUBLIC LICENSE &lt;b&gt;3&lt;/b&gt;');
+    expect(html).toContain('markdown-it &lt;MIT&gt;');
+  });
+
+  it('예제 JSON 이스케이프: 원문에 </script> 나 <!-- 가 있어도 페이지가 깨지지 않고 원문 그대로 읽힌다', () => {
+    const source = 'box </script><!-- x';
+    const page = composePage({ ...PARTS, examples: [{ label: '가', source }] });
+    expect(page).not.toContain(source);
+    const json =
+      /<script type="application\/json" id="pg-examples">([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
+    expect(JSON.parse(json)).toEqual([{ label: '가', source }]);
+  });
+
+  it('스크립트 안의 </script> 가 스크립트 요소를 일찍 닫지 않는다', () => {
+    const page = composePage({ ...PARTS, script: 'const s = "</script>";' });
+    expect(page.match(/<\/script>/g)?.length).toBe(page.match(/<script[\s>]/g)?.length);
+  });
+
+  it('스크립트 맨 앞에 판이 든 고지 한 줄이 온다', () => {
+    expect(html).toContain(`<script>${PARTS.banner}\nconsole.log(1);</script>`);
+  });
+});
+
+describe('판, 지문 표시', () => {
+  it('처음 12줄 안에 판과 지문이 있다', () => {
+    const head = composePage(PARTS).split('\n').slice(0, 12).join('\n');
+    expect(head).toMatch(/<meta name="mdv-artifact" content="0\.1\.0-rc\.1 sha256:[0-9a-f]{64}">/);
+  });
+
+  it('판만 다른 두 페이지는 지문이 같고, 본문이 다르면 다르다', () => {
+    const next = { ...PARTS, tag: '0.1.0-rc.2', banner: '/*! MD Visual Block 0.1.0-rc.2 */' };
+    expect(pageFingerprint(next)).toBe(pageFingerprint(PARTS));
+    expect(pageFingerprint({ ...PARTS, syntax: part('<p>다른 본문</p>') })).not.toBe(pageFingerprint(PARTS));
+    expect(pageFingerprint(PARTS)).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+});
+
+describe('쪽 링크와 id', () => {
+  it('다른 쪽 파일 링크를 같은 페이지 안의 이름으로 바꾼다', () => {
+    expect(rewritePageLinks('<a href="syntax.html#h-3">')).toBe('<a href="#syntax-h-3">');
+    expect(rewritePageLinks('<a href="usage.html">')).toBe('<a href="#usage">');
+    expect(rewritePageLinks('<a href="playground.html#src=box">')).toBe('<a href="#playground">');
+    expect(rewritePageLinks('<a href="https://example.com">')).toBe('<a href="https://example.com">');
+  });
+
+  it('제목 id 와 그것을 가리키는 링크에 쪽 이름을 붙인다', () => {
+    const got = prefixIds(
+      { body: '<h2 id="h-2">가</h2><a href="#h-2">', headings: [{ level: 2, text: '가', id: 'h-2' }] },
+      'syntax',
+    );
+    expect(got.body).toBe('<h2 id="syntax-h-2">가</h2><a href="#syntax-h-2">');
+    expect(got.headings).toEqual([{ level: 2, text: '가', id: 'syntax-h-2' }]);
+  });
+});
+
+describe('예제 목록', () => {
+  it('같은 제목 아래 두 번째 예제부터 번호를 붙인다', () => {
+    const markdown = [
+      '## 가',
+      '```mdv',
+      'box 1',
+      '```',
+      '```mdv',
+      'box 2',
+      '```',
+      '## 나',
+      '```mdv',
+      'box 3',
+      '```',
+    ].join('\n');
+    expect(examplesOf(markdown)).toEqual([
+      { label: '가', source: 'box 1' },
+      { label: '가 (2)', source: 'box 2' },
+      { label: '나', source: 'box 3' },
+    ]);
+  });
+});
