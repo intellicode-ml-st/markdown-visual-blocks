@@ -83,7 +83,7 @@ table {head: 2, side: 1, widths: 20% * * * *}
 |---|---|---|
 | VS Code | 기본 Markdown 미리보기에 그리기, 편집기의 오류 표시, 블록을 이미지로 저장, 문서를 HTML로 변환, 단독 파일(`.mdv`)을 이미지로 빌드 | 1.90 이상 |
 | Obsidian | 읽기 화면과 편집 화면에 그리기, 문서를 HTML로 변환 | 1.4.0 이상. 데스크톱에서 확인했습니다 |
-| 명령줄 | 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 | Node.js |
+| 명령줄 | 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 | Node.js 22 이상 |
 | 브라우저 | 설치 없이 적어 보는 플레이그라운드 | `docs/guide/playground.html`을 열면 됩니다 |
 
 지원하지 않는 것도 적어 둡니다.
@@ -94,7 +94,57 @@ table {head: 2, side: 1, widths: 20% * * * *}
 
 ## 설치
 
-아직 마켓플레이스에 올리지 않았습니다. 저장소를 받아 직접 만듭니다. **Node.js 26**이 필요합니다.
+아직 마켓플레이스에 올리지 않았습니다. GitHub 릴리스에서 받거나, 저장소를 받아 직접 만듭니다.
+
+### 릴리스에서 받기
+
+[릴리스 목록](https://github.com/intellicode-ml-st/markdown-visual-blocks/releases)에서 판을 고릅니다. 판마다 파일 넷이 붙어 있습니다. 판 번호에 `0.1.0-rc.1`처럼 `-`가 붙은 것은 시험판입니다.
+
+| 파일 | 쓰는 곳 |
+|---|---|
+| `mdv-<판>.vsix` | VS Code |
+| `main.js`, `manifest.json` | Obsidian (BRAT가 받아 갑니다) |
+| `mdv-cli-<판>.tgz` | 명령줄 |
+
+#### VS Code
+
+1. `mdv-<판>.vsix`를 받습니다.
+2. 명령 팔레트(`Cmd+Shift+P` 또는 `Ctrl+Shift+P`)에서 **Extensions: Install from VSIX...**를 고르고 받은 파일을 고릅니다.
+3. Markdown 문서를 열고 명령 팔레트에서 **Markdown: Open Preview to the Side**를 실행합니다.
+
+새 판은 자동으로 받지 않습니다. 새 판의 파일을 같은 방법으로 설치하면 덮어씁니다.
+
+#### Obsidian
+
+시험판 설치를 돕는 커뮤니티 플러그인 **BRAT**로 설치합니다. 새 판이 나오면 BRAT가 받아 줍니다.
+
+1. **설정 → 커뮤니티 플러그인 → 탐색**에서 **BRAT**를 찾아 설치하고 켭니다.
+2. BRAT 설정에서 **Add beta plugin**을 누르고, 저장소 칸에 `intellicode-ml-st/markdown-visual-blocks`를 넣어 추가합니다.
+3. **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 켭니다.
+
+BRAT는 시험판도 받습니다. 한 판에 머물고 싶으면 BRAT에서 판을 고정합니다.
+
+#### 명령줄
+
+**Node.js 22 이상**이 필요합니다. 받을 판의 주소로 설치합니다. PNG를 만드는 변환기도 함께 설치됩니다.
+
+```sh
+npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/releases/download/<판>/mdv-cli-<판>.tgz
+```
+
+`<판>`이 `0.1.0`이면 주소는 `.../releases/download/0.1.0/mdv-cli-0.1.0.tgz`입니다.
+
+```sh
+mdv convert 문서.md            # 문서_converted.html
+mdv convert 문서.md --md       # 문서_converted.md
+mdv convert 문서.md --image    # 블록마다 SVG와 PNG
+mdv convert 문서.md --md --image   # GitHub용: 변환본은 이미지 파일을 참조
+mdv convert 그림.mdv --image   # 단독 파일 하나를 이미지로
+```
+
+### 직접 만들기
+
+저장소를 받아 만듭니다. **Node.js 26**이 필요합니다.
 
 - 만드는 데 쓰는 개발 도구(시험, 코드 점검, 의존 규칙 검사 등)가 모두 지원하는 가장 높은 안정판으로 통일했습니다.
 - 다른 판에서는 `npm install`이 멈춥니다(`.npmrc`의 `engine-strict`).
@@ -107,45 +157,18 @@ npm install
 npm run package
 ```
 
-끝나면 세 가지가 만들어집니다.
+끝나면 `release/` 폴더에 릴리스와 같은 파일 넷이 만들어집니다. 설치는 위와 같고, 다음 둘만 다릅니다.
 
-| 만들어진 것 | 쓰는 곳 |
-|---|---|
-| `mdv.vsix` | VS Code |
-| `packages/obsidian/dist/main.js`, `manifest.json` | Obsidian |
-| `packages/cli/dist/mdv.mjs` | 명령줄 |
-
-### VS Code
-
-1. 명령 팔레트(`Cmd+Shift+P` 또는 `Ctrl+Shift+P`)에서 **Extensions: Install from VSIX...**를 고릅니다.
-2. `mdv.vsix`를 고릅니다.
-3. Markdown 문서를 열고 명령 팔레트에서 **Markdown: Open Preview to the Side**를 실행합니다.
-
-### Obsidian
-
-1. 보관소 폴더 안에 `.obsidian/plugins/mdv/` 폴더를 만듭니다.
-2. `packages/obsidian/dist`의 `main.js`와 `manifest.json`을 그 폴더에 넣습니다.
-3. Obsidian의 **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 켭니다. 목록에 없으면 Obsidian을 다시 띄웁니다.
-
-### 명령줄
-
-설치할 것은 없습니다. 만들어진 파일을 Node.js로 실행합니다.
-
-```sh
-node packages/cli/dist/mdv.mjs convert 문서.md            # 문서_converted.html
-node packages/cli/dist/mdv.mjs convert 문서.md --md       # 문서_converted.md
-node packages/cli/dist/mdv.mjs convert 문서.md --image    # 블록마다 SVG와 PNG
-node packages/cli/dist/mdv.mjs convert 문서.md --md --image   # GitHub용: 변환본은 이미지 파일을 참조
-node packages/cli/dist/mdv.mjs convert 그림.mdv --image   # 단독 파일 하나를 이미지로
-```
+- **Obsidian**: BRAT 대신 보관소 폴더 안에 `.obsidian/plugins/mdv/` 폴더를 만들고 `main.js`와 `manifest.json`을 넣습니다. 그리고 **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 켭니다. 목록에 없으면 Obsidian을 다시 띄웁니다.
+- **명령줄**: `npm install -g ./release/mdv-cli-<판>.tgz`로 설치합니다. 설치하지 않고 `node packages/cli/dist/mdv.mjs convert 문서.md`처럼 바로 실행해도 됩니다.
 
 ## 삭제
 
 삭제해도 문서는 그대로입니다. `mdv` 블록은 다시 평범한 코드 블록으로 보입니다.
 
 - **VS Code**: 확장 보기(`Cmd+Shift+X` 또는 `Ctrl+Shift+X`)에서 **MD Visual Block**을 찾아 **제거**를 누릅니다.
-- **Obsidian**: **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 끄고, 보관소의 `.obsidian/plugins/mdv/` 폴더를 지웁니다.
-- **명령줄**: 받은 저장소 폴더를 지웁니다. 다른 곳에 설치되는 것은 없습니다.
+- **Obsidian**: **설정 → 커뮤니티 플러그인**에서 **MD Visual Block**을 끄고, 보관소의 `.obsidian/plugins/mdv/` 폴더를 지웁니다. BRAT로 설치했다면 BRAT의 목록에서도 지웁니다.
+- **명령줄**: `npm uninstall -g @mdv/cli`로 지웁니다. 설치하지 않고 저장소에서 바로 실행했다면 받은 저장소 폴더를 지웁니다.
 
 도구가 만든 파일은 함께 지워지지 않습니다. 필요 없으면 직접 지웁니다.
 
@@ -169,5 +192,7 @@ Copyright (C) 2026 Intellicode Inc.
 - 누구나 쓰고, 고치고, 다시 배포할 수 있습니다. 회사 업무에 쓰는 것도 됩니다.
 - 이 코드나 고친 것을 배포할 때는 이 라이선스 사본을 함께 주고, 결과물도 GPL-3.0으로 내야 합니다.
 - 빌드한 결과물(확장, 플러그인 등)로 배포할 때는 받는 사람이 그 판의 소스를 받을 수 있게 해야 합니다. 배포물 옆에 소스를 받을 곳을 적어 두는 방식도 됩니다. 그래서 소스를 감춘 제품에 넣어 배포할 수는 없습니다.
+- 이 저장소의 릴리스에는 그 판의 소스 묶음(zip, tar.gz)이 함께 붙고, 릴리스 설명 첫 줄에 그 판의 소스 주소가 있습니다. 배포물에도 적혀 있습니다. Obsidian 플러그인과 명령줄 도구는 파일 첫 줄의 주석에, VS Code 확장과 명령줄 꾸러미는 `package.json`의 `repository`에 있습니다.
+- 라이선스 사본은 VS Code 확장과 명령줄 꾸러미 안의 `LICENSE`, Obsidian 플러그인의 `main.js` 끝 주석에 들어 있습니다.
 - 따로 동작하는 다른 프로그램과 한 묶음에 담기만 해서는 그 프로그램에 GPL이 적용되지 않습니다.
 - 함께 묶어 배포하는 외부 코드(markdown-it 등)는 각자의 라이선스를 따릅니다. 그 라이선스 전문은 외부 코드를 묶은 결과물(명령줄 도구, Obsidian 플러그인, 플레이그라운드)의 끝에 주석으로 들어 있습니다.

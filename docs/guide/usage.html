@@ -425,7 +425,7 @@ p -&gt; e
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h2 id="h-3">2. 설치와 띄우기</h2>
-<p>설치 꾸러미(<code>.vsix</code>)가 있으면 명령 팔레트의 **Extensions: Install from VSIX...**로 설치합니다. 만드는 법은 프로젝트 루트에서 <code>npm run package</code>입니다.</p>
+<p>설치 꾸러미(<code>.vsix</code>)는 <a href="https://github.com/intellicode-ml-st/markdown-visual-blocks/releases">릴리스 목록</a>에서 받거나, 프로젝트 루트에서 <code>npm run package</code>로 만듭니다(<code>release/mdv-&lt;판&gt;.vsix</code>). 명령 팔레트의 **Extensions: Install from VSIX...**로 설치합니다.</p>
 <p>개발용으로 띄우려면 다음과 같이 합니다.</p>
 <ol>
 <li>프로젝트 루트 폴더를 VS Code로 엽니다.</li>
@@ -435,6 +435,7 @@ p -&gt; e
 <p>다른 확장의 영향을 빼고 보려면 &quot;실행 및 디버그&quot;에서 **MDV 확장 실행 (다른 확장 끔)**을 골라 띄웁니다.</p>
 <h3 id="h-4">Obsidian에서 쓰기</h3>
 <p>Obsidian 플러그인이 있습니다. 읽기 화면과 편집 화면(Live Preview)에서 <code>mdv</code> 블록이 그림으로 그려집니다.</p>
+<p>릴리스에 올라간 판은 커뮤니티 플러그인 BRAT로 설치합니다(README의 &quot;설치&quot;). 직접 빌드한 것을 넣으려면 다음과 같이 합니다.</p>
 <ol>
 <li>프로젝트 루트에서 <code>npm run build</code>를 실행합니다. <code>packages/obsidian/dist</code>에 <code>main.js</code>와 <code>manifest.json</code>이 생깁니다.</li>
 <li>보관소의 <code>.obsidian/plugins/mdv/</code> 폴더를 만들고 두 파일을 넣습니다.</li>
@@ -465,8 +466,8 @@ p -&gt; e
 <td>개발용 창에서 명령 팔레트의 <strong>Developer: Reload Window</strong></td>
 </tr>
 <tr>
-<td><code>mdv.vsix</code>를 설치해 쓰는 경우</td>
-<td><code>npm run package</code>로 꾸러미를 새로 만들어 다시 설치하고 <strong>Developer: Reload Window</strong></td>
+<td><code>.vsix</code>를 설치해 쓰는 경우</td>
+<td><code>npm run package</code>로 꾸러미(<code>release/mdv-&lt;판&gt;.vsix</code>)를 새로 만들어 다시 설치하고 <strong>Developer: Reload Window</strong></td>
 </tr>
 </tbody>
 </table>
@@ -575,6 +576,7 @@ a -&gt; b
 </table>
 <h4 id="h-12">명령줄에서 변환</h4>
 <p>편집기 없이 돌립니다. git 훅이나 자동화에 씁니다. 화면이 없으므로 글자 폭을 추정하고, 대신 어느 PC에서나 글자 단위로 같은 결과가 나옵니다.</p>
+<p>릴리스에서 명령줄 꾸러미를 설치했다면(README의 &quot;설치&quot;, Node.js 22 이상) 아래의 <code>node packages/cli/dist/mdv.mjs</code> 대신 <code>mdv</code>로 실행합니다.</p>
 <pre><code>npm run build
 node packages/cli/dist/mdv.mjs convert 문서.md           # 문서_converted.html
 node packages/cli/dist/mdv.mjs convert 문서.md --md      # 문서_converted.md
@@ -684,7 +686,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <p>블록 이미지 저장의 SVG는 <code>md</code> 영역을 <code>foreignObject</code>로 담습니다. 브라우저에서는 그대로 보이지만 일부 문서 편집기와 벡터 편집기는 그 부분을 그리지 못합니다. 그런 곳에는 PNG를 씁니다.</p>
 <h2 id="h-17">6. 자주 쓰는 모양</h2>
 <h3 id="h-18">흐름도</h3>
-<div class="mdv-block" data-mdv-id="b221" data-mdv-line="223" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+<div class="mdv-block" data-mdv-id="b225" data-mdv-line="227" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;s -&gt; w&#10;w -&gt; q&#10;q -&gt; e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   round #s 시작
   box #w 작업
   diamond #q 끝났는가
@@ -695,7 +697,7 @@ q -&gt; e : 예
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-19">좌우 설명</h3>
-<div class="mdv-block" data-mdv-id="b234" data-mdv-line="236" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
+<div class="mdv-block" data-mdv-id="b238" data-mdv-line="240" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
   md {padding: 4 12}
     **지금**
     - 좌표를 직접 적는다
@@ -705,26 +707,26 @@ q -&gt; e : 예
     - 구조만 적는다
     - 배치는 자동이다
 </code></pre>
-</div><div class="mdv-fragments" hidden><div data-mdv-slot="b234:0" data-mdv-kind="md"><p><strong>지금</strong></p>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b238:0" data-mdv-kind="md"><p><strong>지금</strong></p>
 <ul>
 <li>좌표를 직접 적는다</li>
 <li>고칠 때마다 다시 맞춘다</li>
 </ul>
-</div><div data-mdv-slot="b234:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
+</div><div data-mdv-slot="b238:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
 <ul>
 <li>구조만 적는다</li>
 <li>배치는 자동이다</li>
 </ul>
 </div></div></div>
 <h3 id="h-20">층 구조</h3>
-<div class="mdv-block" data-mdv-id="b248" data-mdv-line="250" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
+<div class="mdv-block" data-mdv-id="b252" data-mdv-line="254" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
   box 화면 {width: 360, fill: lightblue}
   box 서비스 {width: 360, fill: lightgreen}
   box 저장소 {width: 360, fill: lightyellow}
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-21">묶음과 연결</h3>
-<div class="mdv-block" data-mdv-id="b257" data-mdv-line="259" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
+<div class="mdv-block" data-mdv-id="b261" data-mdv-line="263" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;web -&gt; api&#10;app -&gt; api&#10;api -&gt; db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
   group 앞단
     box #web 웹
     box #app 앱
