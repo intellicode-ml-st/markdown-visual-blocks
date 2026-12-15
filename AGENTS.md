@@ -39,7 +39,7 @@ docs/implementation-plan.md의 테스트 작성 원칙을 따른다. 기능 구�
 - 작업 대상은 dev다. dev와 main에 직접 커밋하지 않는다. main은 사용자 지시로 `npm run publish:main`으로만 바뀐다.
 - 판은 main을 공개할 때 올린다. 첫 자리(major)를 올리려면 설계서를 먼저 재검토하고 표시를 고친다.
 - 작업은 `origin/dev`에서 연 자기 작업 트리(저장소 밖)와 빈 draft PR로 시작한다. 시작할 때 계획을, 끝날 때 계획과 달라진 점을 PR 본문에 적는다.
-- 병합하려면 최신 커밋을 대상으로 한 WonbinK 리뷰 코멘트의 승인과, 사용자의 "머지해"가 모두 있어야 한다.
+- 병합하려면 최신 커밋을 대상으로 한 WonbinK 리뷰의 승인과, 사용자의 "머지해"가 모두 있어야 한다. 리뷰에는 대상 커밋을 적고, 병합은 그 커밋에 묶어서 한다(docs/workflow.md 4절).
 - 다른 세션의 작업 트리와 파일은 건드리지 않는다. 강제 푸시는 사용자가 한다.
 - 올리기 전에 개인 정보를 검색한다. 검색어는 그때 구한다(docs/workflow.md 9절). 로컬 전용 파일은 커밋하지 않는다.
 - 결정이 필요하면 선택지를 내어 고르게 한다. 낼 수 없으면 예시나 확인 방법을 설명한다.
@@ -49,7 +49,7 @@ docs/implementation-plan.md의 테스트 작성 원칙을 따른다. 기능 구�
 | 말 | 할 일 | docs/workflow.md |
 |---|---|---|
 | "코멘트 확인", resume-pr-work | PR의 최근 리뷰를 비판적으로 검토해 반영하고 코멘트로 남긴다 | 6절 |
-| cross review → cross check → comment → post | 리뷰의 네 단계. 각각 요청받을 때 한다 | 5절 |
+| cross review → cross check → comment → post | 리뷰의 네 단계. 각각 요청받을 때 한다. 기록은 메인 체크아웃의 `.review/` | 5절 |
 | "머지해" | 승인된 PR을 dev에 병합한다 | 4절 |
 | "main 공개" | 판 올리기 PR → 병합 → `publish:main -- --push --tag` | 2절 |
 | clean & archive | 남길 것은 남기고 자기가 만든 임시 파일과 작업 트리를 정리한다 | 7절 |
