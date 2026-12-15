@@ -23,7 +23,8 @@
     "package": "node tools/package.mjs",
     "preview": "node tools/preview/run.mjs",
     "preview:check": "node tools/preview/check.mjs",
-    "publish:main": "node tools/publish-main.mjs"
+    "publish:main": "node tools/publish-main.mjs",
+    "release": "node tools/release.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
