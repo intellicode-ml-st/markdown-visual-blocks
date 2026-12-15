@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -68,9 +69,40 @@ describe('script 요소 안에 넣을 글', () => {
     expect(run(changed)).toEqual(run(source));
   });
 
-  it('바꿀 꼴이 없으면 그대로 둔다', () => {
-    const text = 'console.log("<p>", "<!-", "</scrip", "<\\/script>", a<b);';
+  it('바꿀 꼴이 없으면 그대로 둔다. 압축된 비교식의 <script 는 코드라서 건드리지 않는다', () => {
+    const text =
+      'console.log("<p>", "<!-", "</scrip", "<\\/script>", "<script>", a<b, 1<scriptLimit, i<scripts.length);';
     expect(inlineScript(text)).toBe(text);
+  });
+
+  it('esbuild 가 압축한 코드에 써도 닫는 꼴이 남지 않고, 문법과 값이 그대로다', async () => {
+    const source =
+      'globalThis.r = [1 < scriptLimit, i < scripts.length, a < !--b, 1 < /script/.test(y), "</script>", `</SCRIPT>`, "<!--", "<script>"];';
+    const { outputFiles } = await build({
+      stdin: { contents: source },
+      bundle: true,
+      format: 'iife',
+      minify: true,
+      write: false,
+      logLevel: 'silent',
+    });
+    const minified = outputFiles[0]!.text;
+    const changed = inlineScript(minified);
+    expect(changed).not.toMatch(/<!--|<\/script/i);
+    const run = (code: string) => {
+      const context: Record<string, unknown> = {
+        scriptLimit: 5,
+        scripts: [1, 2],
+        i: 1,
+        a: 1,
+        b: 3,
+        y: 'script',
+      };
+      context.globalThis = context;
+      vm.runInNewContext(code, context);
+      return context.r;
+    };
+    expect(run(changed)).toEqual(run(minified));
   });
 
   it('가이드 빌드는 스크립트를 이 함수로 넣고, JSON 에는 쓰지 않는다', () => {

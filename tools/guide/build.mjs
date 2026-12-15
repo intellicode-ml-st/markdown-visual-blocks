@@ -5,7 +5,7 @@
  */
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
 import { inlineScript } from './inline-script.mts';
@@ -152,5 +152,5 @@ ${THEME_SCRIPT}
 
 for (const { file, html } of built) {
   writeFileSync(join(out, `${file}.html`), html);
-  console.log(`docs/guide/${file}.html`);
+  console.log(relative(root, join(out, `${file}.html`)));
 }
