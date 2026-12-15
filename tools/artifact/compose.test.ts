@@ -42,10 +42,10 @@ const hashLinks = (html: string): string[] => [...html.matchAll(/href="#([^"]*)"
 describe('한 페이지 합치기', () => {
   const html = composePage(PARTS);
 
-  it('HTML 문서로 시작하고 제목 바로 뒤에 검색용 설명이 있다', () => {
+  it('HTML 문서로 시작하고, 창 제목은 저장소 이름이며 그 바로 뒤에 검색용 설명이 있다', () => {
     expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
     expect(html).toMatch(
-      /<title>MD 비주얼 블록<\/title>\s*<meta name="claude:search" content="[^"]{1,599}">/,
+      /<title>markdown-visual-blocks<\/title>\s*<meta name="claude:search" content="[^"]{1,599}">/,
     );
   });
 

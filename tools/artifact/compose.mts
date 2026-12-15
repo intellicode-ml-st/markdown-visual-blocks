@@ -45,7 +45,10 @@ export interface PageParts {
 }
 
 const REPO_URL = 'https://github.com/intellicode-ml-st/markdown-visual-blocks';
-const TITLE = 'MD 비주얼 블록';
+/** 창 제목이자 artifact 제목. 사용자가 저장소 이름으로 정했다. 서버가 artifact 제목에 맞춰 이 요소를 고쳐 쓰므로 같게 둔다 */
+const TITLE = 'markdown-visual-blocks';
+/** 위 막대에 보이는 이름. 가이드 본문이 쓰는 이름 */
+const BRAND = 'MD 비주얼 블록';
 const SEARCH =
   'MD 비주얼 블록의 문법 가이드, 사용 가이드, 플레이그라운드를 한 페이지에 모은 문서입니다. ' +
   '왼쪽에 블록 문법을 적으면 오른쪽에 그림이 바로 그려지고, 예제를 불러와 고치거나 변환한 HTML 을 복사할 수 있습니다. ' +
@@ -173,7 +176,7 @@ function render(parts: PageParts, mark: string): string {
 <script>${THEME_SCRIPT}</script>
 </head>
 <body>
-<header class="top"><div class="brand">${TITLE}</div><div class="tabs">${tabs}</div></header>
+<header class="top"><div class="brand">${BRAND}</div><div class="tabs">${tabs}</div></header>
 <section id="playground">
 <div class="pg-bar">
 <select id="${IDS.picker}" aria-label="예제"><option value="">예제 불러오기…</option></select>
