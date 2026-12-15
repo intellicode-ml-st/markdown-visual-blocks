@@ -104,6 +104,8 @@ export const THEME_SCRIPT =
 const PAGE_CSS = `
 [hidden] { display: none !important; }
 :root { --top: 48px; }
+/* 가이드 모양은 가리는 것이 없다고 보고 16px 만 둔다. 위 막대가 생겼으니 제목이 그 밑에 숨지 않게 막대만큼 더 둔다 */
+html { scroll-padding-top: calc(var(--top) + 16px); }
 header.top {
   position: sticky; top: 0; z-index: 10; height: var(--top); box-sizing: border-box;
   display: flex; align-items: center; gap: 14px; padding: 0 14px;

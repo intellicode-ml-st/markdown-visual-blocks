@@ -49,6 +49,12 @@ describe('한 페이지 합치기', () => {
     );
   });
 
+  it('제목으로 갈 때 위 막대에 가리지 않게, 가이드 모양의 이동 여백을 막대 높이만큼 늘린다', () => {
+    const page = composePage({ ...PARTS, style: 'html { scroll-padding-top: 16px; }' });
+    const rules = [...page.matchAll(/scroll-padding-top:\s*([^;}]+)/g)].map((m) => m[1]?.trim());
+    expect(rules.at(-1)).toBe('calc(var(--top) + 16px)');
+  });
+
   it('그 판의 소스 링크와 라이선스 이름을 담는다', () => {
     expect(html).toContain(SOURCE);
     expect(html).toContain('GPL-3.0-only');

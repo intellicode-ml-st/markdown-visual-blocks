@@ -74,6 +74,14 @@ describe('쪽 고르기', () => {
     expect(document.querySelector('a.tab[href="#syntax"]')?.getAttribute('aria-current')).toBe('page');
   });
 
+  it('다른 쪽으로 가면 앞 쪽의 스크롤 위치가 아니라 맨 위에서 시작한다', () => {
+    start('syntax');
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    go('usage');
+    expect(visible()).toEqual(['usage']);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
   it('#syntax-h-2 이면 그 제목이 든 문법 쪽', () => {
     start();
     go('syntax-h-2');
