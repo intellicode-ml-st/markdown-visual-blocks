@@ -1,17 +1,18 @@
 /**
  * 가이드 빌드: docs/guide/*.md → docs/guide/*.html (파일 하나로 열리는 HTML).
  * 세 쪽을 모두 만든 뒤에 한꺼번에 쓴다. 도중에 멈추면(외부 코드 고지를 만들지 못하는 등) 예전 판이 그대로 남는다.
- * 실행: npm run guide
+ * 실행: npm run guide (원고와 결과가 다른 폴더에 있으면 node tools/guide/build.mjs <폴더>)
  */
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
 import { inlineScript } from './inline-script.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const out = join(root, 'docs', 'guide');
+/** 원고(syntax.md, usage.md)를 읽고 HTML 을 쓰는 폴더. 시험은 임시 폴더를 넘긴다 */
+const out = process.argv[2] ? resolve(process.argv[2]) : join(root, 'docs', 'guide');
 const cache = join(root, 'node_modules', '.cache', 'mdv-guide');
 mkdirSync(cache, { recursive: true });
 
@@ -140,7 +141,7 @@ ${THEME_BUTTON}
 <textarea id="pg-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="블록 내용"></textarea>
 <div id="pg-out" class="pg-out"></div>
 </div>
-<script type="application/json" id="pg-examples">${inlineScript(JSON.stringify(examples)).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="pg-examples">${JSON.stringify(examples).replace(/</g, '\\u003c')}</script>
 ${THEME_SCRIPT}
 <script>${playgroundScript}</script>
 </body>
