@@ -6,7 +6,18 @@
     "tools/release.mjs",
     "tools/release.test.ts",
     "tools/publish-main.test.ts",
-    "tools/release-fixture.ts"
+    "tools/release-fixture.ts",
+    "tools/design-review.mts",
+    "tools/design-review.test.ts",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md",
+    "docs/workflow.md",
+    "docs/arch-story.md",
+    "docs/architecture-drivers.md",
+    "docs/architecture.md",
+    "docs/validation-report.md",
+    "docs/implementation-plan.md"
   ],
   "scripts": ["preview", "preview:check", "publish:main", "release"]
 }

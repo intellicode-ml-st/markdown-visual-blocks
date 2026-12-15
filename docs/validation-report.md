@@ -1,5 +1,7 @@
 # 아키텍처 검증 보고서 — MD 비주얼 블록 (가칭)
 
+> 설계 검토: 판 0.x (2026-12-15)
+
 > ACAD Stage 4 산출물. 입력: `arch-story.md`, `architecture-drivers.md`, `architecture.md`, `syntax-spec.md`.
 > 판정: **조건부 승인** (조건은 맨 끝의 "최종 판정" 참조).
 > 확정된 구조의 그림은 `architecture.md`가 기준이다. 이 문서의 Refined Architecture 절은 Stage 3 대비 무엇이 바뀌었는지를 기록한다.

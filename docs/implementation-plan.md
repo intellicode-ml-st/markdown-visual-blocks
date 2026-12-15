@@ -1,5 +1,7 @@
 # 구현 계획: MD 비주얼 블록 (가칭)
 
+> 설계 검토: 판 0.x (2026-12-15)
+
 > ACAD Stage 5 산출물. 입력: `arch-story.md`, `architecture-drivers.md`, `architecture.md`(Refined), `validation-report.md`, `syntax-spec.md`.
 > 구현 에이전트는 이 문서의 순서대로 진행한다. 문법의 세부는 `syntax-spec.md`, 구조는 `architecture.md`, 결정의 이유는 `validation-report.md`의 ADR을 따른다.
 > 확정: 2026-12-10.
