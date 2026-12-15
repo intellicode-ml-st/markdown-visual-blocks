@@ -3,7 +3,14 @@
  * 미리보기와 같은 연결부(Markdown 처리)와 화면 실행부를 브라우저 안에서 그대로 돌린다.
  */
 import MarkdownIt from 'markdown-it';
-import { convertDocument, convertedPage, mountAll, refitAll, watch } from '../../packages/web/src/index';
+import {
+  convertDocument,
+  convertedPage,
+  mountAll,
+  refitAll,
+  resetGuides,
+  watch,
+} from '../../packages/web/src/index';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
 
 interface Example {
@@ -57,6 +64,7 @@ function changed(): void {
 }
 
 function load(text: string): void {
+  resetGuides(document);
   input.value = text;
   draw();
 }

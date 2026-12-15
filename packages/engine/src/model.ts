@@ -27,7 +27,34 @@ export interface SourceValue {
   line: number;
 }
 
+export interface Location {
+  blockId: string;
+  line: number;
+}
+
+/** 정의 안의 실제 줄과 바깥에서 안쪽 순서의 사용 위치. */
+export interface LayoutNode {
+  /** 연결 이름과 이 자리에 펼친 조각 이름. 조각 안의 이름은 연결에 쓰지 않는다. */
+  name?: string;
+  definitions?: string[];
+  kind: string;
+  flow?: 'column' | 'row';
+  box: Box;
+  frame: Box;
+  paddingBoxes: Box[];
+  gapBoxes: Box[];
+  padding: Insets;
+  gap: number;
+  source: Location;
+  uses: Location[];
+  children: LayoutNode[];
+}
+
 export interface AstNode {
+  localName?: string;
+  definitions?: string[];
+  origin?: Location;
+  uses?: Location[];
   kind: string;
   /** 편의 표기를 풀기 전의 종류. 진단은 원문에 적을 수 있는 속성을 제안한다. */
   sourceKind?: string;

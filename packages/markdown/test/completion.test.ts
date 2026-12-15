@@ -108,3 +108,10 @@ describe('편집 중인 문법 안내', () => {
     ]);
   });
 });
+
+it('반복 조각과 자동 크기를 제안하고 자료 행은 건드리지 않는다', () => {
+  expect(at('~~~mdv\nrows\n  rep¦')?.items).toMatchObject([{ insert: 'repeat' }]);
+  expect(at('~~~mdv\nrows\n  repeat 카드 @au¦')?.items).toMatchObject([{ insert: 'auto' }]);
+  expect(at('box {size: a¦}', true)?.items).toMatchObject([{ insert: 'auto' }]);
+  expect(at('~~~mdv\nrepeat 카드\n  bo¦')).toBeUndefined();
+});

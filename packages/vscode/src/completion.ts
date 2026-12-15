@@ -29,5 +29,6 @@ export function registerCompletions(): vscode.Disposable {
     ',',
     ':',
     '/',
+    '@',
   );
 }

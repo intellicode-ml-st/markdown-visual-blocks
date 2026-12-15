@@ -52,6 +52,7 @@ export async function stageDocument(
   // 화면 실행부의 전체 설정은 건드리지 않는다. 기다리는 동안 미리보기가 다시 그려져도 제 색으로 그려진다
   const fixed: MountOptions = {
     colors: 'fixed',
+    guides: false,
     prepareClone: (body) => body.classList.add(FRAGMENT_CLASS),
   };
   mountAll(doc, new Set(), work, fixed);

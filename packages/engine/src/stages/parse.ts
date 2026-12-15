@@ -4,6 +4,7 @@
  * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
  */
 import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from '../block-syntax';
+import { splitRow } from '../pipe-row';
 import { dict } from '../dict';
 import { objectAttributes, type KindRegistry } from '../kinds/registry';
 import type {
@@ -23,7 +24,7 @@ const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:(?:\s+(.*))?$/;
 const CONNECTION = /^#?([^\s#<>-][^\s#<>]*?)\s*(<->|->|--)\s*#?([^\s#<>:-][^\s#<>:]*)(?:\s+:\s*(.*))?$/;
 const SIZE = /(?:^|\s)@(\S+)$/;
-const SIZE_VALUE = /^\d+(?:\.\d+)?%?$/;
+const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
 const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
 
@@ -310,6 +311,59 @@ export function parse(
     return false;
   }
 
+  /** 중간 영역 없이 자료 행마다 조각 사용 한 개를 같은 자리에 넣는다. */
+  function repeat(from: number, template: AstNode, siblings: AstNode[]): number {
+    const first = lines[from]!;
+    let end = from;
+    const rows: Line[] = [];
+    while (end + 1 < lines.length) {
+      const next = lines[end + 1]!;
+      if (!isNoise(next) && next.indent <= first.indent) break;
+      if (!isNoise(next)) rows.push(next);
+      end++;
+    }
+    if (!template.text) return end;
+    const header = rows.shift();
+    const keys = header?.text.startsWith('|')
+      ? splitRow(header.text).map((key) => key.replace(/^\$/, ''))
+      : [];
+    const invalid = keys.find((key) => !key || /[\s:]/.test(key));
+    if (!keys.length || invalid !== undefined || new Set(keys).size !== keys.length) {
+      warn('repeat-header', header?.line ?? first.line);
+      return end;
+    }
+    if (!rows.length) warn('repeat-empty', header!.line);
+    for (const row of rows) {
+      const cells = row.text.startsWith('|') ? splitRow(row.text) : [];
+      if (cells.length !== keys.length) {
+        warn('repeat-columns', row.line, `${keys.length}칸 필요, ${cells.length}칸 입력`);
+        continue;
+      }
+      const values: Record<string, SourceValue> = dict();
+      const item: AstNode = {
+        ...template,
+        attrs: { ...template.attrs },
+        children: [],
+        values,
+        line: row.line,
+      };
+      const styles = [...(applied.get(template) ?? [])];
+      keys.forEach((key, i) => {
+        const value = cells[i]!;
+        if (key === '#') {
+          if (value && !/^[^\s#<>-][^\s#<>]*$/.test(value)) warn('repeat-name', row.line, value);
+          else if (value) shorthand(item, 'id', { value, line: row.line });
+        } else if (key === '.') {
+          styles.push(...value.split(/\s+/).filter(Boolean));
+        } else values[key] = { value, line: row.line };
+      });
+      applied.set(item, styles);
+      useNodes.add(item);
+      siblings.push(item);
+    }
+    return end;
+  }
+
   for (let i = start; i < lines.length; i++) {
     const l = lines[i]!;
     if (isNoise(l)) continue;
@@ -414,7 +468,8 @@ export function parse(
 
     const space = l.text.search(/\s/);
     const head = space < 0 ? l.text : l.text.slice(0, space);
-    const isUse = useKind && head === USE_KIND;
+    const isRepeat = useKind && head === 'repeat' && !registry.get(head) && !CONNECTION.test(l.text);
+    const isUse = useKind && (head === USE_KIND || isRepeat);
     const def = isUse ? USE_LINE : registry.get(head);
 
     if (!def) {
@@ -446,7 +501,7 @@ export function parse(
         result.connections.push(connection);
         continue;
       }
-      const choices = [...registry.names(), USE_KIND];
+      const choices = [...registry.names(), USE_KIND, 'repeat'];
       if (l.indent === 0) {
         choices.push('style', 'define');
         if (l === first && !fragment) {
@@ -464,7 +519,13 @@ export function parse(
 
     // 오브젝트 줄: 종류 #이름 내용 @크기 {속성}
     let rest = space < 0 ? '' : l.text.slice(space).trim();
-    const node: AstNode = { kind: head, text: '', attrs: dict(), children: [], line: l.line };
+    const node: AstNode = {
+      kind: isRepeat ? USE_KIND : head,
+      text: '',
+      attrs: dict(),
+      children: [],
+      line: l.line,
+    };
 
     const inline: Record<string, SourceValue> = dict();
     if (rest.endsWith('}')) {
@@ -501,9 +562,19 @@ export function parse(
       const target = /^(\S+)\s*(.*)$/.exec(rest);
       partName = target?.[1] ?? '';
       rest = (target?.[2] ?? '').trim();
-      if (partName === '') warn('missing-ref-name', l.line, 'use');
+      if (partName === '') warn('missing-ref-name', l.line, head);
     }
     takeStyles();
+    if (isRepeat && rest) {
+      for (const token of rest.split(/\s+/)) {
+        if (token.startsWith('.')) {
+          const name = token.slice(1);
+          if (styleNames.has(name)) applied.set(node, [...(applied.get(node) ?? []), name]);
+          else warn('unknown-style', l.line, name);
+        } else warn('bad-attr', l.line, token);
+      }
+      rest = '';
+    }
     const named = /^#(\S+)\s*(.*)$/.exec(rest);
     if (named) {
       node.name = named[1]!;
@@ -575,6 +646,10 @@ export function parse(
     if (isUse) useNodes.add(node);
 
     const siblings = owner ? owner.node.children : result.roots;
+    if (isRepeat) {
+      i = repeat(i, node, siblings);
+      continue;
+    }
     siblings.push(node);
     if (def.expand) pending.push({ node, siblings });
     stack.push({ indent: l.indent, node, depth });

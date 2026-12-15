@@ -11,6 +11,7 @@ import { own } from './dict';
 import type {
   AstNode,
   BlockRole,
+  LayoutNode,
   ParsedBlock,
   RenderMode,
   SlotPlacement,
@@ -19,7 +20,7 @@ import type {
 } from './model';
 import { connect } from './stages/connect';
 import { draw } from './stages/draw';
-import { layout } from './stages/layout';
+import { describeLayout, layout } from './stages/layout';
 import { parse } from './stages/parse';
 import { resolve } from './stages/resolve';
 import { DEFAULTS, HELP_SUMMARY, HIDE_VALUES, PALETTES, type ColorScheme } from './tables';
@@ -33,6 +34,8 @@ export interface RenderInput {
   blocks: SourceBlock[];
   /** 없으면 내장 추정 측정기 */
   measurer?: Measurer;
+  /** 미리보기용 배치와 원문 위치를 함께 돌려준다. SVG에는 포함하지 않는다. */
+  includeLayout?: boolean;
   mode: RenderMode;
   /** 지정하지 않은 색의 기준. 없으면 문서 삽입은 host, 단독 파일은 fixed (ADR-015) */
   colors?: ColorScheme;
@@ -64,6 +67,7 @@ export interface BlockResult {
   width: number;
   height: number;
   slots: SlotPlacement[];
+  layout?: LayoutNode[];
   warnings: Warning[];
   /** 참조한 정의, 설정 블록의 id. 결과 재사용의 비교에 쓴다 */
   dependsOn: string[];
@@ -268,6 +272,7 @@ export function render(input: RenderInput): RenderResult {
         width: laid.size.width,
         height: laid.size.height,
         slots: laid.slots,
+        ...(input.includeLayout ? { layout: describeLayout(laid, registry, block.refName) } : {}),
         warnings,
         dependsOn,
       };
@@ -343,6 +348,15 @@ export { DEFAULTS, PALETTES } from './tables';
 export { formatWarning } from './warn';
 export type { ColorScheme } from './tables';
 export type { Measurer, TextStyle } from './measurer';
-export type { BlockRole, RenderMode, SlotPlacement, SourceBlock, Warning } from './model';
+export type {
+  Box,
+  LayoutNode,
+  Location,
+  BlockRole,
+  RenderMode,
+  SlotPlacement,
+  SourceBlock,
+  Warning,
+} from './model';
 export type { ImageTable } from './kinds/registry';
 export { completeSyntax, type SyntaxItem } from './completion';

@@ -7,7 +7,14 @@
  * - 블록의 위치(줄 번호)만 바뀐 경우에는 다시 그리지 않고 경고의 줄 번호만 옮긴다.
  * - 문서 설정 블록은 모든 블록의 결과를 바꾼다. 설정이 바뀌면 전부 다시 그리고, 엔진을 부를 때마다 함께 넘긴다.
  */
-import { describeBlock, type BlockResult, type BlockTraits, type SourceBlock } from '@mdv/engine';
+import {
+  describeBlock,
+  type LayoutNode,
+  type Location,
+  type BlockResult,
+  type BlockTraits,
+  type SourceBlock,
+} from '@mdv/engine';
 
 export interface ReuseInput extends SourceBlock {
   /** 호스트가 그린 조각의 내용. 같은 원문이라도 조각이 달라지면 높이가 달라진다 */
@@ -57,20 +64,41 @@ export function isConfig(source: string): boolean {
   return traitsOf(source).role === 'config';
 }
 
-function rebase(kept: Remembered, to: SourceBlock, ids: Map<string, string>): BlockResult {
+function moveLayout(layout: LayoutNode[], move: (loc: Location) => Location): LayoutNode[] {
+  return layout.map((node) => ({
+    ...node,
+    source: move(node.source),
+    uses: node.uses.map(move),
+    children: moveLayout(node.children, move),
+  }));
+}
+
+function rebase(
+  kept: Remembered,
+  to: SourceBlock,
+  ids: Map<string, { id: string; delta: number }>,
+): BlockResult {
   const delta = to.startLine - kept.startLine;
   const prefix = `${kept.id}:`;
   const result = kept.result;
   return {
     ...result,
     id: to.id,
+    ...(result.layout
+      ? {
+          layout: moveLayout(result.layout, (loc) => {
+            const moved = ids.get(loc.blockId);
+            return moved ? { blockId: moved.id, line: loc.line + moved.delta } : loc;
+          }),
+        }
+      : {}),
     slots: result.slots.map((slot) =>
       slot.slotId.startsWith(prefix)
         ? { ...slot, slotId: `${to.id}:${slot.slotId.slice(prefix.length)}` }
         : slot,
     ),
     warnings: delta === 0 ? result.warnings : result.warnings.map((w) => ({ ...w, line: w.line + delta })),
-    dependsOn: result.dependsOn.map((id) => ids.get(id) ?? id),
+    dependsOn: result.dependsOn.map((id) => ids.get(id)?.id ?? id),
   };
 }
 
@@ -132,7 +160,9 @@ export function createReuse(): Reuse {
         // 같은 내용의 블록이 문서에 둘 있으면 이미 이번에 그린 것을 쓴다
         const kept = (!forced && next.get(key)) || (!forced && memory.get(key)) || undefined;
         if (kept && kept.length === members.length) {
-          const ids = new Map(kept.map((k, n) => [k.id, members[n]!.id]));
+          const ids = new Map(
+            kept.map((k, n) => [k.id, { id: members[n]!.id, delta: members[n]!.startLine - k.startLine }]),
+          );
           indexes.forEach((i, n) => (results[i] = rebase(kept[n]!, inputs[i]!, ids)));
           next.set(key, kept);
           return;

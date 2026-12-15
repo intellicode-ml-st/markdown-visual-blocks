@@ -6,7 +6,7 @@
 import { parseAmounts } from '../attrs';
 import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
-import type { AstNode, ParsedBlock, SourceValue } from '../model';
+import type { AstNode, Location, ParsedBlock, SourceValue } from '../model';
 import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
 import { closest, referenceBudget, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
@@ -136,11 +136,29 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
      * 조각을 쓰는 줄을 조각의 내용으로 바꾼다. parts 는 그 줄이 적힌 블록의 조각들이다.
      * 같은 블록의 조각을 먼저 찾고, 없으면 문서의 정의 블록을 조각으로 쓴다.
      */
-    const expand = (nodes: AstNode[], parts: Parts, trail: string[], depth: number): AstNode[] =>
+    const expand = (
+      nodes: AstNode[],
+      parts: Parts,
+      trail: string[],
+      depth: number,
+      owner = block.id,
+      uses: Location[] = [],
+    ): AstNode[] =>
       nodes.flatMap((node): AstNode[] => {
         const def = registry.get(node.kind);
         if (!isUse(node)) {
-          node.children = expand(node.children, parts, trail, depth + (def?.countsAsDepth ? 1 : 0));
+          if (uses.length) {
+            node.origin = { blockId: owner, line: node.line };
+            node.uses = uses;
+          }
+          node.children = expand(
+            node.children,
+            parts,
+            trail,
+            depth + (def?.countsAsDepth ? 1 : 0),
+            owner,
+            uses,
+          );
           return [node];
         }
         const name = node.text.trim();
@@ -175,6 +193,7 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
             substitute(inner, values, registry, used);
           }
           // 조각 안쪽의 이름은 바깥에서 가리킬 수 없다. 여러 번 쓰여도 겹치지 않게 지운다
+          if (inner.name) inner.localName = inner.name;
           delete inner.name;
           inner.children.forEach(fillPart);
         };
@@ -187,13 +206,25 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
           outer ? outer.parts : parts,
           [outer ? `doc/${name}` : (trail[0] ?? ''), ...trail, key],
           depth,
+          outer?.id ?? owner,
+          [...uses, { blockId: owner, line: node.line }],
         );
         if (inner.length === 0) return [];
         const root: AstNode =
           inner.length === 1
             ? inner[0]!
-            : { kind: registry.defaultStack(), text: '', attrs: {}, children: inner, line: node.line };
+            : {
+                kind: registry.defaultStack(),
+                text: '',
+                attrs: {},
+                children: inner,
+                line: node.line,
+                origin: { blockId: outer?.id ?? owner, line: (local ?? outer!).line },
+                uses: [...uses, { blockId: owner, line: node.line }],
+              };
         root.attrs = { ...(node.inherited ?? {}), ...root.attrs, ...node.attrs };
+        root.definitions = [name, ...(root.definitions ?? [])];
+        if (node.localName) root.localName = node.localName;
         if (node.name !== undefined) root.name = node.name;
         if (node.size !== undefined) root.size = node.size;
         const deepest = (n: AstNode, at: number): number => {
@@ -289,7 +320,14 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     } else {
       roots = roots.map(clone);
     }
-    roots = expand(roots, definition ? definition.parts : block.parts, [`${(definition ?? block).id}`], 0);
+    roots = expand(
+      roots,
+      definition ? definition.parts : block.parts,
+      [(definition ?? block).id],
+      0,
+      (definition ?? block).id,
+      definition ? [{ blockId: block.id, line: block.line }] : [],
+    );
     spreadWidths(roots);
     renumber(roots);
 

@@ -17,6 +17,8 @@ import {
 import type { Measurer } from '../measurer';
 import type {
   AstNode,
+  LayoutNode,
+  Box,
   Insets,
   LaidOutBlock,
   Paint,
@@ -82,11 +84,92 @@ function shift(placed: PlacedNode, dx: number, dy: number): void {
   for (const child of placed.children) shift(child, dx, dy);
 }
 
+/** 배치가 끝나 모든 좌표가 확정된 뒤에만 가이드 영역을 추출한다. */
+export function describeLayout(
+  laid: LaidOutBlock,
+  registry: KindRegistry,
+  definition?: string,
+): LayoutNode[] {
+  function describe(placed: PlacedNode): LayoutNode {
+    const { node, box, style, children } = placed;
+    const def = registry.get(node.kind)!;
+    const frame = placed.frame ?? box;
+    const { x, y, width, height } = frame;
+    const { padding, gap } = style;
+    const { top, bottom, left, right } = padding;
+    const innerHeight = Math.max(0, height - top - bottom);
+    const innerWidth = Math.max(0, width - left - right);
+    const paddingBoxes: Box[] = [];
+    const gapBoxes: Box[] = [];
+    if (top) paddingBoxes.push({ x, y, width, height: top });
+    if (bottom) paddingBoxes.push({ x, y: y + height - bottom, width, height: bottom });
+    if (left) paddingBoxes.push({ x, y: y + top, width: left, height: innerHeight });
+    if (right) paddingBoxes.push({ x: x + width - right, y: y + top, width: right, height: innerHeight });
+    if (gap && def.flow) {
+      for (const child of children.slice(1)) {
+        const b = child.frame ?? child.box;
+        gapBoxes.push(
+          def.flow === 'row'
+            ? { x: b.x - gap, y: y + top, width: gap, height: innerHeight }
+            : { x: x + left, y: b.y - gap, width: innerWidth, height: gap },
+        );
+      }
+    }
+    return {
+      kind: node.kind,
+      ...(node.name || node.localName ? { name: node.name ?? node.localName } : {}),
+      ...(node.definitions ? { definitions: node.definitions } : {}),
+      ...(!def.shape && def.flow ? { flow: def.flow } : {}),
+      box,
+      frame,
+      padding,
+      gap,
+      paddingBoxes,
+      gapBoxes,
+      source: node.origin ?? { blockId: laid.id, line: node.line },
+      uses: node.uses ?? [],
+      children: children.map(describe),
+    };
+  }
+  return laid.roots.map((placed) => {
+    const root = describe(placed);
+    if (definition) root.definitions = [definition, ...(root.definitions ?? [])];
+    return root;
+  });
+}
+
 export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock {
-  const { registry, measurer, mode, defaults, images } = options;
+  const { registry, mode, defaults, images } = options;
+  // 자동 크기를 재는 동안에만 같은 질문의 답을 보관한다. 좌표가 바뀌는 PlacedNode는 공유하지 않는다.
+  let measurer = options.measurer;
+  const textSizes = new Map<string, ReturnType<Measurer['measureText']>>();
+  const slotSizes = new Map<string, ReturnType<Measurer['measureSlot']>>();
+  function cacheMeasurements(): void {
+    if (measurer !== options.measurer) return;
+    measurer = {
+      measureText(text, style) {
+        const key = style.fontSize + (style.bold ? 'b' : 'n') + text;
+        const prior = textSizes.get(key);
+        if (prior) return prior;
+        const size = options.measurer.measureText(text, style);
+        if (text.length <= 1024) textSizes.set(key, size);
+        return size;
+      },
+      measureSlot(id, width) {
+        const key = width + ':' + id;
+        const prior = slotSizes.get(key);
+        if (prior) return prior;
+        const size = options.measurer.measureSlot(id, width);
+        slotSizes.set(key, size);
+        return size;
+      },
+    };
+  }
   const warnings: Warning[] = [];
-  const warn = (code: MessageCode, line: number, arg?: string, suggestion?: string): void =>
-    pushUnique(warnings, makeWarning(code, line, arg, 'recoverable', suggestion));
+  let probing = false;
+  const warn = (code: MessageCode, line: number, arg?: string, suggestion?: string): void => {
+    if (!probing) pushUnique(warnings, makeWarning(code, line, arg, 'recoverable', suggestion));
+  };
 
   // ── 속성 읽기 ──────────────────────────────────────────
 
@@ -316,6 +399,100 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     return req;
   }
 
+  function arrangement(attrs: Attrs, style: Style, kids: AstNode[]) {
+    return (
+      choice(attrs, 'arrange', ARRANGES) ??
+      (style.divider === 'none' && kids.every((kid) => registry.get(kid.kind)?.shape && !kid.size)
+        ? 'pack'
+        : 'split')
+    );
+  }
+
+  const widthsByNode = new Map<AstNode, number | undefined>();
+  const heightsByNode = new Map<AstNode, Map<number, number>>();
+
+  // 내용 폭을 구할 때는 줄을 접지 않는다. 자식의 방향과 제목, 여백을 합산한다.
+  function naturalWidth(node: AstNode, inherited: Style): number | undefined {
+    if (widthsByNode.has(node)) return widthsByNode.get(node);
+    const width = measureWidth(node, inherited);
+    widthsByNode.set(node, width);
+    return width;
+  }
+
+  function measureWidth(node: AstNode, inherited: Style): number | undefined {
+    const def = registry.get(node.kind)!;
+    const width = amountOf(node.attrs, 'width');
+    if (width && !width.delta) return width.value;
+    if (def.slot) return undefined;
+    const request = { maxWidth: Infinity };
+    if (!def.flow || (!node.children.length && def.measure)) return build(node, request, inherited).box.width;
+    const style = styleOf(node.attrs, inherited, def.shape, def);
+    const inset = def.inset?.(node, request, { measurer, mode, defaults, style, warn, images });
+    const horizontal = def.flow === 'row';
+    const arrange = arrangement(node.attrs, style, node.children);
+    let content = 0;
+    let flexible = 0,
+      widest = 0,
+      fraction = 0,
+      minimum = 0;
+    for (const child of node.children) {
+      const size = horizontal && arrange !== 'pack' && child.size ? parseSize(child.size) : undefined;
+      const needed = size && !size.percent ? size.value : naturalWidth(child, style);
+      if (needed === undefined) return undefined;
+      if (!horizontal) content = Math.max(content, needed);
+      else if (size?.percent) {
+        fraction += size.value / 100;
+        if (size.value > 0) minimum = Math.max(minimum, (needed * 100) / size.value);
+      } else if (
+        arrange !== 'pack' &&
+        !child.size &&
+        (!child.attrs['width'] || registry.get(child.kind)?.shape)
+      ) {
+        flexible++;
+        widest = Math.max(widest, needed);
+      } else content += needed;
+    }
+    if (horizontal) {
+      content += flexible * widest;
+      content = Math.max(minimum, fraction < 1 ? content / (1 - fraction) : content);
+      content += style.gap * Math.max(0, node.children.length - 1);
+    }
+    return Math.max(
+      0,
+      Math.max(content, inset?.minWidth ?? 0) +
+        style.padding.left +
+        style.padding.right +
+        (inset?.left ?? 0) +
+        (inset?.right ?? 0) +
+        (width?.value ?? 0),
+    );
+  }
+
+  function naturalSize(
+    node: AstNode,
+    def: KindDefinition,
+    axis: Axis,
+    width: number,
+    style: Style,
+  ): number | undefined {
+    cacheMeasurements();
+    const previous = probing;
+    probing = true;
+    try {
+      if (axis === 'width') return naturalWidth(node, style);
+      let heights = heightsByNode.get(node);
+      if (!heights) heightsByNode.set(node, (heights = new Map()));
+      const cached = heights.get(width);
+      if (cached !== undefined) return cached;
+      const req = cellRequest(node, def, 'column', width, undefined);
+      const height = build(node, req, style, def.shape ? undefined : 'height').box.height;
+      heights.set(width, height);
+      return height;
+    } finally {
+      probing = previous;
+    }
+  }
+
   /**
    * 주축의 자리를 칸으로 나눈다. 크기를 적은 자식이 먼저 갖고 나머지가 똑같이 나눈다.
    * 증감 표기는 똑같이 나눈 몫에서 더하거나 빼고, 남은 자식들이 그 나머지를 나눈다 (syntax-spec 4절).
@@ -326,10 +503,23 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     available: number,
     axis: Axis,
     line: number,
+    style: Style,
+    innerWidth: number,
   ): number[] {
     const fixed: (number | undefined)[] = [];
+    const autos: { index: number; size: number; grow: boolean }[] = [];
     const deltas: (number | undefined)[] = [];
     kids.forEach((kid, i) => {
+      if (kid.size === 'auto') {
+        const needed = naturalSize(kid, defs[i]!, axis, innerWidth, style);
+        if (needed !== undefined)
+          autos.push({
+            index: i,
+            size: needed,
+            grow: (kid.attrs['overflow']?.value ?? style.overflow) === 'grow',
+          });
+        return;
+      }
       const size = kid.size ? parseSize(kid.size) : undefined;
       if (size) {
         fixed[i] = size.percent ? (available * size.value) / 100 : size.value;
@@ -340,10 +530,22 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       if (amount?.delta) deltas[i] = amount.value;
       else if (amount) fixed[i] = amount.value;
     });
-    const fixedTotal = sum(fixed.map((v) => v ?? 0));
+    let fixedTotal = sum(fixed.map((v) => v ?? 0));
     if (fixedTotal > available + EPSILON) warn('sizes-exceed', line);
-    const autoCount = kids.filter((_, i) => fixed[i] === undefined).length;
-    const firstShare = autoCount > 0 ? Math.max(0, (available - fixedTotal) / autoCount) : 0;
+    if (autos.length) {
+      const grow = sum(autos.map((a) => (a.grow ? a.size : 0)));
+      const needed = sum(autos.map((a) => (a.grow ? 0 : a.size)));
+      const space = Math.max(0, available - fixedTotal - grow);
+      const factor = needed > space + EPSILON ? space / needed : 1;
+      if (factor < 1) warn('auto-shrunk', line);
+      for (const item of autos) {
+        const size = item.size * (item.grow ? 1 : factor);
+        fixed[item.index] = size;
+        fixedTotal += size;
+      }
+    }
+    const shareCount = kids.filter((_, i) => fixed[i] === undefined).length;
+    const firstShare = shareCount > 0 ? Math.max(0, (available - fixedTotal) / shareCount) : 0;
     let adjustedTotal = 0;
     let adjustedCount = 0;
     kids.forEach((kid, i) => {
@@ -354,7 +556,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       adjustedTotal += fixed[i]!;
       adjustedCount += 1;
     });
-    const rest = autoCount - adjustedCount;
+    const rest = shareCount - adjustedCount;
     const share = rest > 0 ? Math.max(0, (available - fixedTotal - adjustedTotal) / rest) : 0;
     return kids.map((_, i) => fixed[i] ?? share);
   }
@@ -383,10 +585,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       if (!def) throw new Error(`등록되지 않은 종류: ${kid.kind}`);
       return def;
     });
-    const arrange =
-      choice(attrs, 'arrange', ARRANGES) ??
-      // 경계선을 긋는 자리는 칸을 나눈 것으로 본다
-      (style.divider === 'none' && kids.every((kid, i) => defs[i]!.shape && !kid.size) ? 'pack' : 'split');
+    const arrange = arrangement(attrs, style, kids);
 
     const children: PlacedNode[] = [];
     const dividers: Segment[] = [];
@@ -428,7 +627,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         children.push(item);
       }
     } else if (dir === 'row') {
-      const widths = divide(kids, defs, Math.max(0, innerWidth - gaps), 'width', line);
+      const widths = divide(kids, defs, Math.max(0, innerWidth - gaps), 'width', line, style, innerWidth);
       const owned = (i: number): Axis | undefined => (defs[i]!.shape ? undefined : 'width');
       const items = kids.map((kid, i) =>
         build(kid, cellRequest(kid, defs[i]!, dir, widths[i]!, innerHeight), style, owned(i)),
@@ -469,7 +668,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       // 높이가 정해진 자리에서만 높이를 비율로 나눌 수 있다 (syntax-spec 7절)
       let heights: (number | undefined)[];
       if (innerHeight !== undefined) {
-        heights = divide(kids, defs, Math.max(0, innerHeight - gaps), 'height', line);
+        heights = divide(kids, defs, Math.max(0, innerHeight - gaps), 'height', line, style, innerWidth);
       } else {
         heights = kids.map((kid) => {
           const size = kid.size ? parseSize(kid.size) : undefined;
@@ -481,7 +680,16 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       kids.forEach((kid, i) => {
         const def = defs[i]!;
         const owned = innerHeight !== undefined && !def.shape ? 'height' : undefined;
-        const item = build(kid, cellRequest(kid, def, dir, innerWidth, heights[i]), style, owned);
+        // 자연 높이가 들어가면 높이를 강제하지 않는다. 중첩된 행의 서로 다른 높이를 유지한다.
+        const height = heights[i];
+        const natural =
+          kid.size === 'auto' && height !== undefined && height === heightsByNode.get(kid)?.get(innerWidth);
+        const item = build(
+          kid,
+          cellRequest(kid, def, dir, innerWidth, natural ? undefined : height),
+          style,
+          owned,
+        );
         const cellHeight = Math.max(heights[i] ?? 0, item.box.height);
         shift(item, pad.left + (innerWidth - item.box.width) / 2, y + (cellHeight - item.box.height) / 2);
         item.frame = { x: pad.left, y, width: innerWidth, height: cellHeight };

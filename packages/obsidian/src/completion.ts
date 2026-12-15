@@ -8,7 +8,7 @@ export class MdvSuggest extends EditorSuggest<SyntaxItem> {
   override onTrigger(cursor: EditorPosition, editor: Editor): EditorSuggestTriggerInfo | null {
     // 일반 문장을 쓰는 동안에는 문서 전체를 읽지 않는다.
     const before = editor.getLine(cursor.line).slice(0, cursor.ch);
-    if (!/(?:^\s*(?:>\s*)*|[{:,]\s*)\/?[a-z-]+$|[{:,/]$/i.test(before)) return null;
+    if (!/(?:^\s*(?:>\s*)*|[{:,]\s*)\/?[a-z-]+$|[{:,/]$|\s@[a-z]*$/i.test(before)) return null;
     const text = editor.getValue();
     if (!text.includes('mdv')) return null;
     const result = completeAt(text, cursor.line, cursor.ch);

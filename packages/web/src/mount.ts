@@ -17,6 +17,7 @@ import {
   type ImageTable,
   type Warning,
 } from '@mdv/engine';
+import { guideStates, installGuides, resetGuides, type GuideState } from './guides';
 import { createDomMeasurer } from './domMeasurer';
 import { createReuse, fragmentSignature, usesReference, type ReuseInput } from './reuse';
 
@@ -126,6 +127,8 @@ function fit(view: HTMLElement): void {
   const scale = available > 0 ? Math.min(MAX_SCALE, available / DEFAULTS.baseWidth) : 1;
   canvas.style.transform = scale === 1 ? '' : `scale(${scale})`;
   view.style.height = px(canvas.offsetHeight * scale);
+  const guides = view.querySelector<HTMLElement>('.mdv-guides');
+  if (guides) guides.style.width = px(DEFAULTS.baseWidth * scale);
 }
 
 export function refitAll(doc: Document): void {
@@ -221,6 +224,7 @@ export interface MountOptions {
   prepareClone?: (body: HTMLElement) => void;
   /** 지정하지 않은 색의 기준. 없으면 호스트의 테마를 따른다. 이미지로 저장할 때는 fixed */
   colors?: ColorScheme;
+  guides?: false | ((wrapper: HTMLElement) => GuideState | undefined);
 }
 let options: MountOptions = {};
 export function configure(next: MountOptions): void {
@@ -328,7 +332,10 @@ export function mountAll(
     // 자신의 범위가 따로 있는 자리는 문서 전체를 그릴 때 건드리지 않는다 (재는 자리의 복사본 등)
     (wrapper) => root !== doc || !roots.has(wrapper),
   );
-  if (wrappers.length === 0) return;
+  if (wrappers.length === 0) {
+    resetGuides(root);
+    return;
+  }
   if (root !== doc) {
     wrappers.forEach((wrapper) => roots.set(wrapper, root));
     if (override) rootOptions.set(root, override);
@@ -353,12 +360,16 @@ export function mountAll(
     for (const slot of findSlots(inputs))
       if (failedSlots.has(slot.slotId)) missing[slot.source.trim()] = null;
   }
-  const reuse = reuseFor(opts.colors ?? 'host');
+  const reuse = reuseFor((opts.colors ?? 'host') + (opts.guides === false ? '-export' : ''));
+  const positions = inputs
+    .filter((input) => usesReference(input.source))
+    .map((input) => [input.id, input.startLine]);
+  const groupPositions = JSON.stringify(positions);
   const keys = reuse
     .keysOf(inputs)
     .map(
       (key, i) =>
-        `${key}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}${SEP}${[...failedImages.get(wrappers[i]!)!.slots].join(',')}`,
+        `${key}${SEP}${usesReference(inputs[i]!.source) ? groupPositions : ''}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}${SEP}${[...failedImages.get(wrappers[i]!)!.slots].join(',')}`,
     );
 
   // 정의와 사용 블록은 한 묶음이다. 하나를 다시 배치하면 묶음 전체를 다시 그린다
@@ -371,6 +382,10 @@ export function mountAll(
   const dirty = wrappers.map((w, i) => forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w));
   if (!dirty.includes(true)) return;
 
+  const states =
+    opts.guides === undefined
+      ? guideStates(root, inputs)
+      : wrappers.map((w) => opts.guides && opts.guides(w));
   stats.mounts += 1;
   const watching = observers(doc);
   const slotElements = new Map<string, HTMLElement>();
@@ -435,6 +450,7 @@ export function mountAll(
         blocks,
         measurer: createDomMeasurer(doc, slotElements),
         mode: 'embedded',
+        includeLayout: opts.guides !== false,
         ...(opts.colors ? { colors: opts.colors } : {}),
         ...(failedSlots.size > 0 ? { images: missing } : {}),
       }).blocks;
@@ -512,6 +528,8 @@ export function mountAll(
         }
       }
       if (source) source.style.display = 'none';
+      const state = states[index];
+      if (state) installGuides(view, block, state);
       fit(view);
       watching.view?.observe(view);
       view.style.visibility = 'visible';

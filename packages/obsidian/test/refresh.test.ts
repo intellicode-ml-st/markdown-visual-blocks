@@ -70,10 +70,16 @@ afterEach(() => {
   resize.clear();
 });
 
-async function draw(source: string, sourcePath = path, lineStart?: number | (() => number), host = document) {
+async function draw(
+  source: string,
+  sourcePath = path,
+  lineStart?: number | (() => number),
+  host = document,
+  container: HTMLElement = host.body,
+) {
   const el = host.createElement('div');
   el.className = 'test-block';
-  host.body.appendChild(el);
+  container.appendChild(el);
   let child!: MarkdownRenderChild;
   await plugin.processors.get('mdv')!(source + '\n', el, {
     sourcePath,
@@ -601,3 +607,46 @@ describe('사전 정의 변경', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+it('분할 화면의 가이드 상태를 분리하고 줄 이동과 정의 변경을 반영한다', async () => {
+  const d = 'define 카드\nrows\n  box 내용';
+  app.open(path, doc(d, use));
+  const a = await draw(use);
+  const b = await draw(use);
+  const guide = (el: HTMLElement) => own(el)!.querySelector('.mdv-guides')!.shadowRoot!;
+  guide(a.el).querySelector('button')!.click();
+  const info = () => guide(a.el).querySelector('output')!.textContent;
+  expect(info()).toContain('정의 L3 · 사용 L8');
+  app.edit(path, '\n' + doc(d, use).replace('\n\n', '\n\n\n'));
+  await wait();
+  expect(info()).toContain('정의 L4 · 사용 L10');
+  app.edit(path, doc(d.replace('내용', '수정'), use));
+  await wait();
+  expect(info()).toContain('정의 L3 · 사용 L8');
+  expect(guide(b.el).querySelector('output')).toBeNull();
+  a.child.unload();
+  const reopened = await draw(use);
+  expect(guide(reopened.el).querySelector('output')).toBeNull();
+});
+
+it.each([true, false])(
+  '읽기 패널이 원문을 교체해도 가이드를 유지한다 (문서 갱신이 나중에 도착함 %s)',
+  async (late) => {
+    const pane = document.body.appendChild(document.createElement('div'));
+    pane.className = 'markdown-preview-view';
+    app.open(path, doc(plain, use));
+    if (late) await draw(use);
+    const show = (source: string) => draw(source, path, 0, document, pane);
+    const before = await show(plain);
+    own(before.el)!.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!.click();
+    before.child.unload();
+    before.el.remove();
+    if (!late) app.open(path, doc('box 변경', use));
+    const after = await show('box 변경');
+    const guide = own(after.el)!.querySelector('.mdv-guides')!.shadowRoot!;
+    expect(guide.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+    app.edit(path, doc('box 변경', use));
+    await wait();
+    expect(guide.querySelector('output')!.textContent).toContain('box L2');
+  },
+);

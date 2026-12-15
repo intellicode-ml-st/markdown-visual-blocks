@@ -226,6 +226,7 @@ class DocumentViews {
       const index = blocks.findIndex((b) => b.startLine > own.startLine);
       blocks.splice(index < 0 ? blocks.length : index, 0, own);
     }
+    view.documentBlocks = snapshot.blocks;
     await view.render(this.path, blocks, initial ? undefined : (job) => this.queue(view).put(view, job));
   }
 
