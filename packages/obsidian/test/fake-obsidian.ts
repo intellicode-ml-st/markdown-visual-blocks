@@ -30,11 +30,28 @@ export const normalizePath = (path: string): string =>
 export class MarkdownView {}
 
 /** 그린 것의 수명. 플러그인은 닫을 때 할 일을 register 로 맡긴다 */
-export class MarkdownRenderChild {
-  readonly cleanups: (() => unknown)[] = [];
-  constructor(readonly containerEl: HTMLElement) {}
+class Component {
+  private children = new Set<Component>();
+  private cleanups: (() => unknown)[] = [];
+  addChild<T extends Component>(child: T): T {
+    this.children.add(child);
+    return child;
+  }
+  removeChild(child: Component): void {
+    if (this.children.delete(child)) child.unload();
+  }
   register(cleanup: () => unknown): void {
     this.cleanups.push(cleanup);
+  }
+  unload(): void {
+    for (const child of this.children) this.removeChild(child);
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
+  }
+}
+
+export class MarkdownRenderChild extends Component {
+  constructor(readonly containerEl: HTMLElement) {
+    super();
   }
 }
 
@@ -56,7 +73,7 @@ type CodeBlockProcessor = (source: string, el: HTMLElement, ctx: unknown) => unk
 
 export class EditorSuggest {}
 
-export class Plugin {
+export class Plugin extends Component {
   suggest?: EditorSuggest;
   registerEditorSuggest(suggest: EditorSuggest): void {
     this.suggest = suggest;
@@ -66,14 +83,17 @@ export class Plugin {
   constructor(
     readonly app: FakeApp,
     readonly manifest: unknown = {},
-  ) {}
+  ) {
+    super();
+  }
   onload(): void {}
   addCommand(command: Command): Command {
     this.commands.push(command);
     return command;
   }
-  registerEvent(): void {}
-  register(): void {}
+  registerEvent(off: () => void): void {
+    this.register(off);
+  }
   registerMarkdownCodeBlockProcessor(language: string, processor: CodeBlockProcessor): void {
     this.processors.set(language, processor);
   }
@@ -91,7 +111,10 @@ export type FakeApp = ReturnType<typeof fakeApp>;
 /** 메모리 보관함과 작업 공간. modify 는 파일을 바꾸고 바뀜 알림을 보낸다 */
 export function fakeApp() {
   const files = new Map<string, string | ArrayBuffer>();
-  const modifyListeners: ((file: TFile) => unknown)[] = [];
+  type Listener = (file: TFile, oldPath?: string) => unknown;
+  const listeners = new Map<string, Set<Listener>>();
+  type EditorChange = (editor: { getValue(): string }, info: { file: TFile }) => unknown;
+  const editors = new Set<EditorChange>();
   let active: TFile | null = null;
   const missing = (path: string): Error => new Error(`파일 없음: ${path}`);
 
@@ -123,12 +146,17 @@ export function fakeApp() {
         if (typeof value !== 'string') throw missing(file.path);
         return value;
       },
-      on: (name: string, listener: (file: TFile) => unknown) => {
-        if (name === 'modify') modifyListeners.push(listener);
-        return { name };
+      on: (name: string, listener: Listener) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name)!.add(listener);
+        return () => listeners.get(name)!.delete(listener);
       },
     },
     workspace: {
+      on: (_name: 'editor-change', listener: EditorChange) => {
+        editors.add(listener);
+        return () => editors.delete(listener);
+      },
       getActiveFile: () => active,
       getActiveViewOfType: () => null,
     },
@@ -142,7 +170,15 @@ export function fakeApp() {
     modify(path: string, text: string): void {
       files.set(path, text);
       const file = new TFile(path);
-      for (const listener of modifyListeners) listener(file);
+      for (const listener of listeners.get('modify') ?? []) listener(file);
+    },
+    edit(path: string, text: string): void {
+      for (const listener of editors) listener({ getValue: () => text }, { file: new TFile(path) });
+    },
+    rename(from: string, to: string): void {
+      files.set(to, files.get(from)!);
+      files.delete(from);
+      for (const listener of listeners.get('rename') ?? []) listener(new TFile(to), from);
     },
   };
   return app;
