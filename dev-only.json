@@ -4,7 +4,8 @@
     "tools/publish-main.mjs",
     "dev-only.json",
     "tools/release.mjs",
-    "tools/release.test.ts"
+    "tools/release.test.ts",
+    "tools/publish-main.test.ts"
   ],
   "scripts": ["preview", "preview:check", "publish:main", "release"]
 }
