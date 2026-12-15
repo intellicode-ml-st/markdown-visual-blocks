@@ -6,43 +6,12 @@
  * 그래서 블록 자리마다 그 블록과, 그 블록이 기대는 블록(문서의 설정과 정의)을 함께 놓고 그 범위만 그린다.
  */
 import MarkdownIt from 'markdown-it';
-import {
-  MarkdownRenderChild,
-  MarkdownRenderer,
-  MarkdownView,
-  Notice,
-  Plugin,
-  TFile,
-  normalizePath,
-  type MarkdownPostProcessorContext,
-} from 'obsidian';
-import { describeBlock, findSlots } from '@mdv/engine';
-import {
-  convertedPath,
-  extendMarkdownIt,
-  findBlocks,
-  LANGUAGE,
-  linkBlockImages,
-  readImageInfo,
-  type FoundBlock,
-} from '@mdv/markdown';
-import {
-  addPngs,
-  captureDocument,
-  convertDocument,
-  convertedPage,
-  createLatestRunner,
-  mountAll,
-} from '@mdv/web';
+import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
+import { convertedPath, extendMarkdownIt, LANGUAGE, linkBlockImages, readImageInfo } from '@mdv/markdown';
+import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
 import { MdvSuggest } from './completion';
-
-/** 다른 블록이 기대는 블록: 문서의 설정과 정의. 이것들만 함께 놓으면 된다. 판정은 엔진이 한다 */
-const isShared = (source: string): boolean => describeBlock(source).shared;
-
-/** 원문에서 짝을 찾지 못한 블록의 id. 줄 번호로 만드는 id(b숫자)와 겹치지 않는다 */
-export const UNMATCHED_ID = 'unmatched';
-
-const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
+import { folderOf, Refresh } from './refresh';
+export { UNMATCHED_ID } from './view';
 
 export default class MdvPlugin extends Plugin {
   /**
@@ -54,7 +23,35 @@ export default class MdvPlugin extends Plugin {
 
   override onload(): void {
     this.registerEditorSuggest(new MdvSuggest(this.app));
-    this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => this.draw(source, el, ctx));
+    const refresh = new Refresh(this.app, (path, saved) => this.textOf(path, saved));
+    this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => refresh.add(source, el, ctx));
+    this.registerEvent(
+      this.app.workspace.on('editor-change', (editor, info) => {
+        if (info.file?.extension === 'md') refresh.edit(info.file.path, editor);
+      }),
+    );
+    const cancelConversion = (path: string): void => {
+      window.clearTimeout(this.timers.get(path));
+      this.timers.delete(path);
+    };
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => {
+        cancelConversion(oldPath);
+        if (file instanceof TFile && file.extension === 'md') refresh.rename(oldPath, file.path);
+        else refresh.close(oldPath);
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on('delete', (file) => {
+        cancelConversion(file.path);
+        refresh.close(file.path);
+      }),
+    );
+    this.register(() => {
+      refresh.dispose();
+      for (const timer of this.timers.values()) window.clearTimeout(timer);
+      this.timers.clear();
+    });
 
     this.addCommand({
       id: 'convert-document',
@@ -82,10 +79,12 @@ export default class MdvPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
         if (!(file instanceof TFile) || file.extension !== 'md') return;
+        refresh.saved(file.path);
         window.clearTimeout(this.timers.get(file.path));
         this.timers.set(
           file.path,
           window.setTimeout(() => {
+            this.timers.delete(file.path);
             // 변환본 자신(이름_converted.md)이 바뀐 것은 원문이 아니다
             if (file.path.endsWith('_converted.md')) return;
             void this.app.vault.adapter.exists(convertedPath(file.path)).then((exists) => {
@@ -101,78 +100,25 @@ export default class MdvPlugin extends Plugin {
   }
 
   /** 지금 문서의 글. 편집 중이면 아직 저장되지 않은 내용을 쓴다 */
-  private async textOf(path: string): Promise<string | undefined> {
+  private async textOf(path: string, saved = false): Promise<string | undefined> {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    if (view?.file?.path === path) return view.editor.getValue();
+    if (!saved && view?.file?.path === path) return view.editor.getValue();
     const file = this.app.vault.getAbstractFileByPath(path);
-    return file instanceof TFile ? this.app.vault.cachedRead(file) : undefined;
-  }
-
-  private async draw(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
-    const doc = el.ownerDocument;
-    // 원래 코드 블록 모양에서 출발한다. 어떤 실패에서도 원문이 코드 블록으로 남는다 (ADR-014)
-    const fallback = doc.createElement('pre');
-    fallback.createEl('code', { text: source });
-    try {
-      const text = (await this.textOf(ctx.sourcePath)) ?? '';
-      const all = findBlocks(text);
-      const at = ctx.getSectionInfo(el)?.lineStart;
-      const clean = source.replace(/\n$/, '');
-      const own: FoundBlock = all.find((b) => b.open === at && b.source === clean) ??
-        all.find((b) => b.source === clean) ?? {
-          id: UNMATCHED_ID,
-          source: clean,
-          startLine: 1,
-          open: 0,
-          close: 0,
-          lead: '',
-          rest: '',
-        };
-      const blocks = [own, ...all.filter((b) => b !== own && isShared(b.source))];
-      const slots = findSlots(blocks);
-
-      const root = doc.createElement('div');
-      root.className = 'mdv-root';
-      const child = new MarkdownRenderChild(root);
-      ctx.addChild(child);
-      for (const block of blocks) {
-        const wrapper = root.createDiv({ cls: 'mdv-block' });
-        wrapper.dataset.mdvId = block.id;
-        wrapper.dataset.mdvLine = String(block.startLine);
-        wrapper.dataset.mdvSource = block.source;
-        const shown = wrapper.createDiv({ cls: 'mdv-source' });
-        if (block === own) shown.appendChild(fallback);
-        // 기대는 블록은 계산에만 쓴다. 제 자리에서 따로 그려지므로 여기서는 보이지 않게 둔다
-        else
-          wrapper.style.cssText =
-            'position: absolute; left: -100000px; top: 0; width: 800px; visibility: hidden;';
-        const fragments = wrapper.createDiv({ cls: 'mdv-fragments' });
-        fragments.hidden = true;
-        for (const slot of slots.filter((s) => s.blockId === block.id)) {
-          const fragment = fragments.createDiv();
-          fragment.dataset.mdvSlot = slot.slotId;
-          fragment.dataset.mdvKind = slot.kind;
-          // 칸 안의 Markdown 과 이미지는 Obsidian 이 그린다. 링크, 수식, 테마가 그대로 따라온다
-          const markdown =
-            slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
-          await MarkdownRenderer.render(this.app, markdown, fragment, ctx.sourcePath, child);
-        }
+    if (!(file instanceof TFile)) return;
+    const text = await this.app.vault.cachedRead(file);
+    // 다른 창에서 편집 중일 수도 있다. 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다.
+    if (saved) {
+      for (const { view } of this.app.workspace.getLeavesOfType('markdown')) {
+        if (
+          view instanceof MarkdownView &&
+          view.file?.path === path &&
+          view.getMode() === 'source' &&
+          view.editor.getValue() !== text
+        )
+          return;
       }
-      el.replaceChildren(root);
-      root.style.position = 'relative';
-
-      // 블록 자리가 화면에 놓여 폭이 생긴 뒤에야 잴 수 있다
-      const mount = (): void => {
-        if (root.isConnected && root.clientWidth > 0) mountAll(doc, new Set(), root);
-      };
-      const observer = new ResizeObserver(mount);
-      observer.observe(root);
-      child.register(() => observer.disconnect());
-      mount();
-    } catch (error) {
-      console.error('[mdv] 그리지 못했다', error);
-      el.replaceChildren(fallback);
     }
+    return text;
   }
 
   /** 문서의 이미지를 자료로 바꿔 넣는다. 변환본 파일 하나로 열리게 한다 */

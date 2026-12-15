@@ -1,0 +1,204 @@
+import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
+import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
+import { mountAll, resultOf } from '@mdv/web';
+
+export const UNMATCHED_ID = 'unmatched';
+
+/** 같은 원문이라도 분할 화면마다 수명과 그리는 시점이 다르다. */
+export class BlockView {
+  own: SourceBlock;
+  visible = true;
+  dirty = true;
+  hasSlots = false;
+  private child: MarkdownRenderChild;
+  private pending?: MarkdownRenderChild;
+  private shown?: MarkdownRenderChild;
+  private resize: ResizeObserver;
+  private intersection?: IntersectionObserver;
+  private disposed = false;
+  private newline: string;
+  private positions: { start: number; current: SourceBlock }[] = [];
+
+  get host(): Window {
+    return this.el.ownerDocument.defaultView ?? window;
+  }
+
+  constructor(
+    private app: App,
+    source: string,
+    private el: HTMLElement,
+    private ctx: MarkdownPostProcessorContext,
+    wake: (() => void) | undefined,
+    private unregister: () => void,
+  ) {
+    this.newline = source.endsWith('\n') ? '\n' : '';
+    this.own = { id: UNMATCHED_ID, source: source.replace(/\n$/, ''), startLine: 1 };
+    this.child = new MarkdownRenderChild(el);
+    this.resize = new ResizeObserver(() => this.mount());
+    this.resize.observe(el);
+    if (wake && typeof IntersectionObserver !== 'undefined') {
+      this.intersection = new IntersectionObserver((entries) => {
+        if (this.disposed) return;
+        this.visible = entries[entries.length - 1]!.isIntersecting;
+        if (this.visible) wake();
+      });
+      this.intersection.observe(el);
+    }
+    el.replaceChildren(this.fallback());
+    this.child.register(() => this.cleanup());
+    ctx.addChild(this.child);
+  }
+
+  line(): number | undefined {
+    return this.ctx.getSectionInfo(this.el)?.lineStart;
+  }
+
+  private fallback(): HTMLElement {
+    const pre = this.el.ownerDocument.createElement('pre');
+    pre.createEl('code', { text: this.own.source + this.newline });
+    return pre;
+  }
+
+  private mount(): void {
+    const root = this.shown?.containerEl;
+    if (!root?.isConnected || root.clientWidth <= 0) return;
+    try {
+      const own = root.querySelector<HTMLElement>('.mdv-block[data-own]')!;
+      const initial = !resultOf(own);
+      mountAll(root.ownerDocument, new Set(), root);
+      // 새 화면에서 재사용한 결과는 사용 블록 기준으로 모든 줄이 이동한다.
+      // 정의와 사용 사이의 간격이 다를 수 있으므로 진단이 있는 묶음만 처음 한 번 다시 확인한다.
+      if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
+        mountAll(root.ownerDocument, new Set([own]), root);
+      }
+      this.move();
+    } catch (error) {
+      this.fail(error);
+    }
+  }
+
+  // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
+  move(pairs?: ReadonlyMap<SourceBlock, SourceBlock>, prior?: SourceBlock): void {
+    if (pairs) {
+      for (const pos of this.positions) {
+        pos.current = pos.current === prior ? this.own : (pairs.get(pos.current) ?? pos.current);
+      }
+    }
+    const wrapper = this.shown?.containerEl.querySelector<HTMLElement>('.mdv-block[data-own]');
+    if (!wrapper) return;
+    const warnings = resultOf(wrapper)?.block.warnings;
+    if (!warnings?.length) return;
+    wrapper.querySelectorAll('.mdv-warnings > li').forEach((li, i) => {
+      const warning = warnings[i - 1];
+      if (!warning) return;
+      // use에 딸린 진단도 실제 오류는 다른 정의 안에서 났을 수 있다.
+      const origin = this.positions.find((pos) => pos.start <= warning.line);
+      if (!origin) return;
+      const line = warning.line + origin.current.startLine - origin.start;
+      const text = formatWarning({ ...warning, line });
+      if (li.textContent !== text) li.textContent = text;
+    });
+  }
+
+  async render(path: string, blocks: SourceBlock[], enqueue?: (job: () => void) => void): Promise<void> {
+    this.dirty = false;
+    const root = this.el.ownerDocument.createElement('div');
+    root.className = 'mdv-root';
+    root.style.position = 'relative';
+    const child = this.child.addChild(new MarkdownRenderChild(root));
+    this.pending = child;
+    try {
+      const slots = findSlots(blocks);
+      this.hasSlots = slots.length > 0;
+      for (const block of blocks) {
+        const wrapper = root.createDiv({ cls: 'mdv-block' });
+        wrapper.dataset.mdvId = block.id;
+        wrapper.dataset.mdvLine = String(block.startLine);
+        wrapper.dataset.mdvSource = block.source;
+        const source = wrapper.createDiv({ cls: 'mdv-source' });
+        if (block === this.own) {
+          wrapper.dataset.own = '';
+          source.appendChild(this.fallback());
+        } else {
+          wrapper.style.cssText =
+            'position: absolute; left: -100000px; top: 0; width: 800px; visibility: hidden;';
+        }
+        const fragments = wrapper.createDiv({ cls: 'mdv-fragments' });
+        fragments.hidden = true;
+        for (const slot of slots.filter((s) => s.blockId === block.id)) {
+          const fragment = fragments.createDiv();
+          fragment.dataset.mdvSlot = slot.slotId;
+          fragment.dataset.mdvKind = slot.kind;
+          const markdown =
+            slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
+          await MarkdownRenderer.render(this.app, markdown, fragment, path, child);
+          if (this.pending !== child) return;
+        }
+      }
+
+      // 새 조각이 준비될 때까지 지난 그림을 그대로 둔다. 비동기 작업 뒤의 측정도 프레임 예산에 넣는다.
+      const commit = (): void => {
+        if (this.pending !== child) return;
+        this.pending = undefined;
+        if (this.shown) this.release(this.shown);
+        this.shown = child;
+        this.positions = blocks.map((current) => ({ start: current.startLine, current })).reverse();
+        this.el.replaceChildren(root);
+        this.mount();
+      };
+      if (slots.length && enqueue) enqueue(commit);
+      else commit();
+    } catch (error) {
+      if (this.pending === child || this.shown === child) this.fail(error);
+    }
+  }
+
+  private release(child: MarkdownRenderChild): void {
+    try {
+      this.child.removeChild(child);
+    } catch (error) {
+      console.error('[mdv] 조각을 정리하지 못했다', error);
+    }
+  }
+
+  cancel(): void {
+    if (!this.pending) return;
+    this.release(this.pending);
+    this.pending = undefined;
+    this.dirty = true;
+  }
+
+  showSource(): void {
+    this.cancel();
+    this.dirty = false;
+    if (this.shown) this.release(this.shown);
+    this.shown = undefined;
+    this.positions = [];
+    this.hasSlots = false;
+    this.el.replaceChildren(this.fallback());
+  }
+
+  fail(error: unknown): void {
+    console.error('[mdv] 그리지 못했다', error);
+    try {
+      this.showSource();
+    } catch (fallbackError) {
+      console.error('[mdv] 원문을 표시하지 못했다', fallbackError);
+    }
+  }
+
+  private cleanup(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.resize.disconnect();
+    this.intersection?.disconnect();
+    this.pending = undefined;
+    this.shown = undefined;
+    this.unregister();
+  }
+
+  dispose(): void {
+    this.cleanup();
+    this.child.unload();
+  }
+}
