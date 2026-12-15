@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { inlineScript } from '../guide/inline-script.mts';
 import { IDS, PAGES, REPO_URL, type PageName } from './ids.mts';
 import { absoluteLinks } from './intro.mts';
+import { LANDING_CSS, landing } from './landing.mts';
 
 export interface Heading {
   level: number;
@@ -106,6 +107,13 @@ export function rewritePageLinks(html: string): string {
 export const THEME_SCRIPT =
   "(function(){try{var r=document.documentElement;if(!r.dataset.theme){r.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}}catch(e){}})()";
 
+/** 소개 쪽의 글꼴. 페이지 밖에서 불러오는 것은 이것뿐이다(artifact 가 허락하는 곳). 못 불러오면 시스템 글꼴 */
+const FONTS = [
+  '<link rel="preconnect" href="https://fonts.googleapis.com">',
+  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+KR:wght@400;500&display=swap">',
+].join('\n');
+
 /** 이 페이지만의 모양. 가이드의 style.css 위에 덮는다 */
 const PAGE_CSS = `
 [hidden] { display: none !important; }
@@ -117,8 +125,9 @@ header.top {
   display: flex; align-items: center; gap: 14px; padding: 0 14px;
   background: var(--soft); border-bottom: 1px solid var(--line);
 }
-header.top .brand { padding: 0; }
-header.top .tabs { display: flex; gap: 6px; overflow-x: auto; }
+header.top .brand { padding: 0; white-space: nowrap; flex: none; }
+/* flex 항목은 내용 너비 밑으로 줄지 않는다. min-width: 0 이어야 좁은 화면에서 이 줄만 옆으로 밀린다 */
+header.top .tabs { display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
 header.top .tab {
   color: var(--fg); text-decoration: none; font-size: 14px; white-space: nowrap;
   padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; min-height: 20px;
@@ -129,13 +138,6 @@ header.top .tab[aria-current='page'] { background: var(--accent); border-color: 
   position: sticky; top: var(--top); width: auto; height: calc(100vh - var(--top)); box-sizing: border-box;
 }
 :is(#syntax, #usage) > main { margin-left: 0; }
-#intro > main { margin: 0 auto; max-width: 960px; }
-.cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 26px; }
-.cta a {
-  display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 18px;
-  border: 1px solid var(--line); border-radius: 8px; color: var(--fg); text-decoration: none; font-weight: 600;
-}
-.cta a:first-child { background: var(--accent); border-color: var(--accent); color: #fff; }
 #playground { display: flex; flex-direction: column; height: calc(100vh - var(--top)); }
 #playground .pg-panes { flex: 1; min-height: 360px; }
 #pg-result { border-top: 1px solid var(--line); padding: 8px 14px 12px; }
@@ -171,18 +173,12 @@ function guideSection(page: 'syntax' | 'usage', part: GuidePart): string {
 </section>`;
 }
 
-/** 소개 쪽. 한 줄 설명(첫 문단) 바로 뒤에 세 쪽으로 가는 단추를 둔다 */
+/** 소개 쪽. README 앞부분을 편집 디자인풍 첫 화면과 본문으로 (landing.mts) */
 function introSection(parts: PageParts): string {
   const body = absoluteLinks(prefixIds(parts.intro, 'intro').body, parts.tag);
   const install = prefixIds(parts.usage, 'usage').headings.find((h) => h.text.includes('설치'));
-  const cta =
-    // nav 로 두면 가이드의 nav(목차 막대) 모양을 물려받는다
-    `<div class="cta" role="navigation" aria-label="바로 가기"><a href="#playground">바로 써 보기</a>` +
-    `<a href="#syntax">문법 가이드</a><a href="#${install?.id ?? 'usage'}">설치 방법</a></div>`;
-  const at = body.indexOf('</p>');
-  const withCta = at < 0 ? cta + body : body.slice(0, at + 4) + cta + body.slice(at + 4);
   return `<section id="intro">
-<main class="doc">${withCta}</main>
+<main class="doc landing">${landing(body, { tag: parts.tag, install: `#${install?.id ?? 'usage'}` })}</main>
 </section>`;
 }
 
@@ -199,7 +195,8 @@ function render(parts: PageParts, mark: string): string {
 <title>${TITLE}</title>
 <meta name="claude:search" content="${esc(SEARCH)}">
 <meta name="mdv-artifact" content="${esc(mark)}">
-<style>${parts.style}${PAGE_CSS}</style>
+${FONTS}
+<style>${parts.style}${PAGE_CSS}${LANDING_CSS}</style>
 <script>${THEME_SCRIPT}</script>
 </head>
 <body>

@@ -91,11 +91,26 @@ describe('한 페이지 합치기', () => {
     expect(html).toMatch(/<section id="usage" hidden>/);
   });
 
-  it('소개의 한 줄 설명 바로 뒤에 바로 써 보기, 문법 가이드, 설치 방법 단추가 있다', () => {
+  it('소개 쪽은 첫 화면(hero)에 바로 써 보기, 문법 가이드, 설치 방법 단추를 둔다', () => {
     const intro = /<section id="intro">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? '';
-    expect(intro).toMatch(
-      /한 줄 설명<\/strong><\/p>\s*<div class="cta" role="navigation"[^>]*><a href="#playground">바로 써 보기<\/a><a href="#syntax">문법 가이드<\/a><a href="#usage">설치 방법<\/a><\/div>/,
+    expect(intro).toMatch(/<div class="hero">[\s\S]*<h1[^>]*>[\s\S]*<div class="cta"/);
+    expect(intro).toContain(
+      '<a href="#playground">바로 써 보기</a><a href="#syntax">문법 가이드</a><a href="#usage">설치 방법</a>',
     );
+  });
+
+  it('페이지 밖에서 불러오는 것은 Google Fonts 의 글꼴뿐이다 (artifact 가 허락하는 곳)', () => {
+    const external = [...html.matchAll(/<(?:link|script)[^>]+(?:href|src)="(https?:[^"]+)"/g)].map(
+      (m) => m[1] ?? '',
+    );
+    expect(external.length).toBeGreaterThan(0);
+    for (const url of external) expect(url, url).toMatch(/^https:\/\/fonts\.(googleapis|gstatic)\.com(\/|$)/);
+  });
+
+  it('좁은 화면에서는 쪽 단추 줄만 옆으로 밀리고 페이지는 넓어지지 않는다', () => {
+    // flex 항목은 min-width 가 내용 너비라, 0 으로 두어야 overflow-x 가 듣는다
+    expect(html).toMatch(/header\.top \.tabs \{[^}]*min-width: 0/);
+    expect(html).toMatch(/header\.top \.brand \{[^}]*white-space: nowrap/);
   });
 
   it('직접 고쳐 보기 단추(늘 보인다)가 원문 첫 줄을 가리지 않게 원문 위에 자리를 둔다', () => {
