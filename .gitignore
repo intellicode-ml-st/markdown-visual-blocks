@@ -3,6 +3,7 @@ dist/
 *.vsix
 .DS_Store
 .vsc
+/docs/superpowers/
 
 # 시험 보관소에 복사해 둔 빌드 결과와 Obsidian 의 화면 상태
 obsidian-test-vault/.obsidian/plugins/mdv/main.js
