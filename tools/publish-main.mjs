@@ -37,7 +37,7 @@ if (git(['branch', '--show-current']) !== 'dev') stop(2, 'dev 브랜치에서 �
 git(['fetch', '--quiet', 'origin']);
 if (git(['rev-parse', 'dev']) !== git(['rev-parse', 'origin/dev'])) stop(2, 'dev 가 원격과 다르다. 먼저 맞춘다');
 
-// 태그를 걸 수 없는 상태면 main 에 올리기 전에 멈춘다. 올린 뒤에 멈추면 태그 없는 공개가 남는다
+// 태그를 걸 수 없는 상태면 검사를 돌리기 전에 멈춘다. 늦게 알면 검사 시간만 버린다
 let version;
 let message;
 if (tag) {
@@ -49,7 +49,8 @@ if (tag) {
       `태그 ${version} 이 원격에 이미 있다. 한 번 쓴 번호는 다시 쓰지 않는다. npm run release 로 다음 번호를 올린다`,
     );
   }
-  // 로컬에만 있는 태그(예: 만든 뒤 원격에 올리지 못한 것)가 있으면 main 을 올린 뒤 git tag 에서 멈춘다
+  // 로컬에만 같은 태그가 있으면(예: 손으로 만든 것) git tag 가 실패해 아무것도 올라가지 않는다.
+  // 무엇을 지울지 분명히 알리려고 미리 멈춘다
   if (spawnSync('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${version}`], { cwd: root }).status === 0) {
     stop(2, `태그 ${version} 이 로컬에 이미 있다(원격에는 없다). 무엇인지 확인하고 git tag --delete ${version} 으로 지운 뒤 다시 실행한다`);
   }

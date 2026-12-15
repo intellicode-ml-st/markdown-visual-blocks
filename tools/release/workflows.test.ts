@@ -80,7 +80,10 @@ describe('release.yml', () => {
   it('릴리스를 만들기 직전에 태그가 빌드한 커밋을 가리키는지 다시 본다', () => {
     // 실행 중에 태그를 옮기면, 옛 커밋으로 만든 배포물이 새 커밋을 가리키는 릴리스에 붙는다
     const fetched = release.indexOf('git fetch --force --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"');
-    const same = release.indexOf('test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"');
+    // 양쪽 다 커밋으로 풀어 비교한다. GITHUB_SHA 가 태그 객체여도 맞게 동작한다
+    const same = release.indexOf(
+      'test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse "$GITHUB_SHA^{commit}")"',
+    );
     expect(fetched).toBeGreaterThan(0);
     expect(same).toBeGreaterThan(fetched);
     expect(release.indexOf('gh release create')).toBeGreaterThan(same);
