@@ -29,6 +29,8 @@ export interface SourceValue {
 
 export interface AstNode {
   kind: string;
+  /** 편의 표기를 풀기 전의 종류. 진단은 원문에 적을 수 있는 속성을 제안한다. */
+  sourceKind?: string;
   name?: string;
   /** 한 줄 내용, 또는 여러 줄 글자 구간으로 적은 내용 (줄마다 앞뒤 공백을 뗀 것) */
   text: string;

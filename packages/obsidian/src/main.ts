@@ -1,6 +1,6 @@
 /**
  * Obsidian 어댑터. Obsidian 의 기능을 부르는 코드는 이 패키지에만 있다 (의존 규칙 6).
- * 끼어드는 곳은 둘이다: 전용 언어의 코드 블록 처리기, 그리고 문서 변환 명령.
+ * 전용 언어의 코드 블록 처리기, 편집기 문법 완성, 문서 변환 명령을 등록한다.
  *
  * Obsidian 은 블록을 하나씩, 화면에 보일 때 그린다. 한 문서의 블록이 한자리에 모여 있지 않다.
  * 그래서 블록 자리마다 그 블록과, 그 블록이 기대는 블록(문서의 설정과 정의)을 함께 놓고 그 범위만 그린다.
@@ -34,6 +34,7 @@ import {
   createLatestRunner,
   mountAll,
 } from '@mdv/web';
+import { MdvSuggest } from './completion';
 
 /** 다른 블록이 기대는 블록: 문서의 설정과 정의. 이것들만 함께 놓으면 된다. 판정은 엔진이 한다 */
 const isShared = (source: string): boolean => describeBlock(source).shared;
@@ -52,6 +53,7 @@ export default class MdvPlugin extends Plugin {
   private timers = new Map<string, number>();
 
   override onload(): void {
+    this.registerEditorSuggest(new MdvSuggest(this.app));
     this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => this.draw(source, el, ctx));
 
     this.addCommand({

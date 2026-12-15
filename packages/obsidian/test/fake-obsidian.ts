@@ -54,7 +54,13 @@ interface Command {
 }
 type CodeBlockProcessor = (source: string, el: HTMLElement, ctx: unknown) => unknown;
 
+export class EditorSuggest {}
+
 export class Plugin {
+  suggest?: EditorSuggest;
+  registerEditorSuggest(suggest: EditorSuggest): void {
+    this.suggest = suggest;
+  }
   readonly commands: Command[] = [];
   readonly processors = new Map<string, CodeBlockProcessor>();
   constructor(

@@ -260,3 +260,28 @@ describe('아직 검사하지 않은 흐름', () => {
   it.todo('블록 자리가 화면에 놓여 폭이 생기면 그리고, 닫을 때 크기 감시를 멈춘다 (ResizeObserver)');
   it.todo('문서의 이미지를 자료로 바꿔 변환본에 넣는다 (inlineImages)');
 });
+
+describe('Obsidian 문법 안내', () => {
+  it('현재 단어를 예제와 함께 보여 주고 선택한 부분만 바꾼다', () => {
+    const { suggest } = plugin as unknown as { suggest: import('../src/completion').MdvSuggest };
+    const editor = {
+      getLine: () => 'box 제목 {align: ce}',
+      getValue: () => [F + 'mdv', editor.getLine(), F].join('\n'),
+      replaceRange: vi.fn(),
+      setCursor: vi.fn(),
+    };
+    const range = suggest.onTrigger({ line: 1, ch: 17 }, editor as never);
+    expect(range?.query).toBe('ce');
+    const item = suggest.getSuggestions()[0]!;
+    const el = document.createElement('div');
+    suggest.renderSuggestion(item, el);
+    expect(el.textContent).toContain('align: center');
+    suggest.context = { ...range!, editor: editor as never, file: app.workspace.getActiveFile() as never };
+    suggest.selectSuggestion(item);
+    expect(editor.replaceRange).toHaveBeenCalledWith('center', { line: 1, ch: 15 }, { line: 1, ch: 17 });
+    expect(editor.setCursor).toHaveBeenCalledWith({ line: 1, ch: 21 });
+    expect(
+      suggest.onTrigger({ line: 0, ch: 2 }, { getLine: () => 'bo', getValue: () => 'bo' } as never),
+    ).toBeNull();
+  });
+});

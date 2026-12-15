@@ -16,3 +16,4 @@ export {
   type FigureOutcome,
 } from './converted';
 export { diagnose, type Diagnosis } from './diagnose';
+export { completeAt, type Completion } from './completion';
