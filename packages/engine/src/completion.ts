@@ -1,3 +1,4 @@
+import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from './block-syntax';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
@@ -24,35 +25,48 @@ const examples: Record<string, string> = {
   widths: '30% *',
 };
 
-/** 커서 앞까지 읽어 글자와 값 영역을 건너뛴다. 본문과 자식 구분은 종류 정의를 따른다. */
+/** 블록 전체로 조각을 찾고 커서 앞까지 읽어 글자와 값 영역을 건너뛴다. */
 export function completeSyntax(
-  previous: string[],
+  source: string[],
+  index: number,
   prefix: string,
   suffix: string,
   single: boolean,
 ): SyntaxItem[] {
   const registry = createDefaultRegistry();
+  const lines = source.map((raw) => ({ text: raw.trim(), indent: raw.length - raw.trimStart().length }));
+  const current = lines[index];
+  if (!current) return [];
+  // 조각의 첫 줄을 들여쓴 직후에도 종류를 고를 수 있게 입력 중인 줄을 센다.
+  if (!current.text && current.indent) current.text = '?';
+  const { start, role, parts } = inspectBlock(lines, registry);
+  const hasFirst = start >= 0 && start < index;
+  if (hasFirst && (role === 'use' || lines[start]!.text === '/help')) return [];
   const parents: { indent: number; head: string }[] = [];
-  let first = '';
   let fenced = false;
-  for (const raw of previous) {
-    const text = raw.trim();
-    if (!text || text.startsWith('//')) continue;
-    // 본문에 있는 따옴표는 다음 오브젝트의 완성 여부에 영향을 주지 않는다.
-    const indent = raw.length - raw.trimStart().length;
-    const last = parents.at(-1);
-    if (last && last.indent < indent && registry.get(last.head)?.children === 'body') continue;
-    if (text === '"""') {
-      fenced = !fenced;
+  for (let i = 0; i < index; i++) {
+    const line = lines[i]!;
+    if (isNoise(line)) continue;
+    const { text, indent } = line;
+    if (fenced) {
+      if (text === TEXT_FENCE) fenced = false;
       continue;
     }
-    if (fenced) continue;
-    if (!indent && text === '---') return [];
-    first ||= text;
+    // 본문에 있는 따옴표는 다음 오브젝트의 완성 여부에 영향을 주지 않는다.
     while (parents.length && parents.at(-1)!.indent >= indent) parents.pop();
+    const last = parents.at(-1);
+    if (last && registry.get(last.head)?.children === 'body') continue;
+    if (
+      text === TEXT_FENCE ||
+      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && VALUE.exec(text)?.[2] === TEXT_FENCE)
+    ) {
+      fenced = true;
+      continue;
+    }
+    if (!indent && text === '---') return [];
     parents.push({ indent, head: text.split(/\s+/, 1)[0]! });
   }
-  if (fenced || /^use(?:\s|$)/.test(first) || first === '/help') return [];
+  if (fenced) return [];
   const indent = prefix.length - prefix.trimStart().length;
   const scope = parents.filter((p) => p.indent < indent);
   if (scope.some((p) => registry.get(p.head)?.children === 'body' || p.head === 'use')) return [];
@@ -70,10 +84,10 @@ export function completeSyntax(
   if (!match) return [];
   const [, key, typed = ''] = match;
   const items: SyntaxItem[] = [];
-  const config = first === 'config' && !inline && !parent;
+  const config = hasFirst && role === 'config' && !inline && !parent;
   const keys = new Set(config ? [...CONFIG_KEYS, 'hide'] : COMMON_ATTRS);
   if (!config && !inline && !parent) {
-    for (const name of BLOCK_ATTRS) if (name !== 'hide' || first.startsWith('define ')) keys.add(name);
+    for (const name of BLOCK_ATTRS) if (name !== 'hide' || role === 'define') keys.add(name);
   } else if (!config && head !== 'style') {
     for (const name of objectAttributes(def)) keys.add(name);
   }
@@ -89,11 +103,11 @@ export function completeSyntax(
     if (!inline) {
       if (!config && (!parent || parent === 'define' || def?.children === 'objects')) {
         for (const name of registry.names()) keyword(name, registry.get(name)!.helpExample);
-        if (!single || previous.some((l) => /^define\s/.test(l))) keyword('use', 'use 카드');
+        if (!single || parts.size) keyword('use', 'use 카드');
         if (!indent) keyword('define', 'define 카드\n  box $제목');
       }
       if (!indent) keyword('style', 'style accent {fill: lightblue}');
-      if (!first && !indent) {
+      if (!hasFirst && !indent) {
         if (!single) keyword('config', 'config\nfont-size: 16');
         keyword('/help', '간추린 문법과 예제 보기');
       }

@@ -34,6 +34,31 @@ describe('진단에 붙이는 문법 힌트', () => {
     expect(draw(source).warnings.find((w) => w.code === code)?.message).toContain(`힌트: "${hint}"`);
   });
 
+  it.each([
+    ['circle {widths:100}', 'widths:100', 'width: 100'],
+    ['circle\n  widths:100', 'widths:100', 'width: 100'],
+    ['cols {widths:100}\n  box', 'widths:100', 'widths: 100'],
+    ['table {head:1}\n  | A | B |', 'head:1', 'head: 1'],
+  ])('형식 힌트를 적용하면 해당 종류에서 경고가 사라진다 (%s)', (source, typo, hint) => {
+    expect(draw(source).warnings[0]?.message).toContain('힌트: "' + hint + '"');
+    expect(draw(source.replace(typo, hint)).warnings).toEqual([]);
+  });
+
+  it('잘못된 연결이 많아도 경고는 모두 남기고 이미 찾은 힌트는 재사용한다', () => {
+    const ids = Array.from({ length: 101 }, (_, i) => 'node' + i);
+    const source = [
+      'rows',
+      ...ids.map((id) => '  box #' + id),
+      ...ids.map((id, i) => id + ' -> nade' + i),
+      'node1 -> nade0',
+    ].join('\n');
+    const warnings = draw(source).warnings;
+    expect(warnings).toHaveLength(ids.length + 1);
+    expect(warnings.every((w) => w.code === 'unknown-name')).toBe(true);
+    expect(warnings.at(-2)?.message).not.toContain('힌트');
+    expect(warnings.at(-1)?.message).toContain('힌트: "node0"');
+  });
+
   it('문서 정의를 잘못 참조해도 오류 번호와 줄을 지킨다', () => {
     const result = render({
       blocks: [

@@ -3,11 +3,11 @@
  * 틀린 줄은 건너뛰고 계속 해석한다. 건너뛴 줄 아래에서 비롯된 경고는 내지 않는다 (ADR-012).
  * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
  */
+import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from '../block-syntax';
 import { dict } from '../dict';
-import type { KindRegistry } from '../kinds/registry';
+import { objectAttributes, type KindRegistry } from '../kinds/registry';
 import type {
   AstNode,
-  BlockRole,
   Connection,
   ConnectionKind,
   ParsedBlock,
@@ -19,14 +19,11 @@ import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, type MessageCode } f
 import { attributeHint, closest } from '../suggest';
 import { makeWarning } from '../warn';
 
-const TEXT_FENCE = '"""';
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:(?:\s+(.*))?$/;
-const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
 const CONNECTION = /^#?([^\s#<>-][^\s#<>]*?)\s*(<->|->|--)\s*#?([^\s#<>:-][^\s#<>:]*)(?:\s+:\s*(.*))?$/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^\d+(?:\.\d+)?%?$/;
-const ROLE = /^(define|use)(?:\s+(.*))?$/;
 const STYLE = /^style(?:\s+(.*))?$/;
 const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
 
@@ -68,7 +65,6 @@ const USE_LINE = { children: 'none', countsAsDepth: false, slot: undefined, expa
 
 export type SharedStyles = Record<string, Record<string, SourceValue>>;
 
-const PART = /^define(?:\s+(.*))?$/;
 /** 조각을 쓰는 줄. 등록된 종류가 아니라 해석 단계가 아는 줄 모양이다. 채우기 단계가 조각으로 바꾼다 */
 const USE_KIND = 'use';
 
@@ -82,7 +78,7 @@ export function parse(
   shared: SharedStyles = {},
   fragment = false,
 ): ParsedBlock {
-  const objectKeys = [...COMMON_ATTRS, 'id', 'size', 'each', 'widths'];
+  const objectKeys = (kind: string) => [...COMMON_ATTRS, ...objectAttributes(registry.get(kind))];
   const warnings: Warning[] = [];
   const result: ParsedBlock = {
     id: block.id,
@@ -117,7 +113,6 @@ export function parse(
     }
     return { indent: indentOf(raw), text: raw.trim(), line, raw };
   });
-  const isNoise = (l: Line): boolean => l.text === '' || l.text.startsWith('//');
 
   /** from 의 다음 줄부터 닫는 """ 까지 모은다. 닫는 줄의 위치를 돌려준다. 없으면 -1 */
   function collectFenced(from: number): { body: string[]; end: number } {
@@ -161,46 +156,45 @@ export function parse(
     }
   }
 
-  function parseInlineAttrs(text: string, line: number, into: Record<string, SourceValue>): void {
+  function parseInlineAttrs(
+    text: string,
+    line: number,
+    into: Record<string, SourceValue>,
+    kind?: string,
+  ): void {
     for (const part of text.split(',')) {
       const piece = part.trim();
       if (piece === '') continue;
       const match = ATTRIBUTE.exec(piece);
       if (!match) {
-        warn('bad-attr', line, piece, 'recoverable', attributeHint(piece, objectKeys));
+        warn(
+          'bad-attr',
+          line,
+          piece,
+          'recoverable',
+          attributeHint(piece, kind ? objectKeys(kind) : COMMON_ATTRS),
+        );
         continue;
       }
       into[match[1]!] = { value: (match[2] ?? '').trim(), line };
     }
   }
 
-  // 첫 줄로 블록의 역할을 정한다
-  let start = lines.findIndex((l) => !isNoise(l));
+  const {
+    start: firstIndex,
+    meaningful,
+    parts: partLines,
+    role,
+    name: refName,
+  } = inspectBlock(lines, registry, fragment);
+  let start = firstIndex;
   if (start < 0) return result;
   const first = lines[start]!;
   result.line = first.line;
-  const meaningful = lines.filter((l) => !isNoise(l)).length;
-  // 블록 안의 조각: 들여쓰지 않은 "define 이름" 아래에 들여써서 적은 것
-  const nextOf = (index: number): Line | undefined => lines.slice(index + 1).find((l) => !isNoise(l));
-  const isPartLine = (index: number): boolean => {
-    const l = lines[index]!;
-    return !registry.get('define') && l.indent === 0 && PART.test(l.text) && (nextOf(index)?.indent ?? 0) > 0;
-  };
-  const partNames = new Set<string>();
-  lines.forEach((l, index) => {
-    if (!isNoise(l) && isPartLine(index)) partNames.add((PART.exec(l.text)![1] ?? '').trim());
-  });
-  let roleMatch = first.indent === 0 && !fragment ? ROLE.exec(first.text) : null;
-  // 첫 줄이 조각의 정의이거나 이 블록의 조각을 쓰는 줄이면 그리는 블록이다
-  if (roleMatch?.[1] === 'define' && isPartLine(start)) roleMatch = null;
-  if (roleMatch?.[1] === 'use' && partNames.has((roleMatch[2] ?? '').trim())) roleMatch = null;
-  if (!fragment && first.text === '/help' && meaningful === 1) {
-    result.role = 'help';
-    return result;
-  }
-  if (!fragment && first.indent === 0 && first.text === 'config') {
+  result.role = role;
+  if (role === 'help') return result;
+  if (role === 'config') {
     // 설정 블록: 키: 값 줄과 스타일 정의만 받는다 (syntax-spec 10절)
-    result.role = 'config';
     result.styles = dict();
     let open: Record<string, SourceValue> | undefined;
     for (const l of lines.slice(start + 1)) {
@@ -231,15 +225,12 @@ export function parse(
     }
     return result;
   }
-  if (roleMatch && !registry.get(roleMatch[1]!)) {
-    const role = roleMatch[1] as BlockRole;
-    const name = (roleMatch[2] ?? '').trim();
-    result.role = role;
-    if (name === '') {
+  if (role === 'define' || role === 'use') {
+    if (refName === '') {
       warn('missing-ref-name', first.line, role, 'fatal');
       return result;
     }
-    result.refName = name;
+    result.refName = refName;
     start += 1;
     if (role === 'use') {
       parseValues(start);
@@ -335,7 +326,7 @@ export function parse(
     else if (openStyle) {
       const attribute = ATTRIBUTE.exec(l.text);
       if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
-      else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, objectKeys));
+      else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, COMMON_ATTRS));
       continue;
     }
     const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
@@ -355,8 +346,8 @@ export function parse(
     }
 
     // 조각의 정의를 연다
-    if (isPartLine(i)) {
-      const name = (PART.exec(l.text)![1] ?? '').trim();
+    if (partLines.has(i)) {
+      const name = partLines.get(i)!;
       stack.length = 0;
       if (name === '') {
         warn('missing-ref-name', l.line, 'define');
@@ -462,9 +453,9 @@ export function parse(
           if (meaningful === 1) choices.push('/help');
         }
       }
-      const hint =
-        attributeHint(l.text, l.indent ? objectKeys : [...COMMON_ATTRS, ...BLOCK_ATTRS]) ??
-        closest(head, choices);
+      const owner = ownerOf(l.indent);
+      const keys = owner ? objectKeys(owner.node.kind) : [...COMMON_ATTRS, ...BLOCK_ATTRS];
+      const hint = attributeHint(l.text, keys) ?? closest(head, choices);
       warn('unknown-line', l.line, head, 'recoverable', hint);
       skipDeeperThan = l.indent;
       continue;
@@ -478,7 +469,7 @@ export function parse(
     if (rest.endsWith('}')) {
       const open = rest.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
-        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline);
+        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, head);
         rest = rest.slice(0, open).trim();
       }
     } else {

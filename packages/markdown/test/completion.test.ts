@@ -55,6 +55,38 @@ describe('편집 중인 문법 안내', () => {
     expect(at('~~~mdv\n' + text + '\n~~~')).toBeUndefined();
   });
 
+  it.each(['title: """', 'title:\n    """'])('여러 줄 값(%s)이 끝나면 다시 완성한다', (opening) => {
+    const start = 'cols\n  use card\n    ' + opening + '\n';
+    expect(at(start + 'bo¦\n    """', true)).toBeUndefined();
+    expect(at(start + '      x\n    """\n  box\n    fi¦', true)?.items).toMatchObject([{ label: 'fill' }]);
+    expect(at('box 내용: """\nbo¦', true)?.items).toContainEqual(expect.objectContaining({ label: 'box' }));
+  });
+
+  it.each([
+    'use card\ndefine card\n  bo¦',
+    'use card\ndefine card\n  ¦',
+    'use card\nbo¦\ndefine card\n// 설명\n  box',
+    'define card\n  box\nuse card\nbo¦',
+  ])('같은 블록의 조각은 정의 순서와 무관하게 완성한다 (%s)', (source) => {
+    expect(at('~~~mdv\n' + source + '\n~~~')?.items.map((i) => i.label)).toContain('box');
+  });
+
+  it('조각과 문서 정의를 구분해 hide를 제안한다', () => {
+    expect(at('~~~mdv\ndefine card\n  box\nuse card\nhi¦\n~~~')).toBeUndefined();
+    expect(at('~~~mdv\ndefine card\nhi¦\nbox\n~~~')?.items).toMatchObject([{ label: 'hide' }]);
+  });
+
+  it('긴 글자열 뒤의 구분자를 건너 현재 단어만 교체한다', () => {
+    const title = 'a'.repeat(20000);
+    expect(at(title + '1¦', true)).toBeUndefined();
+    const prefix = 'box ' + title + ' {';
+    expect(at(prefix + 'font-s¦ize}', true)).toMatchObject({
+      start: prefix.length,
+      end: prefix.length + 9,
+      query: 'font-s',
+    });
+  });
+
   it('편집기 진단에서도 힌트와 문서 줄 번호를 유지한다', () => {
     expect(diagnose('글\n~~~mdv\nbox {align: rihgt}\n~~~')).toMatchObject([
       { line: 3, ref: 'MDV2003', message: expect.stringContaining('힌트: "right"') },

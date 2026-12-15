@@ -27,8 +27,12 @@ export function completeAt(
   const offset = current.length - (block ? after.replace(/\t/g, '    ') : after).length;
   if (offset < 0) return;
   const prefix = current.slice(0, offset);
-  const query = /\/?[a-z-]*$/i.exec(prefix)![0];
   const tail = /^[a-z-]*/i.exec(after)![0].length;
-  const items = completeSyntax(lines.slice(0, index), prefix, after.slice(tail), single);
-  if (items.length) return { start: column - query.length, end: column + tail, query, items };
+  const items = completeSyntax(lines, index, prefix, after.slice(tail), single);
+  if (!items.length) return;
+  let start = prefix.length;
+  while (start > 0 && /[a-z-]/i.test(prefix[start - 1]!)) start--;
+  if (prefix[start - 1] === '/') start--;
+  const query = prefix.slice(start);
+  return { start: column - query.length, end: column + tail, query, items };
 }
