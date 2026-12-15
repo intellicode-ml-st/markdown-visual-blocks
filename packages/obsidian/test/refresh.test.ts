@@ -3,7 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stats } from '@mdv/web';
 import { stubCanvas } from '../../web/test/stub-canvas';
 import MdvPlugin from '../src/main';
-import { fakeApp, MarkdownRenderer, type MarkdownRenderChild, type Plugin } from './fake-obsidian';
+import {
+  fakeApp,
+  MarkdownRenderer,
+  MarkdownView,
+  TFile,
+  Platform,
+  type MarkdownRenderChild,
+  type Plugin,
+} from './fake-obsidian';
 
 const path = '노트.md';
 const def = 'define 카드\nbox 처음';
@@ -70,10 +78,16 @@ afterEach(() => {
   resize.clear();
 });
 
-async function draw(source: string, sourcePath = path, lineStart?: number | (() => number), host = document) {
+async function draw(
+  source: string,
+  sourcePath = path,
+  lineStart?: number | (() => number),
+  host = document,
+  parent = host.body,
+) {
   const el = host.createElement('div');
   el.className = 'test-block';
-  host.body.appendChild(el);
+  parent.appendChild(el);
   let child!: MarkdownRenderChild;
   await plugin.processors.get('mdv')!(source + '\n', el, {
     sourcePath,
@@ -599,5 +613,155 @@ describe('사전 정의 변경', () => {
     expect(resize.size).toBe(0);
     expect(svg(b.el)).not.toContain('font-size="21"');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
+  const setup = 'config\nhide: true\nstyle 이름 {fill: red}';
+  const card = '// 안내\ndefine 명함\nhide: yes\nbox $이름';
+  const picker = () =>
+    document.querySelector<HTMLSelectElement>('select[aria-label="숨긴 MDV 블록 표시 방식"]')!;
+  const change = (mode: string) => {
+    const select = picker();
+    select.value = mode;
+    select.dispatchEvent(new Event('change'));
+  };
+  const tag = (el: HTMLElement) => el.querySelector('.mdv-hidden-label')?.shadowRoot?.querySelector('button');
+  const pane = (cls = 'markdown-source-view') => document.body.createDiv({ cls });
+  const show = (source: string, parent = pane()) => draw(source, path, undefined, document, parent);
+
+  it('Config는 Label의 설정 줄만 유지한다. 전환으로 그림을 다시 그리지 않는다', async () => {
+    app.open(path, doc(setup, card, 'use 명함\n이름: 민수'));
+    const a = await show(setup);
+    const b = await show(card);
+    const c = await show('use 명함\n이름: 민수');
+    const calls = stats.engineCalls;
+    expect(picker().value).toBe('config');
+    const first = tag(a.el);
+    expect(first?.textContent).toBe('config');
+    expect(tag(b.el)).toBeUndefined();
+    expect(svg(c.el)).toContain('민수');
+    change('label');
+    expect(tag(a.el)).toBe(first);
+    expect(first?.className).toBe('label');
+    expect(tag(b.el)?.textContent).toBe('명함');
+    expect(tag(b.el)?.title).toBe('define 명함 · 9행');
+    expect(tag(c.el)).toBeUndefined();
+    change('compact');
+    expect(tag(b.el)?.textContent).toBe('define 명함L9');
+    change('hover');
+    expect(tag(a.el)?.className).toBe('hover');
+    expect(tag(b.el)?.className).toBe('hover');
+    expect(plugin.runCommand('hidden-blocks-hidden')).toBe(true);
+    expect(picker().value).toBe('hidden');
+    expect(tag(a.el)).toBeUndefined();
+    expect(tag(b.el)).toBeUndefined();
+    expect(stats.engineCalls).toBe(calls);
+    a.child.unload();
+    change('label');
+    expect(tag(a.el)).toBeUndefined();
+    expect(tag(b.el)).toBeTruthy();
+  });
+
+  it('읽기 화면, 삽입된 노트, 경고와 일반 블록에는 표시를 붙이지 않는다', async () => {
+    const broken = 'define 경고\nhide: yes\nbox 내용 @wrong';
+    app.open(path, doc(setup, broken, plain));
+    change('compact');
+    const read = await show(setup, pane('markdown-preview-view'));
+    const embed = await show(setup, pane().createDiv({ cls: 'markdown-embed' }));
+    const error = await show(broken);
+    const normal = await show(plain);
+    for (const { el } of [read, embed, error, normal]) expect(tag(el)).toBeUndefined();
+    expect(warning(error.el)).toBeTruthy();
+    expect(svg(normal.el)).toContain('독립');
+    expect(own(read.el)?.style.display).toBe('none');
+  });
+
+  it('분할한 노트에서 누른 쪽의 편집 전 원문을 다시 확인하고 이동한 줄을 따른다', async () => {
+    let text = doc(card);
+    app.open(path, text);
+    const editor = () => ({
+      getValue: () => text,
+      setCursor: vi.fn(),
+      scrollIntoView: vi.fn(),
+      focus: vi.fn(),
+    });
+    const first = editor(),
+      second = editor();
+    const file = new TFile(path);
+    const a = new MarkdownView(file, first),
+      b = new MarkdownView(file, second);
+    vi.spyOn(app.workspace, 'getLeavesOfType').mockReturnValue([{ view: a }, { view: b }]);
+    const area = pane();
+    b.containerEl.appendChild(area);
+    document.body.appendChild(b.containerEl);
+    change('compact');
+    const { el } = await show(card, area);
+    expect(tag(el)?.title).toBe('define 명함 · 3행');
+    text = '제목\n\n' + text;
+    app.edit(path, text);
+    tag(el)!.click();
+    expect(first.setCursor).not.toHaveBeenCalled();
+    expect(second.setCursor).toHaveBeenCalledWith({ line: 4, ch: 0 });
+    expect(second.focus).toHaveBeenCalledOnce();
+    await wait();
+    expect(tag(el)?.title).toBe('define 명함 · 5행');
+    expect(tag(el)?.textContent).toBe('define 명함L5');
+    text = doc(plain);
+    tag(el)!.click();
+    expect(second.setCursor).toHaveBeenCalledOnce();
+    app.edit(path, text);
+    await wait();
+    expect(tag(el)).toBeUndefined();
+  });
+
+  it('편집기가 새 정의를 문서보다 먼저 그려도 위치를 찾은 뒤에 표시한다', async () => {
+    app.open(path, doc(plain));
+    change('compact');
+    const { el } = await show(card);
+    expect(tag(el)).toBeUndefined();
+    app.edit(path, doc(plain, card));
+    await wait();
+    expect(tag(el)?.title).toBe('define 명함 · 7행');
+  });
+
+  it('보관소 설정을 읽거나 쓰지 못해도 기본값에서 시작해 표시를 전환한다', async () => {
+    plugin.unload();
+    const unavailable = () => {
+      throw new Error('저장소 접근 실패');
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(app, 'loadLocalStorage').mockImplementation(unavailable);
+    vi.spyOn(app, 'saveLocalStorage').mockImplementation(unavailable);
+    plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+    plugin.onload();
+    expect(picker().value).toBe('config');
+    app.open(path, doc(card));
+    const { el } = await show(card);
+    expect(tag(el)).toBeUndefined();
+    expect(plugin.runCommand('hidden-blocks-label')).toBe(true);
+    expect(tag(el)?.textContent).toBe('명함');
+  });
+
+  it('보관소의 표시 방식을 복원하고 모바일에서는 명령만 등록한다', async () => {
+    change('compact');
+    plugin.unload();
+    plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+    plugin.onload();
+    expect(picker().value).toBe('compact');
+    plugin.unload();
+    Platform.isMobile = true;
+    try {
+      plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+      plugin.onload();
+      expect(picker()).toBeNull();
+      app.open(path, doc(card));
+      const { el } = await show(card);
+      expect(tag(el)?.className).toBe('compact');
+      expect(plugin.runCommand('hidden-blocks-label')).toBe(true);
+      expect(tag(el)?.className).toBe('label');
+    } finally {
+      Platform.isMobile = false;
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { describeBlock, type BlockTraits, type SourceBlock } from '@mdv/engine';
 import { findBlocks, type FoundBlock } from '@mdv/markdown';
 import type { App, Editor, MarkdownPostProcessorContext } from 'obsidian';
+import type { HiddenBlocks } from './hidden';
 import { BlockView, UNMATCHED_ID } from './view';
 
 export const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
@@ -136,6 +137,7 @@ class DocumentViews {
     private read: (path: string, saved: boolean) => Promise<string | undefined>,
     private frames: WeakMap<Window, Frames>,
     private empty: (path: string) => void,
+    private hidden: HiddenBlocks,
   ) {}
 
   private queue(view: BlockView): Frames {
@@ -174,6 +176,7 @@ class DocumentViews {
           this.empty(this.path);
         }
       },
+      { display: this.hidden, path: () => this.path },
     );
     this.views.add(view);
     // 읽기 화면이 입력 중 새 자리를 만들면 그 자리만 바로 그린다.
@@ -326,6 +329,7 @@ export class Refresh {
   constructor(
     private app: App,
     private read: (path: string, saved: boolean) => Promise<string | undefined>,
+    private hidden: HiddenBlocks,
   ) {}
 
   add(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
@@ -338,7 +342,14 @@ export class Refresh {
     }
     let doc = this.documents.get(path);
     if (!doc) {
-      doc = new DocumentViews(this.app, path, this.read, this.frames, (key) => this.documents.delete(key));
+      doc = new DocumentViews(
+        this.app,
+        path,
+        this.read,
+        this.frames,
+        (key) => this.documents.delete(key),
+        this.hidden,
+      );
       this.documents.set(path, doc);
     }
     return doc.add(source, el, ctx);

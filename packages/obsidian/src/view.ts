@@ -1,6 +1,7 @@
 import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
 import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
 import { mountAll, resultOf } from '@mdv/web';
+import type { HiddenBlocks } from './hidden';
 
 export const UNMATCHED_ID = 'unmatched';
 
@@ -17,6 +18,7 @@ export class BlockView {
   private intersection?: IntersectionObserver;
   private disposed = false;
   private newline: string;
+  private marker?: ReturnType<HiddenBlocks['attach']>;
   private positions: { start: number; current: SourceBlock }[] = [];
 
   get host(): Window {
@@ -30,6 +32,7 @@ export class BlockView {
     private ctx: MarkdownPostProcessorContext,
     wake: (() => void) | undefined,
     private unregister: () => void,
+    private hidden?: { display: HiddenBlocks; path: () => string },
   ) {
     this.newline = source.endsWith('\n') ? '\n' : '';
     this.own = { id: UNMATCHED_ID, source: source.replace(/\n$/, ''), startLine: 1 };
@@ -71,6 +74,22 @@ export class BlockView {
       if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
         mountAll(root.ownerDocument, new Set([own]), root);
       }
+      const declaration = resultOf(own)?.block.hiddenDeclaration;
+      if (
+        initial &&
+        declaration &&
+        this.hidden &&
+        this.own.id !== UNMATCHED_ID &&
+        this.el.closest('.markdown-source-view') &&
+        !this.el.closest('.markdown-preview-view, .markdown-embed')
+      ) {
+        const marker = this.hidden.display.attach(root, declaration, () => this.own, this.hidden.path);
+        this.marker = marker;
+        this.shown!.register(() => {
+          marker.dispose();
+          this.marker = undefined;
+        });
+      }
       this.move();
     } catch (error) {
       this.fail(error);
@@ -80,6 +99,7 @@ export class BlockView {
   // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
   move(pairs?: ReadonlyMap<SourceBlock, SourceBlock>, prior?: SourceBlock): void {
     if (pairs) {
+      this.marker?.update();
       for (const pos of this.positions) {
         pos.current = pos.current === prior ? this.own : (pairs.get(pos.current) ?? pos.current);
       }
