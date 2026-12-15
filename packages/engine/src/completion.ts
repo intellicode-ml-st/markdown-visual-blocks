@@ -2,7 +2,7 @@ import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from './block-syntax';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
-import { ATTRIBUTE_CHOICES, BLOCK_ATTRS, COMMON_ATTRS, CONFIG_KEYS } from './tables';
+import { ATTRIBUTE_CHOICES, BLOCK_ATTRS, COMMON_ATTRS, CONFIG_KEYS, STYLE_ATTRS } from './tables';
 
 export interface SyntaxItem {
   label: string;
@@ -64,6 +64,8 @@ export function completeSyntax(
       continue;
     }
     if (!indent && text === '---') return [];
+    // use 아래의 줄은 들여쓰기가 달라도 모두 값이다. 다음 줄의 부모가 되지 않는다.
+    if (last?.head === 'use') continue;
     parents.push({ indent, head: text.split(/\s+/, 1)[0]! });
   }
   if (fenced) return [];
@@ -85,7 +87,7 @@ export function completeSyntax(
   const [, key, typed = ''] = match;
   const items: SyntaxItem[] = [];
   const config = hasFirst && role === 'config' && !inline && !parent;
-  const keys = new Set(config ? [...CONFIG_KEYS, 'hide'] : COMMON_ATTRS);
+  const keys = new Set(config ? [...CONFIG_KEYS, 'hide'] : head === 'style' ? STYLE_ATTRS : COMMON_ATTRS);
   if (!config && !inline && !parent) {
     for (const name of BLOCK_ATTRS) if (name !== 'hide' || role === 'define') keys.add(name);
   } else if (!config && head !== 'style') {

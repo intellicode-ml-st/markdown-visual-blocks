@@ -38,6 +38,10 @@ describe('진단에 붙이는 문법 힌트', () => {
     ['circle {widths:100}', 'widths:100', 'width: 100'],
     ['circle\n  widths:100', 'widths:100', 'width: 100'],
     ['cols {widths:100}\n  box', 'widths:100', 'widths: 100'],
+    ['style s {widths:30% *}\ncols .s\n  box\n  box', 'widths:30% *', 'widths: 30% *'],
+    ['style s\n  widths:30% *\ncols .s\n  box\n  box', 'widths:30% *', 'widths: 30% *'],
+    ['config\nstyle s {widths:30% *}', 'widths:30% *', 'widths: 30% *'],
+    ['config\nstyle s\n  widths:30% *', 'widths:30% *', 'widths: 30% *'],
     ['table {head:1}\n  | A | B |', 'head:1', 'head: 1'],
   ])('형식 힌트를 적용하면 해당 종류에서 경고가 사라진다 (%s)', (source, typo, hint) => {
     expect(draw(source).warnings[0]?.message).toContain('힌트: "' + hint + '"');
@@ -57,6 +61,47 @@ describe('진단에 붙이는 문법 힌트', () => {
     expect(warnings.every((w) => w.code === 'unknown-name')).toBe(true);
     expect(warnings.at(-2)?.message).not.toContain('힌트');
     expect(warnings.at(-1)?.message).toContain('힌트: "node0"');
+  });
+
+  it('후보가 너무 많으면 조각, 스타일, 문서 정의 모두 힌트만 생략한다', () => {
+    const names = Array.from({ length: 257 }, (_, i) => 'node' + i);
+    const parts = names.map((name) => 'define ' + name + '\n  box');
+    const styles = names.map((name) => 'style ' + name + ' {fill: navy}');
+    const sources = [
+      [...parts, 'box', 'use nade0'].join('\n'),
+      [...styles, 'cols {each: nade0}\n  box'].join('\n'),
+    ];
+    const local = sources.flatMap((source) => draw(source).warnings);
+    expect(local.map((w) => w.code)).toEqual(['unknown-part', 'unknown-style']);
+    const document = render({
+      blocks: [...names.map((name) => 'define ' + name + '\nbox'), 'box\nuse nade0', 'use nade0'].map(
+        (source, i) => ({ id: String(i), source, startLine: 1 }),
+      ),
+      mode: 'embedded',
+    });
+    const warnings = document.blocks.flatMap((block) => block.warnings);
+    expect(warnings.map((w) => w.code)).toEqual(['unknown-part', 'unknown-define']);
+    expect([...local, ...warnings].every((w) => !w.message.includes('힌트'))).toBe(true);
+  });
+
+  it('다른 블록의 오류 수와 조각 이름이 현재 블록의 추천에 영향을 주지 않는다', () => {
+    const names = Array.from({ length: 101 }, (_, i) => 'node' + i);
+    const result = render({
+      blocks: [
+        ...names.map((name) => 'define ' + name + '\nbox'),
+        ['box', ...names.map((_, i) => 'use nade' + i)].join('\n'),
+        'use nade100',
+        'define cade100\n  box\nuse nade100',
+        'box\nuse nade100',
+      ].map((source, i) => ({ id: String(i), source, startLine: 1 })),
+      mode: 'embedded',
+    });
+    const [many, doc, tied, one] = result.blocks.slice(-4).map((b) => b.warnings);
+    expect(many).toHaveLength(names.length);
+    expect(many?.at(-1)?.message).not.toContain('힌트');
+    expect(doc?.[0]?.message).toContain('힌트: "node100"');
+    expect(tied?.[0]?.message).not.toContain('힌트');
+    expect(one?.[0]?.message).toContain('힌트: "node100"');
   });
 
   it('문서 정의를 잘못 참조해도 오류 번호와 줄을 지킨다', () => {

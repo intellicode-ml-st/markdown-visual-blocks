@@ -8,7 +8,7 @@ import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
 import type { AstNode, ParsedBlock, SourceValue } from '../model';
 import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
-import { closest } from '../suggest';
+import { closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const PLACEHOLDER = /^\$(\S+)$/;
@@ -120,6 +120,16 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
 
     const depends = new Set<string>();
     const isUse = (node: AstNode): boolean => node.kind === USE_KIND && !registry.get(USE_KIND);
+    // 문서 정의를 펼치면 보이는 조각 목록이 달라진다. 최초 오류에서만 후보를 모은다.
+    const hints = new Map<Parts, ReturnType<typeof referenceHints>>();
+    const partHint = (name: string, parts?: Parts) => {
+      let suggest = hints.get(parts);
+      if (!suggest) {
+        suggest = referenceHints(definitions.keys(), Object.keys(parts ?? {}));
+        hints.set(parts, suggest);
+      }
+      return suggest(name);
+    };
 
     /**
      * 조각을 쓰는 줄을 조각의 내용으로 바꾼다. parts 는 그 줄이 적힌 블록의 조각들이다.
@@ -137,13 +147,7 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
         const outer = local ? undefined : definitions.get(name);
         const key = local ? `${trail[0] ?? ''}/${name}` : `doc/${name}`;
         if (!local && (!outer || outer.fatal)) {
-          warn(
-            'unknown-part',
-            node.line,
-            name,
-            'recoverable',
-            closest(name, [...Object.keys(parts ?? {}), ...definitions.keys()]),
-          );
+          warn('unknown-part', node.line, name, 'recoverable', partHint(name, parts));
           return [];
         }
         if (trail.includes(key)) {
@@ -270,13 +274,7 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     if (block.role === 'use') {
       definition = block.refName === undefined ? undefined : definitions.get(block.refName);
       if (!definition) {
-        warn(
-          'unknown-define',
-          block.line,
-          block.refName,
-          'fatal',
-          closest(block.refName ?? '', definitions.keys()),
-        );
+        warn('unknown-define', block.line, block.refName, 'fatal', partHint(block.refName ?? ''));
         return { ...block, warnings, fatal: true };
       }
       if (definition.fatal) {

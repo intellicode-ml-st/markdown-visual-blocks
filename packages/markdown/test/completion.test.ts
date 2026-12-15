@@ -25,6 +25,8 @@ describe('편집 중인 문법 안내', () => {
     expect(at('~~~mdv\nbox\n  fill: lightb¦\n~~~')?.items).toMatchObject([{ insert: 'lightblue' }]);
     expect(at('table {hea¦}', true)?.items.map((i) => i.label)).toEqual(['head', 'head-style']);
     expect(at('box {hea¦}', true)).toBeUndefined();
+    expect(at('style s {widths¦}', true)?.items).toMatchObject([{ insert: 'widths: ' }]);
+    expect(at('~~~mdv\nconfig\nstyle s\n  widths¦\n~~~')?.items).toMatchObject([{ insert: 'widths: ' }]);
     expect(at('md\n  """\nbo¦', true)?.items.map((i) => i.label)).toContain('box');
     expect(at('~~~mdv\nconfig\nback¦')?.items).toMatchObject([{ insert: 'background: ' }]);
     expect(at('~~~mdv\nconfig\nbo¦')?.items.map((i) => i.label)).toEqual(['border']);
@@ -69,6 +71,12 @@ describe('편집 중인 문법 안내', () => {
     'define card\n  box\nuse card\nbo¦',
   ])('같은 블록의 조각은 정의 순서와 무관하게 완성한다 (%s)', (source) => {
     expect(at('~~~mdv\n' + source + '\n~~~')?.items.map((i) => i.label)).toContain('box');
+  });
+
+  it('use의 값마다 들여쓰기가 달라도 여러 줄 값이 끝나면 완성한다', () => {
+    const source =
+      'define card\n  box $name\n  box $title\ncols\n  use card\n    name: test\n      title: """\n        hello\n      """\n  bo¦';
+    expect(at(source, true)?.items.map((i) => i.label)).toContain('box');
   });
 
   it('조각과 문서 정의를 구분해 hide를 제안한다', () => {

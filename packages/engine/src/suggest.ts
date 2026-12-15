@@ -36,6 +36,29 @@ export function closest(input: string, choices: Iterable<string>): string | unde
   return match;
 }
 
+const MAX_REFERENCE_NAMES = 256;
+const MAX_HINT_COMPARISONS = 10_000;
+
+/** 같은 블록과 이름 범위 안에서만 결과를 재사용한다. 후보를 일부만 보면 동점을 놓칠 수 있다. */
+export function referenceHints(...groups: Iterable<string>[]): (name: string) => string | undefined {
+  const names = new Set<string>();
+  for (const group of groups) {
+    for (const name of group) {
+      names.add(name);
+      if (names.size > MAX_REFERENCE_NAMES) return () => undefined;
+    }
+  }
+  const hints = new Map<string, string | undefined>();
+  return (name) => {
+    if (!names.size) return;
+    if (!hints.has(name)) {
+      if ((hints.size + 1) * names.size > MAX_HINT_COMPARISONS) return;
+      hints.set(name, closest(name, names));
+    }
+    return hints.get(name);
+  };
+}
+
 /** 빠진 공백이나 잘못 쓴 구분자만 고쳐, 사용자가 적은 값을 그대로 보여 준다. */
 export function attributeHint(text: string, keys: Iterable<string>): string | undefined {
   if (text.length > 100) return;

@@ -15,8 +15,8 @@ import type {
   SourceValue,
   Warning,
 } from '../model';
-import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
-import { attributeHint, closest } from '../suggest';
+import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, STYLE_ATTRS, type MessageCode } from '../tables';
+import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
@@ -172,7 +172,7 @@ export function parse(
           line,
           piece,
           'recoverable',
-          attributeHint(piece, kind ? objectKeys(kind) : COMMON_ATTRS),
+          attributeHint(piece, kind ? objectKeys(kind) : STYLE_ATTRS),
         );
         continue;
       }
@@ -200,7 +200,8 @@ export function parse(
     for (const l of lines.slice(start + 1)) {
       if (isNoise(l)) continue;
       const attribute = ATTRIBUTE.exec(l.text);
-      if (l.indent > 0 && open && attribute) {
+      const inStyle = l.indent > 0 && open !== undefined;
+      if (inStyle && open && attribute) {
         open[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
         continue;
       }
@@ -219,7 +220,7 @@ export function parse(
           l.line,
           l.text,
           'recoverable',
-          attributeHint(l.text, [...CONFIG_KEYS, 'hide']),
+          attributeHint(l.text, inStyle ? STYLE_ATTRS : [...CONFIG_KEYS, 'hide']),
         );
       }
     }
@@ -326,7 +327,7 @@ export function parse(
     else if (openStyle) {
       const attribute = ATTRIBUTE.exec(l.text);
       if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
-      else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, COMMON_ATTRS));
+      else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, STYLE_ATTRS));
       continue;
     }
     const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
@@ -604,12 +605,13 @@ export function parse(
   }
 
   // 스타일 적용. 우선순위: 오브젝트에 직접 적은 속성 > 오브젝트의 .스타일 > 부모의 each
+  const styleHint = referenceHints(styles.keys());
   const fromStyles = (list: string[], line: number): Record<string, SourceValue> => {
     const merged: Record<string, SourceValue> = dict();
     for (const name of list) {
       const style = styles.get(name);
       if (style) Object.assign(merged, style);
-      else warn('unknown-style', line, name, 'recoverable', closest(name, styles.keys()));
+      else warn('unknown-style', line, name, 'recoverable', styleHint(name));
     }
     return merged;
   };
