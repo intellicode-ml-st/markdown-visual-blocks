@@ -77,6 +77,15 @@ describe('release.yml', () => {
     expect(publish).toBeGreaterThan(count);
   });
 
+  it('릴리스를 만들기 직전에 태그가 빌드한 커밋을 가리키는지 다시 본다', () => {
+    // 실행 중에 태그를 옮기면, 옛 커밋으로 만든 배포물이 새 커밋을 가리키는 릴리스에 붙는다
+    const fetched = release.indexOf('git fetch --force --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"');
+    const same = release.indexOf('test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"');
+    expect(fetched).toBeGreaterThan(0);
+    expect(same).toBeGreaterThan(fetched);
+    expect(release.indexOf('gh release create')).toBeGreaterThan(same);
+  });
+
   it('판에 - 가 있으면 예비판으로 표시한다', () => expect(release).toMatch(/\*-\*\) PRE=--prerelease/));
 
   it('릴리스 본문 첫 줄은 그 판의 소스 주소다', () =>

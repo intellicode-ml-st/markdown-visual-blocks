@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fixtureRepo, git } from './release-fixture.ts';
@@ -30,6 +30,50 @@ describe('publish:main --tag', () => {
     expect(git(origin, 'cat-file', '-t', '0.0.1')).toBe('tag');
     expect(git(origin, 'tag', '-l', '--format=%(contents)', '0.0.1')).toBe('첫 예비판\n\n- 무엇이 바뀌었나');
   }, 60_000);
+
+  it('주석의 # 줄(Markdown 제목, #42 같은 이슈 번호)을 지우지 않는다', () => {
+    const { base, origin, work } = fixture('0.0.1');
+    const notes = join(base, 'notes.md');
+    writeFileSync(notes, '## 바뀐 것\n\n#42 블록 겹침 고침\n- 하나\n');
+    const result = publish(work, '--push', '--tag', '--notes', notes);
+    expect(result.status, result.stderr).toBe(0);
+    expect(git(origin, 'tag', '-l', '--format=%(contents)', '0.0.1')).toBe(
+      '## 바뀐 것\n\n#42 블록 겹침 고침\n- 하나',
+    );
+  }, 60_000);
+
+  // main 과 태그는 함께 올라가거나 함께 안 올라간다. 한쪽만 올라가면 태그 없는 공개가 남는다
+  it.each<[string, (repo: { origin: string; work: string }) => void]>([
+    [
+      '원격이 태그를 거부함 (태그 보호 규칙과 같은 상황)',
+      ({ origin }) => {
+        // update 훅은 참조마다 따로 판정한다. 한 번에 올리지 않으면 main 만 받아들여진다
+        const hook = join(origin, 'hooks', 'update');
+        writeFileSync(hook, '#!/bin/sh\ncase "$1" in refs/tags/*) echo "태그 거부" >&2; exit 1 ;; esac\n');
+        chmodSync(hook, 0o755);
+      },
+    ],
+    [
+      '태그를 만들지 못함 (서명 실패)',
+      ({ work }) => {
+        git(work, 'config', 'tag.gpgsign', 'true');
+        git(work, 'config', 'gpg.program', 'false');
+      },
+    ],
+  ])(
+    '%s: main 도 태그도 올라가지 않고, 로컬에도 태그가 남지 않는다',
+    (_, breakIt) => {
+      const repo = fixture('0.0.1');
+      breakIt(repo);
+      const main = git(repo.origin, 'rev-parse', 'main');
+      const result = publish(repo.work, '--push', '--tag');
+      expect(result.status).toBe(1);
+      expect(git(repo.origin, 'rev-parse', 'main')).toBe(main);
+      expect(git(repo.origin, 'tag', '-l')).toBe('');
+      expect(git(repo.work, 'tag', '-l')).toBe('');
+    },
+    60_000,
+  );
 
   it('같은 태그가 원격에 이미 있으면 main 에 올리기 전에 멈춘다', () => {
     const { origin, work } = fixture('0.0.1');

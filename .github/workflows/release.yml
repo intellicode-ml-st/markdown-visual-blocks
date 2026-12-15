@@ -99,6 +99,8 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
       - name: 초안으로 만들고, 파일 넷이 붙은 것을 확인한 뒤 공개
         run: |
+          # 실행 중에 태그가 옮겨졌으면 멈춘다. 배포물은 GITHUB_SHA 로 만들었다
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$GITHUB_SHA"
           case "$TAG" in *-*) PRE=--prerelease ;; *) PRE= ;; esac
           gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" $PRE ./release/*
           test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 4

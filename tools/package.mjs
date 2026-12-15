@@ -14,33 +14,37 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RELEASE_DIR } from './release/artifacts.mts';
+import { npmCommand, vsceCommand } from './release/commands.mts';
 import { projectVersion } from './release/versions.mts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = join(root, RELEASE_DIR);
 const version = projectVersion(root);
 
-/** 명령을 돌리고, 실패하면 멈춘다. 묻는 창이 뜨면 기다리지 않고 실패하도록 표준 입력은 닫는다 */
-function run(command, args, cwd = root) {
+/**
+ * 명령을 돌리고, 실패하면 멈춘다. 묻는 창이 뜨면 기다리지 않고 실패하도록 표준 입력은 닫는다.
+ * 명령은 commands.mts 가 만든 [node, [js 파일, ...]] 꼴이다(Windows 에서도 셸 없이 돈다).
+ */
+function run(label, [command, args], cwd = root) {
   const { status } = spawnSync(command, args, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
   if (status !== 0) {
-    console.error(`실패: ${command} ${args.join(' ')}`);
+    console.error(`실패: ${label}`);
     process.exit(1);
   }
 }
 
-run('npm', ['run', 'build']);
+run('npm run build', npmCommand(['run', 'build']));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 // vsce 와 npm 은 묶음 폴더 맨 위의 LICENSE 만 넣는다. 원본은 저장소 맨 위 하나이고 복사본은 git 이 무시한다
 for (const pkg of ['vscode', 'cli'])
   copyFileSync(join(root, 'LICENSE'), join(root, 'packages', pkg, 'LICENSE'));
 run(
-  join(root, 'node_modules', '.bin', 'vsce'),
-  ['package', '--no-dependencies', '--out', join(out, `mdv-${version}.vsix`)],
+  'vsce package',
+  vsceCommand(root, ['package', '--no-dependencies', '--out', join(out, `mdv-${version}.vsix`)]),
   join(root, 'packages', 'vscode'),
 );
-run('npm', ['pack', '--workspace', '@mdv/cli', '--pack-destination', out]);
+run('npm pack', npmCommand(['pack', '--workspace', '@mdv/cli', '--pack-destination', out]));
 for (const name of ['main.js', 'manifest.json']) {
   copyFileSync(join(root, 'packages', 'obsidian', 'dist', name), join(out, name));
 }

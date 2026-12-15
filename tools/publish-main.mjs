@@ -5,11 +5,14 @@
  * 실행: npm run publish:main            만들고 검사한 뒤 무엇이 바뀌는지만 보인다
  *       npm run publish:main -- --push  검사를 통과하면 main 에 커밋하고 원격에 올린다
  *       npm run publish:main -- --push --tag [--notes 파일]
- *                                       올린 뒤 그 커밋에 판 번호 태그(주석 있는 태그)를 걸고 원격에 올린다.
- *                                       판은 패키지 파일에서 읽는다. 태그가 올라가면 GitHub Actions 가 릴리스를
- *                                       만든다. 주석은 --notes 파일의 내용이고, 없으면 "MD Visual Block <판>" 이다.
- *                                       한 번 쓴 번호는 다시 쓰지 않으므로, 같은 태그가 원격에 있으면 멈춘다.
- * 종료 코드: 0 성공(또는 바뀐 것 없음), 1 뺀 결과가 검사를 통과하지 못함, 2 실행할 수 없는 상태.
+ *                                       main 에 올릴 커밋에 판 번호 태그(주석 있는 태그)를 걸고, main 과 태그를
+ *                                       한 번에 올린다(git push --atomic). 원격이 하나라도 거부하면 둘 다
+ *                                       올라가지 않는다. 판은 패키지 파일에서 읽는다. 태그가 올라가면
+ *                                       GitHub Actions 가 릴리스를 만든다. 주석은 --notes 파일의 내용이고(# 줄도
+ *                                       그대로 둔다), 없으면 "MD Visual Block <판>" 이다. 한 번 쓴 번호는 다시
+ *                                       쓰지 않으므로, 같은 태그가 원격이나 로컬에 있으면 멈춘다.
+ * 종료 코드: 0 성공(또는 바뀐 것 없음), 1 뺀 결과가 검사를 통과하지 못함 또는 태그를 만들거나 올리지 못함,
+ *           2 실행할 수 없는 상태.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -54,19 +57,34 @@ if (tag) {
     stop(2, `--notes 파일이 없다: ${notesFile ?? ''}`);
   message = notesFile ? readFileSync(notesFile, 'utf8').trim() : `MD Visual Block ${version}`;
 }
-/** 공개한 커밋에 판 번호 태그를 걸고 원격에 올린다 */
-const tagCommit = (commit) => {
-  if (!tag) return;
-  if (!push) {
-    console.log(`태그 ${version} 을 걸 예정이다. --push 와 함께 실행하면 건다`);
-    return;
+/**
+ * commit 에 판 번호 태그를 만들고(--tag 일 때), refs 와 함께 원격에 한 번에 올린다. 성공하면 true.
+ * 태그를 먼저 만들므로 서명 실패 같은 로컬 실패에서는 아무것도 올라가지 않는다. --atomic 이므로 원격이 한 참조라도
+ * 거부하면(태그 보호 규칙 등) 아무것도 올라가지 않는다. 그때는 만든 로컬 태그도 지운다. 남기면 다음 실행이 멈춘다.
+ */
+const publishRefs = (commit, refs, cwd) => {
+  if (tag) {
+    // verbatim: 주석의 # 줄(Markdown 제목, #42 같은 이슈 번호)을 지우지 않는다. 릴리스 본문에 그대로 들어간다
+    const made = spawnSync('git', ['tag', '--annotate', '--cleanup=verbatim', '--message', message, version, commit], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (made.status !== 0) {
+      console.error(`태그 ${version} 을 만들지 못했다. 아무것도 올리지 않았다\n${made.stderr}`);
+      return false;
+    }
+    refs = [...refs, `refs/tags/${version}`];
   }
-  git(['tag', '--annotate', '--message', message, version, commit]);
-  git(['push', '--quiet', 'origin', `refs/tags/${version}`]);
-  console.log(
-    `태그 ${version} 을 ${commit.slice(0, 7)} 에 걸고 원격에 올렸다. GitHub Actions 가 릴리스를 만든다`,
-  );
+  const pushed = spawnSync('git', ['push', '--quiet', '--atomic', 'origin', ...refs], { cwd, encoding: 'utf8' });
+  if (pushed.status !== 0) {
+    if (tag) spawnSync('git', ['tag', '--delete', version], { cwd: root });
+    console.error(`원격이 받지 않았다. 아무것도 올라가지 않았다\n${pushed.stderr}`);
+    return false;
+  }
+  if (tag) console.log(`태그 ${version} 을 ${commit.slice(0, 7)} 에 걸어 올렸다. GitHub Actions 가 릴리스를 만든다`);
+  return true;
 };
+const tagPlan = () => tag && console.log(`태그 ${version} 을 걸 예정이다. --push 와 함께 실행하면 건다`);
 
 const { paths, scripts } = JSON.parse(readFileSync(join(root, 'dev-only.json'), 'utf8'));
 const source = git(['rev-parse', '--short', 'dev']);
@@ -88,7 +106,8 @@ try {
   const changed = git(['status', '--porcelain'], work);
   if (changed === '') {
     console.log('main 에 올릴 변화가 없다');
-    tagCommit(git(['rev-parse', 'origin/main']));
+    if (tag && !push) tagPlan();
+    else if (tag && !publishRefs(git(['rev-parse', 'origin/main']), [], root)) code = 1;
   } else {
     console.log(`main 에서 바뀌는 것 (dev ${source} 기준):\n${changed}`);
     // 뺀 결과가 혼자서도 성립하는지 본다. 빠진 것을 가리키는 곳이 남아 있으면 여기서 드러난다
@@ -99,12 +118,12 @@ try {
       code = 1;
     } else if (!push) {
       console.log('검사 통과. 올리려면 --push 를 붙여 다시 실행한다');
-      tagCommit('');
+      tagPlan();
     } else {
       git(['commit', '--quiet', '-m', `공개: dev ${source}`], work);
-      git(['push', '--quiet', 'origin', 'HEAD:main'], work);
-      console.log(`main 에 올렸다 (${git(['rev-parse', '--short', 'HEAD'], work)})`);
-      tagCommit(git(['rev-parse', 'HEAD'], work));
+      const commit = git(['rev-parse', 'HEAD'], work);
+      if (publishRefs(commit, ['HEAD:main'], work)) console.log(`main 에 올렸다 (${commit.slice(0, 7)})`);
+      else code = 1;
     }
   }
 } finally {
