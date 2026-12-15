@@ -57,6 +57,13 @@ describe('편집 중인 문법 안내', () => {
     expect(at('~~~mdv\n' + text + '\n~~~')).toBeUndefined();
   });
 
+  it('스타일 정의에서는 each를 제안하지 않고 묶음에서는 제안한다', () => {
+    expect(at('style s {ea¦}', true)).toBeUndefined();
+    expect(at('style s\n  ea¦', true)).toBeUndefined();
+    expect(at('~~~mdv\nconfig\nstyle s\n  ea¦\n~~~')).toBeUndefined();
+    expect(at('cols {ea¦}', true)?.items).toMatchObject([{ insert: 'each: ' }]);
+  });
+
   it.each(['title: """', 'title:\n    """'])('여러 줄 값(%s)이 끝나면 다시 완성한다', (opening) => {
     const start = 'cols\n  use card\n    ' + opening + '\n';
     expect(at(start + 'bo¦\n    """', true)).toBeUndefined();

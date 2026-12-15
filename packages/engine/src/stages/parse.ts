@@ -605,7 +605,7 @@ export function parse(
   }
 
   // 스타일 적용. 우선순위: 오브젝트에 직접 적은 속성 > 오브젝트의 .스타일 > 부모의 each
-  const styleHint = referenceHints(styles.keys());
+  const styleHint = referenceHints([styles.keys()]);
   const fromStyles = (list: string[], line: number): Record<string, SourceValue> => {
     const merged: Record<string, SourceValue> = dict();
     for (const name of list) {

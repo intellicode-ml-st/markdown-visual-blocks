@@ -23,7 +23,7 @@ export function connect(
   };
   roots.forEach(walk);
 
-  const hintFor = referenceHints(byName.keys());
+  const hintFor = referenceHints([byName.keys()]);
 
   const centerOf = (p: PlacedNode): Point => ({
     x: p.box.x + p.box.width / 2,

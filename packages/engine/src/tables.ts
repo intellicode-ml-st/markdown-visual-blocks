@@ -92,8 +92,8 @@ export const COMMON_ATTRS = new Set([
   'divider',
   'font-weight',
 ]);
-/** 스타일을 적용하는 대상이 묶음일 수 있다. */
-export const STYLE_ATTRS = new Set([...COMMON_ATTRS, 'each', 'widths']);
+/** 묶음의 widths는 스타일로 줄 수 있지만 each는 묶음에 직접 적어야 한다. */
+export const STYLE_ATTRS = new Set([...COMMON_ATTRS, 'widths']);
 /** 블록 전체에만 적는 속성 */
 export const BLOCK_ATTRS = ['title', 'ratio', 'background', 'hide'];
 

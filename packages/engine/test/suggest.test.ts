@@ -48,6 +48,15 @@ describe('진단에 붙이는 문법 힌트', () => {
     expect(draw(source.replace(typo, hint)).warnings).toEqual([]);
   });
 
+  it('묶음에 직접 적을 때만 each를 교정 후보로 쓴다', () => {
+    for (const source of ['style s {eahc:x}\nbox', 'style s\n  eahc:x\nbox', 'config\nstyle s {eahc:x}']) {
+      const warnings = draw(source).warnings;
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]?.message).not.toContain('힌트');
+    }
+    expect(draw('cols {eahc:x}\n  box').warnings[0]?.message).toContain('힌트: "each: x"');
+  });
+
   it('잘못된 연결이 많아도 경고는 모두 남기고 이미 찾은 힌트는 재사용한다', () => {
     const ids = Array.from({ length: 101 }, (_, i) => 'node' + i);
     const source = [
@@ -102,6 +111,23 @@ describe('진단에 붙이는 문법 힌트', () => {
     expect(doc?.[0]?.message).toContain('힌트: "node100"');
     expect(tied?.[0]?.message).not.toContain('힌트');
     expect(one?.[0]?.message).toContain('힌트: "node100"');
+  });
+
+  it('한 블록에서 펼친 여러 정의가 비교 한도를 공유하고 이미 찾은 힌트는 유지한다', () => {
+    const names = Array.from({ length: 100 }, (_, i) => 'node' + i);
+    const definitions = names.map((name, i) => 'define ' + name + '\nbox\ndefine local\n  box\nuse nade' + i);
+    const uses = ['rows', ...names.map((name) => '  use ' + name), '  use node0'].join('\n');
+    const result = render({
+      blocks: [...definitions, uses].map((source, i) => ({ id: String(i), source, startLine: 1 })),
+      mode: 'embedded',
+    });
+    const warnings = result.blocks.at(-1)!.warnings;
+    expect(warnings).toHaveLength(101);
+    expect(warnings.every((w) => w.code === 'unknown-part')).toBe(true);
+    // 각 정의에서 볼 수 있는 이름은 문서 정의 100개와 그 정의 안의 조각 1개다.
+    expect(warnings[98]?.message).toContain('힌트: "node98"');
+    expect(warnings[99]?.message).not.toContain('힌트');
+    expect(warnings[100]?.message).toContain('힌트: "node0"');
   });
 
   it('문서 정의를 잘못 참조해도 오류 번호와 줄을 지킨다', () => {

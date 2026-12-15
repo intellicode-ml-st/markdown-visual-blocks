@@ -8,7 +8,7 @@ import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
 import type { AstNode, ParsedBlock, SourceValue } from '../model';
 import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
-import { closest, referenceHints } from '../suggest';
+import { closest, referenceBudget, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const PLACEHOLDER = /^\$(\S+)$/;
@@ -121,11 +121,12 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     const depends = new Set<string>();
     const isUse = (node: AstNode): boolean => node.kind === USE_KIND && !registry.get(USE_KIND);
     // 문서 정의를 펼치면 보이는 조각 목록이 달라진다. 최초 오류에서만 후보를 모은다.
+    const budget = referenceBudget();
     const hints = new Map<Parts, ReturnType<typeof referenceHints>>();
     const partHint = (name: string, parts?: Parts) => {
       let suggest = hints.get(parts);
       if (!suggest) {
-        suggest = referenceHints(definitions.keys(), Object.keys(parts ?? {}));
+        suggest = referenceHints([definitions.keys(), Object.keys(parts ?? {})], budget);
         hints.set(parts, suggest);
       }
       return suggest(name);
