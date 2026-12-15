@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { chmodSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { appendNotice } from '../third-party-notices.mts';
+import { writeOutputs } from '../third-party-notices.mts';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const result = await build({
@@ -16,7 +16,8 @@ const result = await build({
   banner: { js: '#!/usr/bin/env node' },
   logLevel: 'info',
   metafile: true,
+  write: false,
 });
-// 함께 묶은 외부 코드(markdown-it 등)의 라이선스 전문을 끝에 붙인다
-appendNotice(here('./dist/mdv.mjs'), result.metafile);
+// 함께 묶은 외부 코드(markdown-it 등)의 라이선스 전문을 끝에 붙여 쓴다. 고지를 만들지 못하면 아무것도 쓰지 않는다
+writeOutputs([result]);
 chmodSync(here('./dist/mdv.mjs'), 0o755);

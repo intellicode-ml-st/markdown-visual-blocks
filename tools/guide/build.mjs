@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { noticeComment } from '../../packages/third-party-notices.mts';
+import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = join(root, 'docs', 'guide');
@@ -33,10 +33,7 @@ const page = await build({
 });
 const inline = (text) => text.replace(/<\/script/g, '<\\/script');
 /** 묶은 스크립트. 함께 묶은 외부 코드(markdown-it 등)가 있으면 그 라이선스 전문을 끝에 붙인다 */
-const withNotice = (result) => {
-  const notice = noticeComment(result.metafile);
-  return result.outputFiles[0].text + (notice ? `${notice}\n` : '');
-};
+const withNotice = (result) => attachNotice(result.outputFiles[0].text, noticeComment(result.metafile));
 const script = inline(withNotice(page));
 const playground = await build({
   entryPoints: [join(root, 'tools/guide/playground.ts')],
