@@ -15,8 +15,10 @@ import {
   checkReleaseDir,
   checkTag,
   checkVsix,
+  cliFileName,
   readTgz,
   readZip,
+  vsixFileName,
 } from './artifacts.mts';
 import { projectVersion } from './versions.mts';
 
@@ -34,8 +36,8 @@ if (!existsSync(dir)) {
   problems.push(`${RELEASE_DIR}/ 가 없다. npm run package 로 만든다`);
 } else {
   problems.push(...checkReleaseDir(readdirSync(dir), version));
-  const vsix = file(`mdv-${version}.vsix`);
-  const tgz = file(`mdv-cli-${version}.tgz`);
+  const vsix = file(vsixFileName(version));
+  const tgz = file(cliFileName(version));
   if (existsSync(vsix)) problems.push(...checkVsix(readZip(vsix), version, license));
   if (existsSync(tgz)) problems.push(...checkCliPackage(readTgz(tgz), version, license));
   if (existsSync(file('main.js')) && existsSync(file('manifest.json'))) {

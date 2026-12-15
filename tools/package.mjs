@@ -14,7 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLI_PACKAGE, RELEASE_DIR } from './release/artifacts.mts';
+import { CLI_PACKAGE, RELEASE_DIR, vsixFileName } from './release/artifacts.mts';
 import { npmCommand, vsceCommand } from './release/commands.mts';
 import { projectVersion } from './release/versions.mts';
 
@@ -42,7 +42,7 @@ for (const pkg of ['vscode', 'cli'])
   copyFileSync(join(root, 'LICENSE'), join(root, 'packages', pkg, 'LICENSE'));
 run(
   'vsce package',
-  vsceCommand(root, ['package', '--no-dependencies', '--out', join(out, `mdv-${version}.vsix`)]),
+  vsceCommand(root, ['package', '--no-dependencies', '--out', join(out, vsixFileName(version))]),
   join(root, 'packages', 'vscode'),
 );
 run('npm pack', npmCommand(['pack', '--workspace', CLI_PACKAGE, '--pack-destination', out]));

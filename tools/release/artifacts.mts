@@ -29,9 +29,22 @@ const SHEBANG = '#!/usr/bin/env node\n';
  */
 export const CLI_PACKAGE = 'markdown-visual-blocks';
 
-/** 릴리스에 붙는 네 파일의 이름. 이름순이다 */
+/** VS Code 확장 묶음의 파일 이름 */
+export function vsixFileName(version: string): string {
+  return `mdv-${version}.vsix`;
+}
+
+/** 명령줄 꾸러미의 파일 이름. npm pack 이 꾸러미 이름과 판으로 붙인다 */
+export function cliFileName(version: string): string {
+  return `${CLI_PACKAGE}-${version}.tgz`;
+}
+
+/**
+ * 릴리스에 붙는 네 파일의 이름. 이름순이다. 묶음 둘의 이름은 위 두 함수로만 만든다. 이름이 따로 적히면
+ * 폴더 확인은 통과하는데 내용 확인은 파일을 못 찾아 말없이 건너뛰는 일이 생긴다.
+ */
 export function releaseFileNames(version: string): string[] {
-  return ['main.js', 'manifest.json', `mdv-${version}.vsix`, `${CLI_PACKAGE}-${version}.tgz`];
+  return ['main.js', 'manifest.json', vsixFileName(version), cliFileName(version)];
 }
 
 /** 릴리스 폴더에 정확히 네 파일만 있는가. 예전 판의 파일이 남으면 엉뚱한 파일이 릴리스에 붙는다 */
