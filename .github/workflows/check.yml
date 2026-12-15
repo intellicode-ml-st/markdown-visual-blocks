@@ -1,0 +1,28 @@
+# PR 마다 검사한다. 릴리스 워크플로가 하는 포장과 배포물 확인도 미리 돌려, 태그를 올린 뒤에야 드러나는 실패를 줄인다.
+# 러너는 macOS 다. 개발 기계와 같아서 글꼴에 기대는 명령줄 시험까지 돈다.
+name: check
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run package
+      - run: node tools/release/verify.mjs

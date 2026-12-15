@@ -306,6 +306,7 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
     )
     .map(([head, nodes]) => [head, ...nodes.flat()].join('\n'));
 
+  // 무작위 입력 1500개를 그려 혼자 돌려도 3.5~4.3초 걸린다. 다른 시험과 함께 돌면 기본 제한 5초를 넘는다(6.8초를 봤다)
   it('모든 자리가 유한하고 크기가 0 이상이다. 같은 입력은 같은 그림이다. 블록 전체 실패의 비율을 기록한다 (R009)', () => {
     let total = 0;
     let failed = 0;
@@ -348,5 +349,5 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
       `[fuzz layout] 블록 전체 실패 ${failed}/${total} (${((failed / total) * 100).toFixed(1)}%): 도형 없음 ${expectedEmpty}, 그 밖 ${unexpected} (${((unexpected / total) * 100).toFixed(1)}%)`,
     );
     expect(unexpected / total).toBeLessThanOrEqual(0.02);
-  });
+  }, 30000);
 });

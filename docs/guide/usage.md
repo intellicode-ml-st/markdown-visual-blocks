@@ -23,7 +23,7 @@ p -> e
 
 ## 2. 설치와 띄우기
 
-설치 꾸러미(`.vsix`)가 있으면 명령 팔레트의 **Extensions: Install from VSIX...**로 설치합니다. 만드는 법은 프로젝트 루트에서 `npm run package`입니다.
+설치 꾸러미(`.vsix`)는 [릴리스 목록](https://github.com/intellicode-ml-st/markdown-visual-blocks/releases)에서 받거나, 프로젝트 루트에서 `npm run package`로 만듭니다(`release/mdv-<판>.vsix`). 명령 팔레트의 **Extensions: Install from VSIX...**로 설치합니다.
 
 개발용으로 띄우려면 다음과 같이 합니다.
 
@@ -36,6 +36,8 @@ p -> e
 ### Obsidian에서 쓰기
 
 Obsidian 플러그인이 있습니다. 읽기 화면과 편집 화면(Live Preview)에서 `mdv` 블록이 그림으로 그려집니다.
+
+릴리스에 올라간 판은 커뮤니티 플러그인 BRAT로 설치합니다(README의 "설치"). 직접 빌드한 것을 넣으려면 다음과 같이 합니다.
 
 1. 프로젝트 루트에서 `npm run build`를 실행합니다. `packages/obsidian/dist`에 `main.js`와 `manifest.json`이 생깁니다.
 2. 보관소의 `.obsidian/plugins/mdv/` 폴더를 만들고 두 파일을 넣습니다.
@@ -56,7 +58,7 @@ Obsidian 플러그인이 있습니다. 읽기 화면과 편집 화면(Live Previ
 |---|---|
 | `F5`로 띄운 창 | 원래 창에서 `Cmd+Shift+F5`(다시 시작). 빌드까지 함께 됩니다 |
 | 이미 `npm run build`를 한 경우 | 개발용 창에서 명령 팔레트의 **Developer: Reload Window** |
-| `mdv.vsix`를 설치해 쓰는 경우 | `npm run package`로 꾸러미를 새로 만들어 다시 설치하고 **Developer: Reload Window** |
+| `.vsix`를 설치해 쓰는 경우 | `npm run package`로 꾸러미(`release/mdv-<판>.vsix`)를 새로 만들어 다시 설치하고 **Developer: Reload Window** |
 
 새 문법이 코드 블록 그대로 보이거나 예전 모양으로 나오면 먼저 이것을 확인합니다.
 
@@ -154,6 +156,8 @@ Markdown 문서 안의 블록 하나를 이미지로 만듭니다.
 #### 명령줄에서 변환
 
 편집기 없이 돌립니다. git 훅이나 자동화에 씁니다. 화면이 없으므로 글자 폭을 추정하고, 대신 어느 PC에서나 글자 단위로 같은 결과가 나옵니다.
+
+릴리스에서 명령줄 꾸러미를 설치했다면(README의 "설치", Node.js 22 이상) 아래의 `node packages/cli/dist/mdv.mjs` 대신 `mdv`로 실행합니다.
 
 ```
 npm run build
