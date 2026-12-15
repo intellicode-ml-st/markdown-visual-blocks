@@ -27,7 +27,7 @@ import { makeWarning } from './warn';
 
 const HIDE_VALUES = ['yes', 'true', 'no', 'false'];
 
-export const ENGINE_VERSION = '0.0.1';
+export const ENGINE_VERSION = '0.1.0-rc.1';
 
 export interface RenderInput {
   /** 문서의 전용 블록들. 정의와 설정 블록 포함 */
