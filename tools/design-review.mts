@@ -1,6 +1,9 @@
 /**
  * 설계 검토 관문. 판의 첫 자리(major)를 올리려면 docs 의 설계서(ACAD 산출물 다섯 개)를 재검토하고 갱신해야 한다.
- * 설계서마다 제목 아래에 표시 줄을 두고, 판 올리기 명령(tools/release.mjs)이 새 첫 자리와 같은지 확인한다.
+ * 설계서마다 첫 `# ` 제목 바로 아래(빈 줄은 건너뜀)에 표시 줄을 두고, 판 올리기 명령(tools/release.mjs)이
+ * 새 첫 자리와 같은지 확인한다. 그 자리의 줄만 표시로 본다. 본문에 같은 꼴의 예시가 있어도 표시로 치지 않는다.
+ *
+ *   # 제목
  *
  *   > 설계 검토: 판 1.x (2027-03-02)
  *
@@ -23,11 +26,18 @@ export const DESIGN_DOCS: readonly string[] = [
 
 /** 알림에 보이는 표시 줄의 꼴 */
 export const DESIGN_REVIEW_FORMAT = '> 설계 검토: 판 <첫 자리>.x (YYYY-MM-DD)';
-const MARK = /^> 설계 검토: 판 (\d+)\.x \(\d{4}-\d{2}-\d{2}\)$/m;
+const MARK = /^> 설계 검토: 판 (\d+)\.x \(\d{4}-\d{2}-\d{2}\)$/;
 
-/** 표시 줄이 가리키는 첫 자리. 꼴이 맞는 표시 줄이 없으면 undefined */
+/**
+ * 표시 줄이 가리키는 첫 자리. 첫 `# ` 제목 다음의 비어 있지 않은 첫 줄이 표시 꼴이 아니면 undefined.
+ * 줄 끝의 공백과 CRLF 는 받아 준다.
+ */
 export function reviewedMajor(text: string): number | undefined {
-  const match = MARK.exec(text);
+  const lines = text.split(/\r?\n/).map((line) => line.trimEnd());
+  const title = lines.findIndex((line) => line.startsWith('# '));
+  if (title < 0) return undefined;
+  const mark = lines.slice(title + 1).find((line) => line !== '');
+  const match = mark === undefined ? null : MARK.exec(mark);
   return match ? Number(match[1]) : undefined;
 }
 
@@ -49,7 +59,8 @@ export function checkDesignReview(root: string, current: string, next: string): 
       continue;
     }
     const reviewed = reviewedMajor(readFileSync(path, 'utf8'));
-    if (reviewed === undefined) problems.push(`${file}: 설계 검토 표시가 없다. 꼴: ${DESIGN_REVIEW_FORMAT}`);
+    if (reviewed === undefined)
+      problems.push(`${file}: 제목 바로 아래에 설계 검토 표시가 없다. 꼴: ${DESIGN_REVIEW_FORMAT}`);
     else if (reviewed !== major)
       problems.push(`${file}: 설계 검토가 판 ${reviewed}.x 기준이다. ${major}.x 로 재검토한다`);
   }

@@ -1,6 +1,6 @@
 ## 시작할 때
 
-작업을 시작하며 빈 draft PR에 적습니다. 자세한 절차는 `docs/workflow.md`에 있습니다.
+작업을 시작하며 빈 draft PR에 적습니다. 자세한 절차는 dev 브랜치의 `docs/workflow.md`에 있습니다.
 
 ### 요청 작업
 

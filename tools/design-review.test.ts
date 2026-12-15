@@ -14,19 +14,23 @@ afterEach(() => {
   dirs = [];
 });
 
-/** 설계서 다섯 개를 같은 표시 줄로 쓴 임시 폴더. mark 가 undefined 면 표시 줄 없이 쓴다 */
-function designDocs(mark: string | undefined): string {
+/** 설계서 다섯 개를 같은 내용으로 쓴 임시 폴더 */
+function designDocsText(text: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mdv-design-')));
   dirs.push(dir);
   for (const file of DESIGN_DOCS) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(
-      join(dir, file),
-      ['# 제목', '', ...(mark === undefined ? [] : [mark, '']), '본문', ''].join('\n'),
-    );
+    writeFileSync(join(dir, file), text);
   }
   return dir;
 }
+
+/** 설계서 다섯 개를 같은 표시 줄로 쓴 임시 폴더. mark 가 undefined 면 표시 줄 없이 쓴다 */
+function designDocs(mark: string | undefined): string {
+  return designDocsText(['# 제목', '', ...(mark === undefined ? [] : [mark, '']), '본문', ''].join('\n'));
+}
+
+const MARK_1 = '> 설계 검토: 판 1.x (2027-03-02)';
 
 describe('설계 검토 관문: 판의 첫 자리를 올릴 때', () => {
   it('표시가 지난 첫 자리면 다섯 개 모두 멈출 이유가 된다', () => {
@@ -59,6 +63,23 @@ describe('설계 검토 관문: 판의 첫 자리를 올릴 때', () => {
     expect(problems[0]).toContain('> 설계 검토: 판 <첫 자리>.x (YYYY-MM-DD)');
   });
 
+  it.each([
+    ['본문의 코드 블록에 예시 줄만 있음', ['# 제목', '', '본문', '', '```', MARK_1, '```', '']],
+    ['표시가 제목 바로 아래가 아님', ['# 제목', '', '> 입력: x', '', MARK_1, '']],
+    ['제목이 없음', [MARK_1, '', '본문', '']],
+  ])('%s: 제목 바로 아래 줄이 아니면 표시로 보지 않는다', (_, lines) => {
+    const problems = checkDesignReview(designDocsText(lines.join('\n')), '0.9.0', '1.0.0');
+    expect(problems).toHaveLength(5);
+    expect(problems[0]).toContain('설계 검토 표시가 없다');
+  });
+
+  it.each([
+    ['줄 끝 공백', ['# 제목', '', `${MARK_1} `, '', '본문', ''].join('\n')],
+    ['CRLF 줄끝', ['# 제목', '', MARK_1, '', '본문', ''].join('\r\n')],
+  ])('%s: 눈에 보이지 않는 차이는 받아 준다', (_, text) => {
+    expect(checkDesignReview(designDocsText(text), '0.9.0', '1.0.0')).toEqual([]);
+  });
+
   it('설계서가 없으면 조용히 넘어가지 않는다', () => {
     const dir = designDocs('> 설계 검토: 판 1.x (2027-03-02)');
     rmSync(join(dir, 'docs/architecture.md'));
@@ -86,5 +107,10 @@ describe('저장소의 설계서', () => {
       expect(reviewed, file).toBeTypeOf('number');
       expect(reviewed!, file).toBeGreaterThanOrEqual(major);
     }
+  });
+
+  it('다섯 개 모두 main 공개에서 빠진다 (dev-only.json)', () => {
+    const { paths } = JSON.parse(readFileSync(join(REPO, 'dev-only.json'), 'utf8')) as { paths: string[] };
+    for (const file of DESIGN_DOCS) expect(paths, file).toContain(file);
   });
 });
