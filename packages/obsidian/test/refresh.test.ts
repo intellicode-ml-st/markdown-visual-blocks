@@ -70,14 +70,17 @@ afterEach(() => {
   resize.clear();
 });
 
-async function draw(source: string, sourcePath = path, lineStart?: number) {
-  const el = document.createElement('div');
+async function draw(source: string, sourcePath = path, lineStart?: number | (() => number), host = document) {
+  const el = host.createElement('div');
   el.className = 'test-block';
-  document.body.appendChild(el);
+  host.body.appendChild(el);
   let child!: MarkdownRenderChild;
   await plugin.processors.get('mdv')!(source + '\n', el, {
     sourcePath,
-    getSectionInfo: () => (lineStart === undefined ? null : { lineStart }),
+    getSectionInfo: () =>
+      lineStart === undefined
+        ? null
+        : { lineStart: typeof lineStart === 'function' ? lineStart() : lineStart },
     addChild: (c: MarkdownRenderChild) => {
       child = c;
     },
@@ -136,6 +139,7 @@ describe('사전 정의 변경', () => {
       expect(warning(direct)).toBeTruthy();
       expect(own(direct)?.querySelector('pre')?.textContent).toContain(use);
     }
+    app.closeEditor(path);
     app.modify(path, text(def));
     await wait();
     expect(warning(direct)).toBeUndefined();
@@ -314,7 +318,149 @@ describe('사전 정의 변경', () => {
     expect(svg(a)).toContain('처음');
   });
 
-  it('폭이 생기면 그리고 블록 종료·이름 변경·플러그인 종료 때 관찰과 예약을 끝낸다', async () => {
+  it('경로가 없거나 같은 Canvas 경로인 카드끼리 편집 내용을 공유하지 않는다', async () => {
+    const board = '보드.canvas';
+    app.open(board, '{}');
+    const read = vi.spyOn(app.vault, 'cachedRead');
+    const a = (await draw('box 첫카드', board)).el;
+    const b = (await draw('box 둘카드', board)).el;
+    for (const file of [null, board]) {
+      for (const text of [doc('box 첫카드'), doc('box 둘카드'), doc(plain, config)]) {
+        app.edit(file, text);
+        await wait();
+        expect(svg(a)).toContain('첫카드');
+        expect(svg(b)).toContain('둘카드');
+      }
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('정의를 고치면서 블록을 추가해도 정의가 갱신되고 짝이 사라지면 원문이 남는다', async () => {
+    app.open(path, doc(def, use));
+    const a = (await draw(def, path, 0)).el;
+    const b = (await draw(use)).el;
+    const next = 'define 카드\nbox 나중';
+    app.edit(path, doc(next, plain, use));
+    await wait();
+    expect(own(a)?.dataset.mdvSource).toBe(next);
+    expect(svg(b)).toContain('나중');
+    app.edit(path, doc(plain, use));
+    await wait();
+    expect(a.querySelector('pre code')?.textContent).toBe(next + '\n');
+    expect(warning(b)).toBeTruthy();
+    app.edit(path, doc(next, plain, use));
+    await wait();
+    expect(own(a)?.dataset.mdvSource).toBe(next);
+  });
+
+  it('두 블록을 한 번에 고치면 이전 원문이 다른 자리에 있어도 자리 순서를 따른다', async () => {
+    app.open(path, doc('box 가', 'box 나'));
+    const a = (await draw('box 가')).el;
+    const b = (await draw('box 나')).el;
+    app.edit(path, doc('box 나', 'box 다'));
+    await wait();
+    expect(svg(a)).toContain('나');
+    expect(svg(b)).toContain('다');
+  });
+
+  it('가운데 경고와 같은 원문이 앞에 생겨도 가운데 줄을 유지한다', async () => {
+    const missing = 'use 없음';
+    app.open(path, doc('box 가', missing, 'box 다'));
+    const mid = (await draw(missing, path, 4)).el;
+    app.edit(path, doc(missing, missing, 'box 라'));
+    await wait();
+    expect(warning(mid)).toContain('줄 6');
+  });
+
+  it('동일한 블록을 앞에 삽입하면 호스트가 알려준 현재 위치에 경고를 표시한다', async () => {
+    const missing = 'use 없음';
+    app.open(path, doc(missing));
+    let line = 0;
+    const mid = (await draw(missing, path, () => line)).el;
+    line = 4;
+    app.edit(path, doc(missing, missing));
+    await wait();
+    expect(warning(mid)).toContain('줄 6');
+  });
+
+  it('메인 창의 프레임이 멈춰 있어도 별도 창은 자신의 프레임으로 갱신한다', async () => {
+    const host = document.implementation.createHTMLDocument();
+    const request = vi.fn(window.requestAnimationFrame.bind(window));
+    Object.defineProperty(host, 'defaultView', {
+      value: {
+        requestAnimationFrame: request,
+        cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+      },
+    });
+    app.open(path, doc(plain));
+    const main = (await draw(plain)).el;
+    const pop = (await draw(plain, path, 0, host)).el;
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(123);
+    app.edit(path, doc(config, plain));
+    await wait();
+    expect(request).toHaveBeenCalled();
+    expect(svg(pop)).toContain('font-size="21"');
+    expect(svg(main)).not.toContain('font-size="21"');
+  });
+
+  it('편집 반영 뒤에도 열린 편집기보다 오래된 저장으로 되돌리지 않는다', async () => {
+    app.open(path, doc(def, use));
+    const a = (await draw(use)).el;
+    app.edit(path, doc('define 카드\nbox 최신', use));
+    await wait();
+    app.open('다른.md', doc(plain));
+    app.modify(path, doc(def, use));
+    await wait();
+    expect(svg(a)).toContain('최신');
+    app.closeEditor(path);
+    app.modify(path, doc(def, use));
+    await wait();
+    expect(svg(a)).toContain('처음');
+  });
+
+  it.each([true, false])('정의에서 난 경고는 사용 자리와 독립적으로 옮긴다 (정의가 앞 %s)', async (first) => {
+    const broken = 'define 카드\nrows\n  use 없음';
+    const [a, b] = first ? [broken, use] : [use, broken];
+    app.open(path, doc(a, b));
+    const el = (await draw(use)).el;
+    const count = stats.engineCalls;
+    expect(warning(el)).toContain(first ? '줄 4' : '줄 8');
+    app.edit(path, doc(a) + '\n\n문단\n\n' + doc(b));
+    await wait();
+    resize.get(el)!();
+    expect(warning(el)).toContain(first ? '줄 4' : '줄 10');
+    expect(stats.engineCalls).toBe(count);
+    const split = (await draw(use)).el;
+    expect(warning(split)).toContain(first ? '줄 4' : '줄 10');
+  });
+
+  it.each(['조각 정리', '화면 교체'])(
+    '%s 실패 후에도 다른 자리와 나중에 보인 자리를 갱신한다',
+    async (step) => {
+      app.open(path, doc(def, use));
+      const a = await draw(use);
+      const b = await draw(use);
+      const c = await draw(use);
+      visibility.get(c.el)!(false);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const fail = () => {
+        throw new Error(step);
+      };
+      if (step === '조각 정리') vi.spyOn(a.child, 'removeChild').mockImplementationOnce(fail);
+      else vi.spyOn(a.el, 'replaceChildren').mockImplementationOnce(fail);
+      app.edit(path, doc('define 카드\nmd 최신', use));
+      await wait();
+      expect(log).toHaveBeenCalled();
+      if (step === '화면 교체') expect(a.el.querySelector('pre code')?.textContent).toBe(use + '\n');
+      else expect(own(a.el)?.querySelector('.mdv-fragments')?.textContent).toContain('최신');
+      expect(own(b.el)?.querySelector('.mdv-fragments')?.textContent).toContain('최신');
+      visibility.get(c.el)!(true);
+      await wait();
+      expect(own(c.el)?.querySelector('.mdv-fragments')?.textContent).toContain('최신');
+    },
+  );
+
+  it('폭이 생기면 그리고 이름 변경 뒤에도 갱신하며 종료 때 관찰과 예약을 끝낸다', async () => {
     app.open(path, doc(plain));
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(0);
     const a = await draw(plain);
@@ -327,9 +473,13 @@ describe('사전 정의 변경', () => {
     a.child.unload();
     expect(visibility.size).toBe(1);
     app.rename(path, '새.md');
-    expect(resize.size).toBe(0);
-    await draw(plain, '새.md');
-    app.modify('새.md', doc(config, plain));
+    expect(resize.size).toBe(1);
+    await wait();
+    expect(svg(b.el)).toContain('font-size="21"');
+    app.edit('새.md', doc(config.replace('21', '22'), plain));
+    await wait();
+    expect(svg(b.el)).toContain('font-size="22"');
+    app.edit('새.md', doc(config, plain));
     plugin.unload();
     await wait(2000);
     expect(visibility.size).toBe(0);

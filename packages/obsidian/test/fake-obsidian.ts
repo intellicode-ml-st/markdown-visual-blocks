@@ -27,7 +27,15 @@ export const normalizePath = (path: string): string =>
     .filter((p) => p !== '' && p !== '.')
     .join('/');
 
-export class MarkdownView {}
+export class MarkdownView {
+  constructor(
+    readonly file: TFile,
+    readonly editor: { getValue(): string },
+  ) {}
+  getMode() {
+    return 'source';
+  }
+}
 
 /** 그린 것의 수명. 플러그인은 닫을 때 할 일을 register 로 맡긴다 */
 class Component {
@@ -113,8 +121,9 @@ export function fakeApp() {
   const files = new Map<string, string | ArrayBuffer>();
   type Listener = (file: TFile, oldPath?: string) => unknown;
   const listeners = new Map<string, Set<Listener>>();
-  type EditorChange = (editor: { getValue(): string }, info: { file: TFile }) => unknown;
+  type EditorChange = (editor: { getValue(): string }, info: { file: TFile | null }) => unknown;
   const editors = new Set<EditorChange>();
+  const buffers = new Map<string, MarkdownView>();
   let active: TFile | null = null;
   const missing = (path: string): Error => new Error(`파일 없음: ${path}`);
 
@@ -159,6 +168,7 @@ export function fakeApp() {
       },
       getActiveFile: () => active,
       getActiveViewOfType: () => null,
+      getLeavesOfType: () => [...buffers.values()].map((view) => ({ view })),
     },
     /** 검사용: 문서를 보관함에 두고 편집기에서 연다 */
     open(path: string, text: string): TFile {
@@ -172,12 +182,21 @@ export function fakeApp() {
       const file = new TFile(path);
       for (const listener of listeners.get('modify') ?? []) listener(file);
     },
-    edit(path: string, text: string): void {
-      for (const listener of editors) listener({ getValue: () => text }, { file: new TFile(path) });
+    edit(path: string | null, text: string): void {
+      const editor = { getValue: () => text };
+      const file = path ? new TFile(path) : null;
+      if (file) buffers.set(file.path, new MarkdownView(file, editor));
+      for (const listener of editors) listener(editor, { file });
+    },
+    closeEditor(path: string): void {
+      buffers.delete(path);
     },
     rename(from: string, to: string): void {
       files.set(to, files.get(from)!);
       files.delete(from);
+      const view = buffers.get(from);
+      if (view) buffers.set(to, new MarkdownView(new TFile(to), view.editor));
+      buffers.delete(from);
       for (const listener of listeners.get('rename') ?? []) listener(new TFile(to), from);
     },
   };

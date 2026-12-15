@@ -16,13 +16,18 @@ export class BlockView {
   private intersection?: IntersectionObserver;
   private disposed = false;
   private newline: string;
+  private positions: { start: number; current: SourceBlock }[] = [];
+
+  get host(): Window {
+    return this.el.ownerDocument.defaultView ?? window;
+  }
 
   constructor(
     private app: App,
     source: string,
     private el: HTMLElement,
     private ctx: MarkdownPostProcessorContext,
-    wake: () => void,
+    wake: (() => void) | undefined,
     private unregister: () => void,
   ) {
     this.newline = source.endsWith('\n') ? '\n' : '';
@@ -30,7 +35,7 @@ export class BlockView {
     this.child = new MarkdownRenderChild(el);
     this.resize = new ResizeObserver(() => this.mount());
     this.resize.observe(el);
-    if (typeof IntersectionObserver !== 'undefined') {
+    if (wake && typeof IntersectionObserver !== 'undefined') {
       this.intersection = new IntersectionObserver((entries) => {
         if (this.disposed) return;
         this.visible = entries[entries.length - 1]!.isIntersecting;
@@ -57,7 +62,14 @@ export class BlockView {
     const root = this.shown?.containerEl;
     if (!root?.isConnected || root.clientWidth <= 0) return;
     try {
+      const own = root.querySelector<HTMLElement>('.mdv-block[data-own]')!;
+      const initial = !resultOf(own);
       mountAll(root.ownerDocument, new Set(), root);
+      // 새 화면에서 재사용한 결과는 사용 블록 기준으로 모든 줄이 이동한다.
+      // 정의와 사용 사이의 간격이 다를 수 있으므로 진단이 있는 묶음만 처음 한 번 다시 확인한다.
+      if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
+        mountAll(root.ownerDocument, new Set([own]), root);
+      }
       this.move();
     } catch (error) {
       this.fail(error);
@@ -65,14 +77,25 @@ export class BlockView {
   }
 
   // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
-  move(): void {
+  move(pairs?: ReadonlyMap<SourceBlock, SourceBlock>, prior?: SourceBlock): void {
+    if (pairs) {
+      for (const pos of this.positions) {
+        pos.current = pos.current === prior ? this.own : (pairs.get(pos.current) ?? pos.current);
+      }
+    }
     const wrapper = this.shown?.containerEl.querySelector<HTMLElement>('.mdv-block[data-own]');
     if (!wrapper) return;
-    const delta = this.own.startLine - Number(wrapper.dataset.mdvLine);
     const warnings = resultOf(wrapper)?.block.warnings;
+    if (!warnings?.length) return;
     wrapper.querySelectorAll('.mdv-warnings > li').forEach((li, i) => {
-      const warning = warnings?.[i - 1];
-      if (warning) li.textContent = formatWarning({ ...warning, line: warning.line + delta });
+      const warning = warnings[i - 1];
+      if (!warning) return;
+      // use에 딸린 진단도 실제 오류는 다른 정의 안에서 났을 수 있다.
+      const origin = this.positions.find((pos) => pos.start <= warning.line);
+      if (!origin) return;
+      const line = warning.line + origin.current.startLine - origin.start;
+      const text = formatWarning({ ...warning, line });
+      if (li.textContent !== text) li.textContent = text;
     });
   }
 
@@ -115,37 +138,50 @@ export class BlockView {
       const commit = (): void => {
         if (this.pending !== child) return;
         this.pending = undefined;
-        if (this.shown) this.child.removeChild(this.shown);
+        if (this.shown) this.release(this.shown);
         this.shown = child;
+        this.positions = blocks.map((current) => ({ start: current.startLine, current })).reverse();
         this.el.replaceChildren(root);
         this.mount();
       };
       if (slots.length && enqueue) enqueue(commit);
       else commit();
     } catch (error) {
-      if (this.pending === child) this.fail(error);
+      if (this.pending === child || this.shown === child) this.fail(error);
+    }
+  }
+
+  private release(child: MarkdownRenderChild): void {
+    try {
+      this.child.removeChild(child);
+    } catch (error) {
+      console.error('[mdv] 조각을 정리하지 못했다', error);
     }
   }
 
   cancel(): void {
     if (!this.pending) return;
-    this.child.removeChild(this.pending);
+    this.release(this.pending);
     this.pending = undefined;
     this.dirty = true;
   }
 
-  clear(): void {
+  showSource(): void {
     this.cancel();
     this.dirty = false;
-    if (this.shown) this.child.removeChild(this.shown);
+    if (this.shown) this.release(this.shown);
     this.shown = undefined;
-    this.el.replaceChildren();
+    this.positions = [];
+    this.el.replaceChildren(this.fallback());
   }
 
-  private fail(error: unknown): void {
+  fail(error: unknown): void {
     console.error('[mdv] 그리지 못했다', error);
-    this.clear();
-    this.el.appendChild(this.fallback());
+    try {
+      this.showSource();
+    } catch (fallbackError) {
+      console.error('[mdv] 원문을 표시하지 못했다', fallbackError);
+    }
   }
 
   private cleanup(): void {

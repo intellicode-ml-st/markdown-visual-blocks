@@ -33,8 +33,11 @@ function changed(before: string[], after: string[]): boolean {
 
 // 울타리 앞에 본문이 추가되거나 다른 블록이 사라져도 원래 자리와 연결한다.
 // 양쪽에서 그대로인 블록을 먼저 짝짓고, 개수가 같은 편집 구간은 문서 순서를 따른다.
-function matchBlocks(before: FoundBlock[], after: FoundBlock[]): Map<SourceBlock, FoundBlock> {
+function matchBlocks(old: Snapshot | undefined, next: Snapshot): Map<SourceBlock, FoundBlock> {
   const pairs = new Map<SourceBlock, FoundBlock>();
+  if (!old) return pairs;
+  const before = old.blocks;
+  const after = next.blocks;
   let start = 0;
   let end = before.length;
   let nextEnd = after.length;
@@ -45,56 +48,82 @@ function matchBlocks(before: FoundBlock[], after: FoundBlock[]): Map<SourceBlock
   while (end > start && nextEnd > start && before[end - 1]!.source === after[nextEnd - 1]!.source) {
     pairs.set(before[--end]!, after[--nextEnd]!);
   }
-  // 정의를 다른 위치로 옮긴 경우에도 사용 블록이 그 정의의 자리를 맡지 않게 한다.
-  const bySource = new Map<string, FoundBlock[]>();
-  for (let i = nextEnd - 1; i >= start; i--) {
-    const block = after[i]!;
-    if (!bySource.has(block.source)) bySource.set(block.source, []);
-    bySource.get(block.source)!.push(block);
+  // 한꺼번에 고친 구간에서는 같은 원문이 다른 자리에 생겨도 위치를 우선한다.
+  // 설정이나 정의가 일반 블록을 지나 이동했다면 원문으로 이동한 자리를 먼저 찾는다.
+  if (start === end || start === nextEnd) return pairs;
+  const edited = before.slice(start, end);
+  const replacements = after.slice(start, nextEnd);
+  if (end === nextEnd) {
+    const moved = edited.some(
+      (block, i) => old.traits.get(block.source)!.shared !== next.traits.get(replacements[i]!.source)!.shared,
+    );
+    for (const [i, block] of edited.entries()) {
+      const current = replacements[i]!;
+      if (!moved || block.source === current.source) pairs.set(block, current);
+    }
+    if (!moved) return pairs;
   }
-  const edited: FoundBlock[] = [];
-  const matched = new Set<FoundBlock>();
-  for (let i = start; i < end; i++) {
-    const block = before[i]!;
-    const match = bySource.get(block.source)?.pop();
-    if (match) {
+
+  // 추가·삭제와 함께 고쳤다면 그대로 남은 원문을 제외하고 같은 역할끼리 순서대로 잇는다.
+  const matched = new Set(pairs.values());
+  const pairBy = (key: (block: FoundBlock, snapshot: Snapshot) => string): void => {
+    const available = new Map<string, FoundBlock[]>();
+    for (let i = replacements.length - 1; i >= 0; i--) {
+      const block = replacements[i]!;
+      if (matched.has(block)) continue;
+      const k = key(block, next);
+      if (!available.has(k)) available.set(k, []);
+      available.get(k)!.push(block);
+    }
+    for (const block of edited) {
+      if (pairs.has(block)) continue;
+      const match = available.get(key(block, old))?.pop();
+      if (!match) continue;
       pairs.set(block, match);
       matched.add(match);
-    } else edited.push(block);
-  }
-  if (end === nextEnd && edited.length) {
-    const replacements = after.slice(start, nextEnd).filter((block) => !matched.has(block));
-    edited.forEach((block, i) => pairs.set(block, replacements[i]!));
-  }
+    }
+  };
+  pairBy((block) => block.source);
+  pairBy((block, snapshot) => snapshot.traits.get(block.source)!.role);
+  // 역할까지 바뀐 경우에도 개수가 같으면 나머지를 문서 순서로 잇는다.
+  if (end === nextEnd) pairBy(() => '');
   return pairs;
 }
 
-/** 여러 문서가 함께 쓰는 프레임 예산. Markdown을 기다리는 동안 다른 자리를 막지 않는다. */
+type Job = () => void | Promise<void>;
+
+/** 한 창에서 여러 문서가 함께 쓰는 프레임 예산. 다른 창이 최소화돼도 계속 그린다. */
 class Frames {
-  private jobs = new Map<BlockView, () => void>();
+  constructor(private host: Window) {}
+  private jobs = new Map<BlockView, Job>();
   private frame?: number;
 
-  put(view: BlockView, job: () => void): void {
+  put(view: BlockView, job: Job): void {
     this.jobs.set(view, job);
-    this.frame ??= window.requestAnimationFrame(this.run);
+    this.frame ??= this.host.requestAnimationFrame(this.run);
   }
 
   remove(view: BlockView): void {
     this.jobs.delete(view);
     if (!this.jobs.size && this.frame !== undefined) {
-      window.cancelAnimationFrame(this.frame);
+      this.host.cancelAnimationFrame(this.frame);
       this.frame = undefined;
     }
   }
 
   private run = (): void => {
+    this.frame = undefined;
     const start = performance.now();
     for (const [view, job] of this.jobs) {
       this.jobs.delete(view);
-      job();
+      try {
+        job()?.catch((error) => view.fail(error));
+      } catch (error) {
+        view.fail(error);
+      }
       if (performance.now() - start >= 8) break;
     }
-    this.frame = this.jobs.size ? window.requestAnimationFrame(this.run) : undefined;
+    if (this.jobs.size) this.frame ??= this.host.requestAnimationFrame(this.run);
   };
 }
 
@@ -110,11 +139,23 @@ class DocumentViews {
 
   constructor(
     private app: App,
-    readonly path: string,
+    private path: string,
     private read: (path: string, saved: boolean) => Promise<string | undefined>,
-    private frames: Frames,
-    private empty: () => void,
+    private frames: WeakMap<Window, Frames>,
+    private empty: (path: string) => void,
   ) {}
+
+  private queue(view: BlockView): Frames {
+    const host = view.host;
+    let frames = this.frames.get(host);
+    if (!frames) this.frames.set(host, (frames = new Frames(host)));
+    return frames;
+  }
+
+  rename(path: string): void {
+    this.savedRead++;
+    this.path = path;
+  }
 
   async add(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
     const view = new BlockView(
@@ -124,11 +165,11 @@ class DocumentViews {
       ctx,
       () => this.schedule(view),
       () => {
-        this.frames.remove(view);
+        this.frames.get(view.host)?.remove(view);
         this.views.delete(view);
         if (!this.views.size) {
           this.cancel();
-          this.empty();
+          this.empty(this.path);
         }
       },
     );
@@ -162,7 +203,7 @@ class DocumentViews {
 
   private schedule(view: BlockView): void {
     if (view.visible && view.dirty && this.snapshot && this.timer === undefined)
-      this.frames.put(view, () => void this.draw(view, false));
+      this.queue(view).put(view, () => this.draw(view, false));
   }
 
   private async draw(view: BlockView, initial: boolean): Promise<void> {
@@ -177,7 +218,7 @@ class DocumentViews {
       const index = blocks.findIndex((b) => b.startLine > own.startLine);
       blocks.splice(index < 0 ? blocks.length : index, 0, own);
     }
-    await view.render(this.path, blocks, initial ? undefined : (job) => this.frames.put(view, job));
+    await view.render(this.path, blocks, initial ? undefined : (job) => this.queue(view).put(view, job));
   }
 
   async saved(): Promise<void> {
@@ -218,20 +259,23 @@ class DocumentViews {
     }
     const next = scan(text, old);
     this.snapshot = next;
-    const pairs = matchBlocks(old?.blocks ?? [], next.blocks);
+    const pairs = matchBlocks(old, next);
+    const byLine = new Map(next.blocks.map((block) => [block.open, block]));
     const config = changed(old?.configs ?? [], next.configs);
     const definitions = changed(old?.definitions ?? [], next.definitions);
     for (const view of this.views) {
       const prior = view.own;
+      const line = view.line();
+      const atLine = line === undefined ? undefined : byLine.get(line);
       const current = pairs.get(prior);
-      if (current) view.own = current;
+      if (current) view.own = atLine?.source === prior.source ? atLine : current;
       else if (prior.id === UNMATCHED_ID) this.locate(view, next);
       else {
         // 닫는 울타리가 잠시 없어지면 뒤따르는 블록도 탐색 결과에서 빠질 수 있다.
         // 호스트가 아직 거두지 않은 자리는 원문이 다시 나타날 때 연결한다.
         this.locate(view, next);
         if (view.own === prior) {
-          view.clear();
+          view.showSource();
           continue;
         }
         view.dirty = true;
@@ -243,7 +287,7 @@ class DocumentViews {
         (definitions && (next.traits.get(own.source) ?? describeBlock(own.source)).refers)
       ) {
         view.dirty = true;
-      } else if (prior.startLine !== own.startLine) view.move();
+      } else view.move(pairs, prior);
     }
   }
 
@@ -255,7 +299,7 @@ class DocumentViews {
     this.timer = undefined;
     this.pendingText = undefined;
     for (const view of this.views) {
-      this.frames.remove(view);
+      this.frames.get(view.host)?.remove(view);
       view.cancel();
     }
   }
@@ -267,7 +311,8 @@ class DocumentViews {
 
 export class Refresh {
   private documents = new Map<string, DocumentViews>();
-  private frames = new Frames();
+  private frames = new WeakMap<Window, Frames>();
+  private standalone = new Set<BlockView>();
 
   constructor(
     private app: App,
@@ -276,9 +321,15 @@ export class Refresh {
 
   add(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
     const path = ctx.sourcePath;
+    // Canvas 글 카드는 한 경로를 공유해도 서로 다른 문서다.
+    if (!path.endsWith('.md')) {
+      const view = new BlockView(this.app, source, el, ctx, undefined, () => this.standalone.delete(view));
+      this.standalone.add(view);
+      return view.render(path, [view.own]);
+    }
     let doc = this.documents.get(path);
     if (!doc) {
-      doc = new DocumentViews(this.app, path, this.read, this.frames, () => this.documents.delete(path));
+      doc = new DocumentViews(this.app, path, this.read, this.frames, (key) => this.documents.delete(key));
       this.documents.set(path, doc);
     }
     return doc.add(source, el, ctx);
@@ -292,11 +343,20 @@ export class Refresh {
     void this.documents.get(path)?.saved();
   }
 
+  rename(from: string, to: string): void {
+    const doc = this.documents.get(from);
+    if (!doc || from === to) return;
+    this.documents.delete(from);
+    doc.rename(to);
+    this.documents.set(to, doc);
+  }
+
   close(path: string): void {
     this.documents.get(path)?.dispose();
   }
 
   dispose(): void {
     for (const doc of this.documents.values()) doc.dispose();
+    for (const view of this.standalone) view.dispose();
   }
 }

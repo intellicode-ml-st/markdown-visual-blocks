@@ -29,16 +29,26 @@ export default class MdvPlugin extends Plugin {
     this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => refresh.add(source, el, ctx));
     this.registerEvent(
       this.app.workspace.on('editor-change', (editor, info) => {
-        if (info.file) refresh.edit(info.file.path, editor);
+        if (info.file?.extension === 'md') refresh.edit(info.file.path, editor);
       }),
     );
-    const close = (path: string): void => {
-      refresh.close(path);
+    const cancelConversion = (path: string): void => {
       window.clearTimeout(this.timers.get(path));
       this.timers.delete(path);
     };
-    this.registerEvent(this.app.vault.on('rename', (_, oldPath) => close(oldPath)));
-    this.registerEvent(this.app.vault.on('delete', (file) => close(file.path)));
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => {
+        cancelConversion(oldPath);
+        if (file instanceof TFile && file.extension === 'md') refresh.rename(oldPath, file.path);
+        else refresh.close(oldPath);
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on('delete', (file) => {
+        cancelConversion(file.path);
+        refresh.close(file.path);
+      }),
+    );
     this.register(() => {
       refresh.dispose();
       for (const timer of this.timers.values()) window.clearTimeout(timer);
@@ -96,7 +106,21 @@ export default class MdvPlugin extends Plugin {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     if (!saved && view?.file?.path === path) return view.editor.getValue();
     const file = this.app.vault.getAbstractFileByPath(path);
-    return file instanceof TFile ? this.app.vault.cachedRead(file) : undefined;
+    if (!(file instanceof TFile)) return;
+    const text = await this.app.vault.cachedRead(file);
+    // 다른 창에서 편집 중일 수도 있다. 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다.
+    if (saved) {
+      for (const { view } of this.app.workspace.getLeavesOfType('markdown')) {
+        if (
+          view instanceof MarkdownView &&
+          view.file?.path === path &&
+          view.getMode() === 'source' &&
+          view.editor.getValue() !== text
+        )
+          return;
+      }
+    }
+    return text;
   }
 
   /** 문서의 이미지를 자료로 바꿔 넣는다. 변환본 파일 하나로 열리게 한다 */
