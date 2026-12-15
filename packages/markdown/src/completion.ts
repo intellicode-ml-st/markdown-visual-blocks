@@ -1,0 +1,38 @@
+import { completeSyntax, type SyntaxItem } from '@mdv/engine';
+import { findBlocks } from './fences';
+
+export interface Completion {
+  start: number;
+  end: number;
+  query: string;
+  items: SyntaxItem[];
+}
+
+/** 편집기의 0부터 센 줄과 칸. 인용·목록 앞머리를 뺀 내용은 엔진에, 교체 범위는 원문 기준으로 돌려준다. */
+export function completeAt(
+  text: string,
+  line: number,
+  column: number,
+  single = false,
+): Completion | undefined {
+  const block = single ? undefined : findBlocks(text).find((b) => b.open < line && line <= b.close);
+  if (!single && !block) return;
+  const raw = text.split(/\r?\n/)[line];
+  if (raw === undefined || column > raw.length) return;
+  const lines = (block?.source ?? text).split(/\r?\n/);
+  const index = block ? line - block.open - 1 : line;
+  const current = lines[index];
+  if (current === undefined || (block && line === block.close && /[`~]{3,}\s*$/.test(raw))) return;
+  const after = raw.slice(column);
+  const offset = current.length - (block ? after.replace(/\t/g, '    ') : after).length;
+  if (offset < 0) return;
+  const prefix = current.slice(0, offset);
+  const tail = /^[a-z-]*/i.exec(after)![0].length;
+  const items = completeSyntax(lines, index, prefix, after.slice(tail), single);
+  if (!items.length) return;
+  let start = prefix.length;
+  while (start > 0 && /[a-z-]/i.test(prefix[start - 1]!)) start--;
+  if (prefix[start - 1] === '/') start--;
+  const query = prefix.slice(start);
+  return { start: column - query.length, end: column + tail, query, items };
+}

@@ -114,7 +114,9 @@ describe('진단의 표시 형식 (확인 지점 3의 지적)', () => {
   it('등급, 번호, 줄, 문구의 순서로 적는다', () => {
     const [w] = diagnose('cols\n  bx 모름');
     expect(w).toMatchObject({ ref: 'MDV1001', severity: 'recoverable', line: 2 });
-    expect(formatWarning(w!)).toBe('경고 MDV1001 (줄 2): 알 수 없는 종류 "bx". 해당 줄과 하위 줄을 무시함.');
+    expect(formatWarning(w!)).toBe(
+      '경고 MDV1001 (줄 2): 알 수 없는 종류 "bx". 해당 줄과 하위 줄을 무시함. 힌트: "box"',
+    );
   });
 
   it('그리지 못한 경우는 오류다', () => {

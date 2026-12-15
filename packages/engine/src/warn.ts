@@ -1,13 +1,15 @@
 import type { Warning } from './model';
-import { MESSAGES, MESSAGE_NUMBERS, type MessageCode } from './tables';
+import { hintText, MESSAGES, MESSAGE_NUMBERS, type MessageCode } from './tables';
 
 export function makeWarning(
   code: MessageCode,
   line: number,
   arg = '',
   severity: Warning['severity'] = 'recoverable',
+  suggestion?: string,
 ): Warning {
-  return { severity, code, ref: `MDV${MESSAGE_NUMBERS[code]}`, message: MESSAGES[code](arg), line };
+  const message = MESSAGES[code](arg) + (suggestion ? hintText(suggestion) : '');
+  return { severity, code, ref: `MDV${MESSAGE_NUMBERS[code]}`, message, line };
 }
 
 /** 진단 한 줄의 표시 형식. 화면, 결과 창, 알림이 모두 이것을 쓴다 */

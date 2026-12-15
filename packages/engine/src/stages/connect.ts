@@ -4,6 +4,7 @@
  */
 import type { KindRegistry } from '../kinds/registry';
 import type { Connection, ConnectorLine, PlacedNode, Point, Warning } from '../model';
+import { referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 /** 연결선과 라벨 사이의 거리 */
@@ -22,6 +23,8 @@ export function connect(
   };
   roots.forEach(walk);
 
+  const hintFor = referenceHints([byName.keys()]);
+
   const centerOf = (p: PlacedNode): Point => ({
     x: p.box.x + p.box.width / 2,
     y: p.box.y + p.box.height / 2,
@@ -33,7 +36,8 @@ export function connect(
     const from = byName.get(conn.from);
     const to = byName.get(conn.to);
     if (!from || !to) {
-      warnings.push(makeWarning('unknown-name', conn.line, from ? conn.to : conn.from));
+      const name = from ? conn.to : conn.from;
+      warnings.push(makeWarning('unknown-name', conn.line, name, 'recoverable', hintFor(name)));
       continue;
     }
     const fromDef = registry.get(from.node.kind);

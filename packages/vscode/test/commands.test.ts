@@ -273,3 +273,21 @@ describe('아직 검사하지 않은 흐름', () => {
   it.todo('블록 이미지 저장: 커서가 있는 블록 하나를 결과 창에서 그려 저장한다 (saveBlockImage)');
   it.todo('미리보기 스크립트: 미리보기가 바뀔 때 블록을 다시 그린다 (preview-entry)');
 });
+
+describe('VS Code 문법 안내', () => {
+  it('등록한 완성기가 MDV 블록과 단독 파일에서 예제와 교체 범위를 돌려준다', () => {
+    const complete = host.completions!.provideCompletionItems;
+    const md = host.document(DOC, ['bo', F + 'mdv', '  bo', F].join('\n'));
+    expect(complete(md, { line: 0, character: 2 })).toBeUndefined();
+    expect(complete(md, { line: 2, character: 4 })).toContainEqual(
+      expect.objectContaining({
+        label: 'box',
+        insertText: 'box',
+        documentation: 'box #auth 인증',
+        range: { line: 2, start: 2, endLine: 2, end: 4 },
+      }),
+    );
+    const file = host.document('a.mdv', 'box {font-s}', 'mdv');
+    expect(complete(file, { line: 0, character: 11 })).toMatchObject([{ insertText: 'font-size: ' }]);
+  });
+});

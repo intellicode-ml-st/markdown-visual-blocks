@@ -22,10 +22,9 @@ import { draw } from './stages/draw';
 import { layout } from './stages/layout';
 import { parse } from './stages/parse';
 import { resolve } from './stages/resolve';
-import { DEFAULTS, HELP_SUMMARY, PALETTES, type ColorScheme } from './tables';
+import { DEFAULTS, HELP_SUMMARY, HIDE_VALUES, PALETTES, type ColorScheme } from './tables';
+import { closest } from './suggest';
 import { makeWarning } from './warn';
-
-const HIDE_VALUES = ['yes', 'true', 'no', 'false'];
 
 export const ENGINE_VERSION = '0.0.1';
 
@@ -195,7 +194,15 @@ export function render(input: RenderInput): RenderResult {
       const hide = block.attrs['hide'];
       if (hide && (block.role === 'define' || block.role === 'config')) {
         if (!HIDE_VALUES.includes(hide.value)) {
-          block.warnings.push(makeWarning('bad-value', hide.line, `hide: ${hide.value}`));
+          block.warnings.push(
+            makeWarning(
+              'bad-value',
+              hide.line,
+              `hide: ${hide.value}`,
+              'recoverable',
+              closest(hide.value, HIDE_VALUES),
+            ),
+          );
         } else {
           hidden = hide.value === 'yes' || hide.value === 'true';
         }
@@ -338,3 +345,4 @@ export type { ColorScheme } from './tables';
 export type { Measurer, TextStyle } from './measurer';
 export type { BlockRole, RenderMode, SlotPlacement, SourceBlock, Warning } from './model';
 export type { ImageTable } from './kinds/registry';
+export { completeSyntax, type SyntaxItem } from './completion';

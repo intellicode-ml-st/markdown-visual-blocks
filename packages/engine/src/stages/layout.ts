@@ -7,15 +7,18 @@
  *   모으기: 자식을 내용 크기대로 나열해 가운데에 둔다. 자식이 모두 도형이고 @크기가 없을 때의 기본이다.
  */
 import { parseAmount, parseAmounts, parseColor, parseRatio, parseSize, type Amount } from '../attrs';
-import type { ImageTable, KindDefinition, KindRegistry, LayoutContext } from '../kinds/registry';
+import {
+  objectAttributes,
+  type ImageTable,
+  type KindDefinition,
+  type KindRegistry,
+  type LayoutContext,
+} from '../kinds/registry';
 import type { Measurer } from '../measurer';
 import type {
-  Align,
   AstNode,
-  Border,
   Insets,
   LaidOutBlock,
-  Overflow,
   Paint,
   ParsedBlock,
   PlacedNode,
@@ -30,8 +33,21 @@ import type {
   Warning,
 } from '../model';
 import { readableOn } from '../color';
-import { COLORS, type Defaults, type MessageCode } from '../tables';
+import {
+  ALIGNS,
+  ARRANGES,
+  BLOCK_ATTRS,
+  BORDERS,
+  COLOR_VALUES,
+  COMMON_ATTRS,
+  OVERFLOWS,
+  WEIGHTS,
+  COLORS,
+  type Defaults,
+  type MessageCode,
+} from '../tables';
 import { wrapText } from '../text';
+import { closest } from '../suggest';
 import { makeWarning, pushUnique } from '../warn';
 
 export interface LayoutOptions {
@@ -46,31 +62,6 @@ type Attrs = Record<string, SourceValue>;
 type Axis = 'width' | 'height';
 
 const EPSILON = 0.01;
-const ALIGNS: readonly Align[] = ['left', 'center', 'right'];
-const OVERFLOWS: readonly Overflow[] = ['clip', 'grow'];
-const ARRANGES = ['pack', 'split'] as const;
-const WEIGHTS = ['normal', 'bold'] as const;
-const BORDERS: readonly Border[] = ['solid', 'dashed', 'dotted', 'none'];
-/** 어느 오브젝트에나 적을 수 있는 속성 */
-const COMMON_ATTRS = new Set([
-  'width',
-  'height',
-  'padding',
-  'gap',
-  'font-size',
-  'align',
-  'overflow',
-  'arrange',
-  'fill',
-  'stroke',
-  'border',
-  'color',
-  'divider',
-  'font-weight',
-]);
-/** 블록 전체에만 적는 속성 */
-const BLOCK_ATTRS = ['title', 'ratio', 'background', 'hide'];
-
 const uniform = (value: number): Insets => ({ top: value, right: value, bottom: value, left: value });
 const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
 
@@ -94,8 +85,8 @@ function shift(placed: PlacedNode, dx: number, dy: number): void {
 export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock {
   const { registry, measurer, mode, defaults, images } = options;
   const warnings: Warning[] = [];
-  const warn = (code: MessageCode, line: number, arg?: string): void =>
-    pushUnique(warnings, makeWarning(code, line, arg));
+  const warn = (code: MessageCode, line: number, arg?: string, suggestion?: string): void =>
+    pushUnique(warnings, makeWarning(code, line, arg, 'recoverable', suggestion));
 
   // ── 속성 읽기 ──────────────────────────────────────────
 
@@ -123,7 +114,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     const attr = attrs[key];
     if (!attr) return undefined;
     if ((allowed as readonly string[]).includes(attr.value)) return attr.value as T;
-    warn('bad-value', attr.line, `${key}: ${attr.value}`);
+    warn('bad-value', attr.line, `${key}: ${attr.value}`, closest(attr.value, allowed));
     return undefined;
   }
 
@@ -154,7 +145,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     const attr = attrs[key];
     if (!attr) return undefined;
     const color = parseColor(attr.value, COLORS);
-    if (!color) warn('bad-value', attr.line, `${key}: ${attr.value}`);
+    if (!color) warn('bad-value', attr.line, `${key}: ${attr.value}`, closest(attr.value, COLOR_VALUES));
     return color;
   }
 
@@ -172,9 +163,11 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
   }
 
   /** 물려받은 조정값에 이 오브젝트의 속성을 덮어쓴다 */
-  function styleOf(attrs: Attrs, inherited: Style, shape: boolean, extra: readonly string[] = []): Style {
+  function styleOf(attrs: Attrs, inherited: Style, shape: boolean, source?: KindDefinition): Style {
     for (const key of Object.keys(attrs)) {
-      if (!COMMON_ATTRS.has(key) && !extra.includes(key)) warn('unknown-attr', attrs[key]!.line, key);
+      if (COMMON_ATTRS.has(key) || (!source && BLOCK_ATTRS.includes(key))) continue;
+      const extra = source ? objectAttributes(source) : BLOCK_ATTRS;
+      warn('unknown-attr', attrs[key]!.line, key, closest(key, [...COMMON_ATTRS, ...extra]));
     }
     const base = shape ? inherited.shapePadding : uniform(0);
     const paint = paintOf(attrs, shape ? inherited.shapePaint : {});
@@ -203,7 +196,12 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
   function build(node: AstNode, request: SizeRequest, inherited: Style, owned?: Axis): PlacedNode {
     const def = registry.get(node.kind);
     if (!def) throw new Error(`등록되지 않은 종류: ${node.kind}`);
-    const style = styleOf(node.attrs, inherited, def.shape);
+    const style = styleOf(
+      node.attrs,
+      inherited,
+      def.shape,
+      node.sourceKind ? registry.get(node.sourceKind) : def,
+    );
     const req: SizeRequest = { ...request };
     const make = (): PlacedNode => produce(node, def, req, style);
 
@@ -518,7 +516,6 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       shapePaint: {},
     },
     false,
-    BLOCK_ATTRS,
   );
   rootStyle.shapePadding = shapePadding;
   // 블록에 적은 색은 도형들의 기본이 된다
