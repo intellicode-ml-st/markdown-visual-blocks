@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app.ts';
 import { type PageParts, THEME_SCRIPT, composePage } from './compose.mts';
-import { IDS, PAGES, STORE_KEY } from './ids.ts';
+import { IDS, PAGES, STORE_KEY } from './ids.mts';
 
 /** 가이드 빌드가 만드는 블록 자리와 같은 꼴 */
 const BLOCK =

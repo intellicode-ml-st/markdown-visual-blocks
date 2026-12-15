@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 import { inlineScript } from '../guide/inline-script.mts';
-import { IDS, PAGES } from './ids.ts';
+import { IDS, PAGES } from './ids.mts';
 
 export interface Heading {
   level: number;

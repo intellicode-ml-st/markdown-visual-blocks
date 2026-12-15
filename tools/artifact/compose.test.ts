@@ -8,7 +8,7 @@ import {
   prefixIds,
   rewritePageLinks,
 } from './compose.mts';
-import { PAGES } from './ids.ts';
+import { PAGES } from './ids.mts';
 
 const TAG = '0.1.0-rc.1';
 const SOURCE = `https://github.com/intellicode-ml-st/markdown-visual-blocks/tree/${TAG}`;

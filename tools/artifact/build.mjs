@@ -1,7 +1,7 @@
 /**
  * artifact 페이지 빌드: main 의 한 판(태그)에서 가이드 두 쪽과 플레이그라운드를 HTML 한 파일로 묶는다.
  *
- * 태그를 임시 폴더에 꺼내 그 안에서 npm ci 를 하고, 이 폴더의 브라우저 파일(page.ts, app.ts, ids.ts)만 복사해
+ * 태그를 임시 폴더에 꺼내 그 안에서 npm ci 를 하고, 이 폴더의 브라우저 파일(page.ts, app.ts, ids.mts)만 복사해
  * 묶는다. 패키지가 서로를 @mdv/engine 같은 이름으로 가져오므로, dev 체크아웃의 node_modules 로 묶으면 dev 의
  * 엔진이 섞인다. 그래서 묶인 파일이 하나라도 그 폴더 밖이면 멈춘다. 엔진, 화면 실행부, 가이드 원고, 고지 모듈은
  * 모두 태그의 것이다.
@@ -30,7 +30,7 @@ import { outsideInputs } from './inputs.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
-const BROWSER_FILES = ['page.ts', 'app.ts', 'ids.ts'];
+const BROWSER_FILES = ['page.ts', 'app.ts', 'ids.mts'];
 /** artifact 한 페이지의 한도 */
 const MAX_BYTES = 16 * 1024 * 1024;
 

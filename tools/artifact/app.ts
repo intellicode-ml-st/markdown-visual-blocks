@@ -6,7 +6,7 @@
  * - "주소 복사" 대신 "내용 복사", 내려받기 대신 결과 칸 + [복사]. 클립보드가 막히면 글을 선택해 두고 알린다.
  * - 숨긴 쪽의 블록은 잴 수 없으므로 그 쪽을 처음 보일 때 그린다. 그래서 문서 전체를 지켜보는 watch 는 쓰지 않는다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.ts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
  */
 import MarkdownIt from 'markdown-it';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
@@ -17,7 +17,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
-import { IDS, PAGES, STORE_KEY, type PageName } from './ids.ts';
+import { IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
 interface Example {
   label: string;
