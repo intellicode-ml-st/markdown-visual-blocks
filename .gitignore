@@ -1,6 +1,10 @@
 node_modules/
 dist/
 *.vsix
+# 포장 결과(npm run package)와, 포장할 때 묶음마다 복사해 넣는 LICENSE
+/release/
+packages/vscode/LICENSE
+packages/cli/LICENSE
 .DS_Store
 .vsc
 

@@ -2,10 +2,23 @@
   "name": "@mdv/cli",
   "version": "0.0.1",
   "license": "GPL-3.0-only",
-  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intellicode-ml-st/markdown-visual-blocks.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "bin": {
     "mdv": "dist/mdv.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
   },
   "devDependencies": {
     "@mdv/engine": "*",
