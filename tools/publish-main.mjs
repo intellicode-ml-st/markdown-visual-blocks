@@ -46,6 +46,10 @@ if (tag) {
       `태그 ${version} 이 원격에 이미 있다. 한 번 쓴 번호는 다시 쓰지 않는다. npm run release 로 다음 번호를 올린다`,
     );
   }
+  // 로컬에만 있는 태그(예: 만든 뒤 원격에 올리지 못한 것)가 있으면 main 을 올린 뒤 git tag 에서 멈춘다
+  if (spawnSync('git', ['rev-parse', '--quiet', '--verify', `refs/tags/${version}`], { cwd: root }).status === 0) {
+    stop(2, `태그 ${version} 이 로컬에 이미 있다(원격에는 없다). 무엇인지 확인하고 git tag --delete ${version} 으로 지운 뒤 다시 실행한다`);
+  }
   if (notesAt >= 0 && (!notesFile || !existsSync(notesFile)))
     stop(2, `--notes 파일이 없다: ${notesFile ?? ''}`);
   message = notesFile ? readFileSync(notesFile, 'utf8').trim() : `MD Visual Block ${version}`;

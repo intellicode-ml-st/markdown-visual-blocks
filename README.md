@@ -134,6 +134,8 @@ npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/relea
 
 `<판>`이 `0.1.0`이면 주소는 `.../releases/download/0.1.0/mdv-cli-0.1.0.tgz`입니다.
 
+새 판으로 올릴 때는 새 판의 주소로 같은 설치 명령을 다시 실행합니다. `npm update -g`로는 올라가지 않습니다. 이 꾸러미(`@mdv/cli`)는 npm 공개 저장소에 올리지 않아서, `npm update -g`는 그 이름을 공개 저장소에서 찾다가 오류를 냅니다. 공개 저장소에 같은 이름의 꾸러미가 보이더라도 이 프로젝트의 것이 아닙니다.
+
 ```sh
 mdv convert 문서.md            # 문서_converted.html
 mdv convert 문서.md --md       # 문서_converted.md
