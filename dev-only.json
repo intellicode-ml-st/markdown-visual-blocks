@@ -1,4 +1,12 @@
 {
-  "paths": ["tools/preview/", "tools/publish-main.mjs", "dev-only.json"],
-  "scripts": ["preview", "preview:check", "publish:main"]
+  "paths": [
+    "tools/preview/",
+    "tools/publish-main.mjs",
+    "dev-only.json",
+    "tools/release.mjs",
+    "tools/release.test.ts",
+    "tools/publish-main.test.ts",
+    "tools/release-fixture.ts"
+  ],
+  "scripts": ["preview", "preview:check", "publish:main", "release"]
 }

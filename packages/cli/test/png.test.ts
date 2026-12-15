@@ -31,7 +31,8 @@ describe('PNG 변환의 글꼴', () => {
     expect(withPngFonts('<svg width="1"></svg>')).toBe('<svg width="1"></svg>');
   });
 
-  // 굵은 꼴이 있는 글꼴이 없는 환경(글꼴 없는 CI 등)에서는 비교할 수 없어 macOS, Windows 에서만 본다
+  // 굵은 꼴이 있는 글꼴이 없는 환경(글꼴 없는 CI 등)에서는 비교할 수 없어 macOS, Windows 에서만 본다.
+  // 시스템 글꼴을 모두 읽어 세 번 그린다. GitHub 의 macOS 러너에서 4~6초 걸려 기본 제한(5초)을 넘을 수 있다
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     '굵은 글자는 보통 글자보다 칠해진 픽셀이 많다',
     async () => {
@@ -44,6 +45,7 @@ describe('PNG 변환의 글꼴', () => {
       };
       expect(await dark('bold')).toBeGreaterThan((await dark('normal')) * 1.1);
     },
+    30000,
   );
 
   // 글자 종류가 섞인 줄. 나누기 전에는 굵은 글자/보통 글자 픽셀 비가 1.00 이었다 (#23).

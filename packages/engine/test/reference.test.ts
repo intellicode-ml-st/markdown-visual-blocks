@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createEstimator } from '../src/estimator';
 import { render, type SourceBlock } from '../src/index';
+import { markEngineVersion } from './engine-version-mark';
 
 /**
  * Phase 1 완료 기준 1: 기준 예제 세 개의 추정 측정 결과가 기대 결과와 글자 단위로 같다 (AD-D002).
  * 기대 결과는 의도한 변경일 때만 UPDATE_GOLDEN=1 로 갱신한다.
  * 배치 규칙이나 추정 폭 표를 바꾸면 달라진다. 그때는 "빌드 결과가 달라진다"고 밝힌다 (R004).
  */
-function golden(name: string, actual: string): void {
+function golden(name: string, svg: string): void {
+  const actual = markEngineVersion(svg);
   const path = fileURLToPath(new URL(`./golden/${name}`, import.meta.url));
   if (process.env.UPDATE_GOLDEN === '1' || !existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true });
