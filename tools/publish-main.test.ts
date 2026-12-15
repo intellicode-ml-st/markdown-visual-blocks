@@ -108,6 +108,16 @@ describe('publish:main --tag', () => {
     expect(git(origin, 'tag', '-l')).toBe('');
   }, 60_000);
 
+  it('--tag 없이 --push 하면 main 에 올리기 전에 멈춘다 (공개할 때마다 판을 올린다)', () => {
+    const { origin, work } = fixture('0.0.1');
+    const main = git(origin, 'rev-parse', 'main');
+    const result = publish(work, '--push');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/--push 는 --tag 와 함께/);
+    expect(git(origin, 'rev-parse', 'main')).toBe(main);
+    expect(git(origin, 'tag', '-l')).toBe('');
+  }, 60_000);
+
   it('주석 파일이 없으면 main 에 올리기 전에 멈춘다', () => {
     const { origin, work } = fixture('0.0.1');
     const main = git(origin, 'rev-parse', 'main');
