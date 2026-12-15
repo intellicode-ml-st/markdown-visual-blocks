@@ -3,6 +3,8 @@ import { findBlocks, type FoundBlock } from '@mdv/markdown';
 import type { App, Editor, MarkdownPostProcessorContext } from 'obsidian';
 import { BlockView, UNMATCHED_ID } from './view';
 
+export const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
+
 interface Snapshot {
   text: string;
   blocks: FoundBlock[];
@@ -32,7 +34,7 @@ function changed(before: string[], after: string[]): boolean {
 }
 
 // 울타리 앞에 본문이 추가되거나 다른 블록이 사라져도 원래 자리와 연결한다.
-// 양쪽에서 그대로인 블록을 먼저 짝짓고, 개수가 같은 편집 구간은 문서 순서를 따른다.
+// Obsidian은 원문이 같은 자리를 재사용한다. 이동한 원문을 먼저 찾고 중복은 문서 순서로 잇는다.
 function matchBlocks(old: Snapshot | undefined, next: Snapshot): Map<SourceBlock, FoundBlock> {
   const pairs = new Map<SourceBlock, FoundBlock>();
   if (!old) return pairs;
@@ -48,23 +50,14 @@ function matchBlocks(old: Snapshot | undefined, next: Snapshot): Map<SourceBlock
   while (end > start && nextEnd > start && before[end - 1]!.source === after[nextEnd - 1]!.source) {
     pairs.set(before[--end]!, after[--nextEnd]!);
   }
-  // 한꺼번에 고친 구간에서는 같은 원문이 다른 자리에 생겨도 위치를 우선한다.
-  // 설정이나 정의가 일반 블록을 지나 이동했다면 원문으로 이동한 자리를 먼저 찾는다.
   if (start === end || start === nextEnd) return pairs;
   const edited = before.slice(start, end);
   const replacements = after.slice(start, nextEnd);
-  if (end === nextEnd) {
-    const moved = edited.some(
-      (block, i) => old.traits.get(block.source)!.shared !== next.traits.get(replacements[i]!.source)!.shared,
-    );
-    for (const [i, block] of edited.entries()) {
-      const current = replacements[i]!;
-      if (!moved || block.source === current.source) pairs.set(block, current);
-    }
-    if (!moved) return pairs;
+  // 같은 원문이 여럿이면 편집 구간 안에서 위치까지 같은 것을 먼저 고른다.
+  for (const [i, block] of edited.entries()) {
+    const current = replacements[i];
+    if (current?.source === block.source) pairs.set(block, current);
   }
-
-  // 추가·삭제와 함께 고쳤다면 그대로 남은 원문을 제외하고 같은 역할끼리 순서대로 잇는다.
   const matched = new Set(pairs.values());
   const pairBy = (key: (block: FoundBlock, snapshot: Snapshot) => string): void => {
     const available = new Map<string, FoundBlock[]>();
@@ -133,8 +126,8 @@ class DocumentViews {
   private initial?: Promise<string | undefined>;
   private timer?: number;
   private revision = 0;
-  private savedRead = 0;
-  private pendingText?: string;
+  private savedRead?: Promise<string | undefined>;
+  private pending?: { text: string; snapshot?: Snapshot };
   private editing = false;
 
   constructor(
@@ -153,8 +146,17 @@ class DocumentViews {
   }
 
   rename(path: string): void {
-    this.savedRead++;
+    const moved = folderOf(this.path) !== folderOf(path);
     this.path = path;
+    if (this.savedRead) void this.saved();
+    if (!moved) return;
+    for (const view of this.views) {
+      if (!view.hasSlots) continue;
+      this.frames.get(view.host)?.remove(view);
+      view.cancel();
+      view.dirty = true;
+      this.schedule(view);
+    }
   }
 
   async add(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
@@ -174,7 +176,13 @@ class DocumentViews {
       },
     );
     this.views.add(view);
-    if (this.timer !== undefined) return;
+    // 읽기 화면이 입력 중 새 자리를 만들면 그 자리만 바로 그린다.
+    // 이때 찾은 원문은 같은 편집에서 추가되는 자리와 대기 후 갱신에도 쓴다.
+    if (this.pending) {
+      const snapshot = (this.pending.snapshot ??= scan(this.pending.text, this.snapshot));
+      this.locate(view, snapshot);
+      return this.draw(view, true, snapshot);
+    }
     if (!this.snapshot) {
       const revision = this.revision;
       try {
@@ -206,9 +214,9 @@ class DocumentViews {
       this.queue(view).put(view, () => this.draw(view, false));
   }
 
-  private async draw(view: BlockView, initial: boolean): Promise<void> {
+  private async draw(view: BlockView, initial: boolean, snapshot = this.snapshot!): Promise<void> {
     if (!view.dirty || (!initial && !view.visible)) return;
-    const { shared, traits } = this.snapshot!;
+    const { shared, traits } = snapshot;
     const own = view.own;
     const role = traits.get(own.source) ?? describeBlock(own.source);
     const blocks: SourceBlock[] = shared.filter(
@@ -224,47 +232,48 @@ class DocumentViews {
   async saved(): Promise<void> {
     // 저장이 편집을 뒤따를 때 같은 입력으로 진행 중인 Markdown 작업까지 버리지 않는다.
     if (this.editing) return;
-    const read = ++this.savedRead;
+    const read = (this.savedRead = this.read(this.path, true));
     try {
-      const text = await this.read(this.path, true);
+      const text = await read;
       if (read === this.savedRead && text !== undefined) this.change(text, false);
     } catch (error) {
-      console.error('[mdv] 문서 변경을 읽지 못했다', error);
+      if (read === this.savedRead) console.error('[mdv] 문서 변경을 읽지 못했다', error);
+    } finally {
+      if (read === this.savedRead) this.savedRead = undefined;
     }
   }
 
   change(text: string, editing = true): void {
-    if (editing) this.savedRead++;
-    if (text === (this.pendingText ?? this.snapshot?.text)) {
+    if (editing) this.savedRead = undefined;
+    if (text === (this.pending?.text ?? this.snapshot?.text)) {
       if (editing && this.timer !== undefined) this.editing = true;
       return;
     }
     this.cancel();
     this.editing = editing;
-    this.pendingText = text;
+    this.pending = { text };
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
       this.editing = false;
-      this.pendingText = undefined;
-      this.update(text);
+      const next = this.pending?.snapshot ?? scan(text, this.snapshot);
+      this.pending = undefined;
+      this.update(next);
       for (const view of this.views) this.schedule(view);
     }, 150);
   }
 
-  private update(text: string): void {
+  private update(next: Snapshot): void {
     const old = this.snapshot;
-    if (old?.text === text) {
-      for (const view of this.views) if (view.own.id === UNMATCHED_ID) this.locate(view, old);
-      return;
-    }
-    const next = scan(text, old);
     this.snapshot = next;
     const pairs = matchBlocks(old, next);
     const byLine = new Map(next.blocks.map((block) => [block.open, block]));
+    const prepared = new Set<SourceBlock>(next.blocks);
     const config = changed(old?.configs ?? [], next.configs);
     const definitions = changed(old?.definitions ?? [], next.definitions);
     for (const view of this.views) {
       const prior = view.own;
+      // 마지막 입력으로 이미 그린 자리는 이전 문서에 대응하는 블록이 없다.
+      if (prepared.has(prior)) continue;
       const line = view.line();
       const atLine = line === undefined ? undefined : byLine.get(line);
       const current = pairs.get(prior);
@@ -292,12 +301,12 @@ class DocumentViews {
   }
 
   private cancel(): void {
-    this.savedRead++;
+    this.savedRead = undefined;
     this.revision++;
     this.initial = undefined;
     window.clearTimeout(this.timer);
     this.timer = undefined;
-    this.pendingText = undefined;
+    this.pending = undefined;
     for (const view of this.views) {
       this.frames.get(view.host)?.remove(view);
       view.cancel();

@@ -10,10 +10,8 @@ import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import { convertedPath, extendMarkdownIt, LANGUAGE, linkBlockImages, readImageInfo } from '@mdv/markdown';
 import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
 import { MdvSuggest } from './completion';
-import { Refresh } from './refresh';
+import { folderOf, Refresh } from './refresh';
 export { UNMATCHED_ID } from './view';
-
-const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
 
 export default class MdvPlugin extends Plugin {
   /**

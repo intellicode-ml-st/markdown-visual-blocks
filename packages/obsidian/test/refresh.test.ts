@@ -353,24 +353,137 @@ describe('사전 정의 변경', () => {
     expect(own(a)?.dataset.mdvSource).toBe(next);
   });
 
-  it('두 블록을 한 번에 고치면 이전 원문이 다른 자리에 있어도 자리 순서를 따른다', async () => {
+  it('두 블록을 한 번에 고친 뒤 호스트가 다시 만든 자리에 최신 원문을 그린다', async () => {
     app.open(path, doc('box 가', 'box 나'));
-    const a = (await draw('box 가')).el;
-    const b = (await draw('box 나')).el;
+    const a = await draw('box 가');
+    const b = await draw('box 나');
     app.edit(path, doc('box 나', 'box 다'));
+    const first = (await draw('box 나', path, 0)).el;
+    const second = (await draw('box 다', path, 4)).el;
+    a.child.unload();
+    b.child.unload();
     await wait();
-    expect(svg(a)).toContain('나');
-    expect(svg(b)).toContain('다');
+    expect(svg(first)).toContain('나');
+    expect(svg(second)).toContain('다');
   });
 
-  it('가운데 경고와 같은 원문이 앞에 생겨도 가운데 줄을 유지한다', async () => {
-    const missing = 'use 없음';
-    app.open(path, doc('box 가', missing, 'box 다'));
-    const mid = (await draw(missing, path, 4)).el;
-    app.edit(path, doc(missing, missing, 'box 라'));
+  it('일반 블록과 사용 블록을 맞바꾼 뒤에도 사용 자리만 새 정의로 그린다', async () => {
+    app.open(path, doc(def, plain, use));
+    const a = (await draw(plain, path, 5)).el;
+    const b = (await draw(use, path, 9)).el;
+    const keep = own(a);
+    app.edit(path, doc(def, use, plain));
     await wait();
-    expect(warning(mid)).toContain('줄 6');
+    expect(svg(b)).toContain('처음');
+    app.edit(path, doc('define 카드\nbox 최신', use, plain));
+    await wait();
+    expect(svg(b)).toContain('최신');
+    expect(own(a)).toBe(keep);
   });
+
+  it.each(['가', '라'])('현재 줄 없이 앞 블록을 빼고 끝에 %s를 넣어도 남은 그림은 유지한다', async (last) => {
+    app.open(path, doc('box 가', 'box 나', 'box 다'));
+    const [a, b, c] = await Promise.all([draw('box 가'), draw('box 나'), draw('box 다')]);
+    const keep = [own(b.el), own(c.el)];
+    app.edit(path, doc('box 나', 'box 다', 'box ' + last));
+    await wait();
+    expect(own(b.el)).toBe(keep[0]);
+    expect(own(c.el)).toBe(keep[1]);
+    if (last === '가') expect(svg(a.el)).toContain('가');
+  });
+
+  it('입력 대기 중 읽기 화면이 새로 만든 정의는 곧바로 그리고 기존 사용 자리는 나중에 갱신한다', async () => {
+    app.open(path, doc(def, use));
+    const block = (await draw(use)).el;
+    const next = 'define 카드\nbox 최신';
+    app.edit(path, doc(next, use));
+    const added = (await draw(next, path, 0)).el;
+    expect(svg(added)).toContain('최신');
+    expect(warning(added)).toBeUndefined();
+    expect(svg(block)).toContain('처음');
+    await wait();
+    expect(svg(added)).toContain('최신');
+    expect(svg(block)).toContain('최신');
+  });
+
+  it('폴더를 옮기면 이미지와 Markdown 칸만 새 경로로 다시 그린다', async () => {
+    const image = 'image ./사진.png';
+    const md = 'md [참고](./자료.md)';
+    app.open(path, doc(image, md, plain));
+    const a = (await draw(image)).el;
+    const b = (await draw(md)).el;
+    const c = (await draw(plain)).el;
+    const keep = own(c);
+    const render = vi.spyOn(MarkdownRenderer, 'render');
+    app.rename(path, '옮김.md');
+    await wait();
+    expect(render).not.toHaveBeenCalled();
+    app.rename('옮김.md', '새/옮김.md');
+    await wait();
+    expect(render).toHaveBeenCalledTimes(2);
+    for (const el of [a, b]) expect(own(el)?.querySelector('p')?.dataset.sourcePath).toBe('새/옮김.md');
+    expect(own(c)).toBe(keep);
+  });
+
+  it('옮기기 전에 시작한 이미지 처리가 늦게 끝나도 새 폴더의 결과를 남긴다', async () => {
+    const image = 'image ./사진.png';
+    app.open(path, doc(image));
+    let finish!: () => void;
+    const slow = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const render = vi.spyOn(MarkdownRenderer, 'render').mockReturnValueOnce(slow);
+    const pending = draw(image);
+    await wait(0);
+    app.rename(path, '새/노트.md');
+    await wait();
+    expect(render.mock.calls.at(-1)?.[3]).toBe('새/노트.md');
+    finish();
+    const { el } = await pending;
+    expect(own(el)?.querySelector('.mdv-fragments')?.textContent).toContain('사진.png');
+  });
+
+  it('바깥 변경을 읽는 중 이름이 바뀌면 새 파일을 다시 읽고 늦은 결과는 버린다', async () => {
+    app.open(path, doc(def, use));
+    const a = (await draw(use)).el;
+    let finish!: (text: string) => void;
+    const slow = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    const read = vi.spyOn(app.vault, 'cachedRead').mockReturnValueOnce(slow);
+    app.modify(path, doc('define 카드\nbox 바깥', use));
+    app.rename(path, '새.md');
+    await wait();
+    expect(read.mock.calls.at(-1)?.[0].path).toBe('새.md');
+    expect(svg(a)).toContain('바깥');
+    finish(doc(def, use));
+    await wait();
+    expect(svg(a)).toContain('바깥');
+  });
+
+  it('바깥 변경 알림 뒤에 편집기가 새 글을 불러오면 그림도 갱신한다', async () => {
+    app.open(path, doc(config, plain));
+    const a = (await draw(plain)).el;
+    app.edit(path, doc(config, plain));
+    const next = doc(config.replace('21', '24'), plain);
+    app.modify(path, next);
+    await wait(10);
+    app.edit(path, next);
+    await wait();
+    expect(svg(a)).toContain('font-size="24"');
+  });
+
+  it.each([4, undefined])(
+    '가운데 경고와 같은 원문이 앞에 생겨도 가운데 줄을 유지한다 (현재 줄 %s)',
+    async (line) => {
+      const missing = 'use 없음';
+      app.open(path, doc('box 가', missing, 'box 다'));
+      const mid = (await draw(missing, path, line)).el;
+      app.edit(path, doc(missing, missing, 'box 라'));
+      await wait();
+      expect(warning(mid)).toContain('줄 6');
+    },
+  );
 
   it('동일한 블록을 앞에 삽입하면 호스트가 알려준 현재 위치에 경고를 표시한다', async () => {
     const missing = 'use 없음';

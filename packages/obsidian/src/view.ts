@@ -9,6 +9,7 @@ export class BlockView {
   own: SourceBlock;
   visible = true;
   dirty = true;
+  hasSlots = false;
   private child: MarkdownRenderChild;
   private pending?: MarkdownRenderChild;
   private shown?: MarkdownRenderChild;
@@ -108,6 +109,7 @@ export class BlockView {
     this.pending = child;
     try {
       const slots = findSlots(blocks);
+      this.hasSlots = slots.length > 0;
       for (const block of blocks) {
         const wrapper = root.createDiv({ cls: 'mdv-block' });
         wrapper.dataset.mdvId = block.id;
@@ -172,6 +174,7 @@ export class BlockView {
     if (this.shown) this.release(this.shown);
     this.shown = undefined;
     this.positions = [];
+    this.hasSlots = false;
     this.el.replaceChildren(this.fallback());
   }
 

@@ -65,8 +65,9 @@ export class MarkdownRenderChild extends Component {
 
 /** 칸 안의 Markdown 을 Obsidian 이 그리는 자리. 가짜는 글자를 문단 하나로 넣는다 */
 export const MarkdownRenderer = {
-  render: async (_app: unknown, markdown: string, el: HTMLElement): Promise<void> => {
+  render: async (_app: unknown, markdown: string, el: HTMLElement, path: string): Promise<void> => {
     const p = el.ownerDocument.createElement('p');
+    p.dataset.sourcePath = path;
     p.textContent = markdown;
     el.appendChild(p);
   },
