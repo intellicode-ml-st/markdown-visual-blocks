@@ -1,9 +1,11 @@
 import { build } from 'esbuild';
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { sourceBanner } from '../own-notice.mts';
 import { writeOutputs } from '../third-party-notices.mts';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+const { version } = JSON.parse(readFileSync(here('./package.json'), 'utf8'));
 const result = await build({
   entryPoints: [here('./src/main.ts')],
   outfile: here('./dist/mdv.mjs'),
@@ -13,7 +15,8 @@ const result = await build({
   external: ['@resvg/resvg-js'],
   format: 'esm',
   target: 'es2022',
-  banner: { js: '#!/usr/bin/env node' },
+  // 실행 줄 다음에 이름·판·소스 주소 한 줄. GPL 전문은 꾸러미의 LICENSE 파일로 준다
+  banner: { js: `#!/usr/bin/env node\n${sourceBanner(version)}` },
   logLevel: 'info',
   metafile: true,
   write: false,
