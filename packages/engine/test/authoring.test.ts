@@ -265,3 +265,94 @@ describe('내용 크기', () => {
     }
   });
 });
+
+describe('자동 칸의 경계', () => {
+  it.each(['md hello', 'image a.png'])('%s를 담은 도형의 폭은 배정된 칸에서 한 번 조정한다', (body) => {
+    for (const delta of [-10, -1000]) {
+      const b = draw(`cols\n  box @auto {width: ${delta}}\n    ${body}\n  box 끝`);
+      const item = b.layout![0]!.children[0]!;
+      expect(item.frame.width).toBe(372);
+      expect(item.box.width).toBe(Math.max(0, 372 + delta));
+      expect(b.warnings.map((w) => [w.code, w.line])).toEqual(delta === -10 ? [] : [['negative-size', 2]]);
+    }
+  });
+  it('고유 폭이 없는 자동 영역의 증감은 나머지 칸과 나눈 몫에 적용한다', () => {
+    const b = draw('cols\n  md 본문 @auto {width: -10}\n  box 끝');
+    expect(b.layout![0]!.children.map((item) => item.frame.width)).toEqual([362, 382]);
+  });
+  it.each([67, 68, 120])('높이 %i만큼 빼고 한 줄도 남지 않으면 글자를 겹치지 않게 놓는다', (height) => {
+    const b = draw(
+      `ratio: 16:9\nrows {gap: 0}\n  rows @auto\n    box A {height: ${height}}\n    box 둘째\n    box 셋째\n  text 끝 @350`,
+    );
+    const [, second, third] = b.layout![0]!.children[0]!.children;
+    expect(third!.box.y - second!.box.y).toBeCloseTo(19.6);
+    expect(b.warnings.map((w) => w.code)).toContain('ratio-broken');
+  });
+  it('가로로 모은 중첩 상자에만 줄인 높이를 전달한다', () => {
+    const b = draw(
+      'ratio: 16:9\nrows {gap: 0}\n  cols @auto\n    box\n      box A\n      box B\n    box C\n  text 끝 @320',
+    );
+    const row = b.layout![0]!.children[0]!;
+    expect([b.height, row.frame.height]).toEqual([450, 98]);
+    expect(row.children[1]!.box.height).toBeCloseTo(43.6);
+    expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
+  });
+  const long = 'W'.repeat(20);
+  const narrow = `cols {gap: 0}\n  box 첫째 @650\n  md ${long} @auto {width: 300, overflow: grow}\n  text 끝 @50`;
+  it('삽입한 Markdown의 grow는 높이를 늘려도 자동 폭을 넘지 않는다', () => {
+    expect(draw(narrow).slots[0]).toMatchObject({ width: 68, clip: true });
+  });
+  it('단독 SVG의 긴 Markdown 단어는 자동 폭에서 말줄임표 없이 자른다', () => {
+    const b = render({ mode: 'standalone', blocks: [sourceBlock(narrow)] }).blocks[0]!;
+    expect(b.svg).toMatch(/>W+<\/text>/);
+    expect(b.svg).not.toContain(long);
+    expect(b.svg).not.toContain('…');
+  });
+  it.each([330, 331])('고정 행이 %i일 때 자동 행의 최종 높이로 비율을 나눈다', (last) => {
+    const b = draw(
+      `ratio: 16:9\nrows {gap: 0}\n  rows @auto\n    box 제목 @30%\n    box 내용 @70%\n  box 끝 @${last}`,
+    );
+    const row = b.layout![0]!.children[0]!;
+    expect(row.children[0]!.frame.height).toBeCloseTo(row.frame.height * 0.3);
+    expect(row.children[1]!.frame.height).toBeCloseTo(row.frame.height * 0.7);
+    expect(b.warnings.map((w) => w.code)).toEqual(last === 330 ? [] : ['auto-shrunk']);
+  });
+  it('비율을 생략한 자동 행은 각 자식의 고유 높이를 유지한다', () => {
+    const b = draw('ratio: 16:9\nrows\n  rows @auto\n    md 본문\n    text 제목\n  box 끝');
+    expect(b.layout![0]!.children[0]!.children.map((c) => c.frame.height)).toEqual([
+      expect.closeTo(39.2),
+      expect.closeTo(43.6),
+    ]);
+  });
+  it.each(['md abc', 'image a.png', 'rows'])('%s의 자동 높이 조정과 경고는 화면 비율과 무관하다', (kind) => {
+    for (const height of ['+20', '-1000', 'bad', '120']) {
+      const source = `rows\n  ${kind} @auto {height: ${height}}${kind === 'rows' ? '\n    box A' : ''}\n  box 끝`;
+      const fixed = draw('ratio: 16:9\n' + source);
+      const free = draw(source);
+      expect(fixed.layout![0]!.children[0]!.frame.height).toBeCloseTo(
+        free.layout![0]!.children[0]!.frame.height,
+      );
+      expect(fixed.warnings.map((w) => [w.code, w.line])).toEqual(
+        free.warnings.map((w) => [w.code, w.line + 1]),
+      );
+    }
+  });
+  it('줄인 자동 영역에서도 잘못 쓴 높이를 한 번 경고한다', () => {
+    const b = draw('ratio: 16:9\nrows {gap: 0}\n  md 본문 @auto {height: bad}\n  box 끝 @400');
+    expect(b.warnings.filter((w) => w.code === 'bad-value').map((w) => w.line)).toEqual([3]);
+    expect(b.slots[0]!.height).toBe(18);
+  });
+  it('고정 화면이 아니면 자동 행 안의 비율에 경고한다', () => {
+    const b = draw('rows @auto\n  box 제목 @30%\n  box 내용 @70%');
+    expect(b.warnings.map((w) => w.code)).toEqual([
+      'height-ratio-without-ratio',
+      'height-ratio-without-ratio',
+    ]);
+  });
+  it('반복한 Markdown 행마다 높이를 한 번 더한다', () => {
+    const b = draw(
+      'ratio: 16:9\ndefine 카드\n  md $값 {height: +20}\nrows\n  repeat 카드 @auto\n    | 값 |\n    | 첫째 |\n    | 둘째 |\n  box 끝',
+    );
+    expect(b.slots.map((s) => s.height)).toEqual([expect.closeTo(59.2), expect.closeTo(59.2)]);
+  });
+});

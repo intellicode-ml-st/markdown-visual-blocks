@@ -255,3 +255,27 @@ it('정의 블록이 이동하면 고정한 영역은 유지하고 줄 번호만
   guides().host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(info()).not.toContain('고정');
 });
+
+it.each([
+  ['앞에 삽입', 'XX', 'YXX', 0, 1, 0],
+  ['앞에서 삭제', 'YXX', 'XX', 1, 0, 0],
+  ['빈 줄로 이동', 'XX', 'XX', 1, 1, 4],
+] as const)(
+  '같은 원문의 울타리 위치가 겹쳐도 가이드를 유지한다 (%s)',
+  (_, before, after, from, to, lines) => {
+    const show = (names: string, offset = 0) => {
+      document.body.innerHTML = '';
+      const blocks = Array.from(names, (name, i) => {
+        const open = offset + 4 * i;
+        return place('b' + open, open + 2, 'box ' + name);
+      });
+      mountAll(document);
+      return blocks.map((w) => w.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!);
+    };
+    show('');
+    show(before)[from]!.click();
+    expect(show(after, lines).map((t) => t.getAttribute('aria-pressed'))).toEqual(
+      Array.from(after, (_, i) => String(i === to)),
+    );
+  },
+);

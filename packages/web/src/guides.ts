@@ -9,7 +9,7 @@ export interface GuideState {
   refresh?: () => void;
 }
 
-// 같은 원문이 여러 군데 있을 수 있다. 위치까지 일치하는 블록의 상태를 먼저 확보한다.
+// 한 문서 안의 같은 원문도 각자 상태를 갖는다.
 const sessions = new WeakMap<ParentNode, { id: string; source: string; state: GuideState }[]>();
 export function resetGuides(root: ParentNode): void {
   sessions.delete(root);
@@ -24,22 +24,25 @@ export function guideStates(root: ParentNode, blocks: SourceBlock[]): GuideState
     used.add(state);
     return state;
   };
-  const same = blocks.map(({ id, source }) => {
-    const prior = byId.get(id);
-    return prior?.source === source ? take(prior.state) : undefined;
-  });
-  // 줄 삽입으로 id가 바뀌어도 같은 순서와 원문이면 우선 연결한다.
-  blocks.forEach(({ source }, i) => {
-    if (old[i]?.source === source) same[i] ??= take(old[i].state);
-  });
+  // id는 울타리의 줄 번호라 앞에 블록을 넣으면 다른 블록의 옛 id와 겹친다.
+  // 같은 원문의 개수가 그대로면 등장 순서를 지키고, 개수가 바뀐 경우에만 위치를 우선한다.
+  const counts = new Map<string, number>();
+  for (const { source } of blocks) counts.set(source, (counts.get(source) ?? 0) + 1);
   const available = new Map<string, GuideState[]>();
-  for (const { source, state } of old) {
-    if (used.has(state)) continue;
+  for (let i = old.length - 1; i >= 0; i--) {
+    const { source, state } = old[i]!;
     if (!available.has(source)) available.set(source, []);
     available.get(source)!.push(state);
   }
+  const same = blocks.map(({ id, source }) => {
+    if (available.get(source)?.length === counts.get(source)) return undefined;
+    const prior = byId.get(id);
+    return prior?.source === source ? take(prior.state) : undefined;
+  });
   blocks.forEach(({ source }, i) => {
-    same[i] ??= take(available.get(source)?.shift());
+    if (same[i]) return;
+    const queue = available.get(source);
+    while (queue?.length && !same[i]) same[i] = take(queue.pop());
   });
   const next = blocks.map(({ id, source }, i) => ({
     id,
