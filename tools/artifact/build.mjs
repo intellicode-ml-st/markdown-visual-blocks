@@ -31,7 +31,7 @@ import { introMarkdown, introSource } from './intro.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
-const BROWSER_FILES = ['page.ts', 'app.ts', 'ids.mts'];
+const BROWSER_FILES = ['page.ts', 'app.ts', 'hero.ts', 'ids.mts'];
 /** artifact 한 페이지의 한도 */
 const MAX_BYTES = 16 * 1024 * 1024;
 
@@ -122,6 +122,23 @@ try {
   });
   checkInputs(render, work, '가이드 그리기 코드');
   const { renderGuide } = await import(pathToFileURL(renderFile).href);
+  // 소개 첫 그림의 단계는 판의 엔진으로 검사한다. 판에 없는 문법을 소개가 보여 주지 않게
+  const diagnoseFile = join(work, '.artifact-diagnose.mjs');
+  const diagnosed = await build({
+    entryPoints: [join(work, 'packages', 'markdown', 'src', 'diagnose.ts')],
+    absWorkingDir: work,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    outfile: diagnoseFile,
+    metafile: true,
+    logLevel: 'warning',
+  });
+  checkInputs(diagnosed, work, '첫 그림 검사 코드');
+  const { diagnose } = await import(pathToFileURL(diagnoseFile).href);
+  /** 울타리 줄이 문서의 첫 줄이므로 블록 기준 줄 번호는 하나 당긴다 */
+  const check = (source) =>
+    diagnose('```mdv\n' + source + '\n```\n').map((d) => `${d.line - 1}줄: ${d.message}`);
   const own = await import(pathToFileURL(join(work, 'packages', 'own-notice.mts')).href);
   const notices = await import(pathToFileURL(join(work, 'packages', 'third-party-notices.mts')).href);
 
@@ -139,6 +156,7 @@ try {
   const landing = introMarkdown(readFileSync(join(root, 'tools', 'artifact', 'intro.md'), 'utf8'), {
     examples,
     readme: intro.text,
+    check,
   });
   for (const warning of landing.warnings) console.warn(warning);
   const parts = {
@@ -150,6 +168,7 @@ try {
     syntax: renderGuide(syntax),
     usage: renderGuide(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8')),
     examples,
+    heroSteps: landing.steps,
     script: `${own.licenseComment()}\n${notices.attachNotice(page.outputFiles[0].text, notice)}`,
     licenseText: readFileSync(join(work, 'LICENSE'), 'utf8'),
     noticeText: notice.replace(/^\/\*!\n/, '').replace(/\n\*\/$/, ''),

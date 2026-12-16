@@ -48,9 +48,9 @@ function recordingClipboard(): void {
   clipboard({ writeText: async (text: string) => void writes.push(text) });
 }
 
-function start(hash = ''): void {
+function start(hash = '', parts: PageParts = PARTS): void {
   history.replaceState(null, '', `/${hash ? `#${hash}` : ''}`);
-  document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(composePage(PARTS))?.[1] ?? '';
+  document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(composePage(parts))?.[1] ?? '';
   stop = startApp(document);
 }
 function go(hash: string): void {
@@ -69,6 +69,7 @@ function type(text: string): void {
 afterEach(() => {
   stop?.();
   stop = undefined;
+  vi.useRealTimers();
   localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -166,6 +167,101 @@ describe('그리기', () => {
     expect(visible()).toEqual(['playground']);
     go('syntax');
     expect($('syntax').querySelectorAll('.try')).toHaveLength(1);
+  });
+});
+
+describe('첫 그림 타이핑', () => {
+  const STEPS = ['ratio: 16:9\nbox 가', 'ratio: 16:9\nbox 가\nbox 나'];
+  const TYPING: PageParts = {
+    ...PARTS,
+    heroSteps: STEPS,
+    intro: {
+      body: INTRO.replace(introBlock('i1', 'box 첫 그림'), introBlock('i1', STEPS[1] ?? '')),
+      headings: [],
+    },
+  };
+  const fig = (): HTMLElement => $('intro').querySelector('.hero .fig.typing') as HTMLElement;
+  const editor = (): string => fig().querySelector('.editor code')?.textContent ?? '';
+  const drawn = (): string =>
+    (fig().querySelector<HTMLElement>('.preview .mdv-block')?.dataset.mdvSource ?? '').replace(/\n$/, '');
+  const replay = (): HTMLElement => fig().querySelector('[data-act="replay"]') as HTMLElement;
+  /** 화면 관찰이 없는 곳: 소개 쪽이 보이면 곧바로 친다 */
+  function startTyping(hash = ''): void {
+    vi.useFakeTimers();
+    vi.stubGlobal('IntersectionObserver', undefined);
+    start(hash, TYPING);
+  }
+
+  it('소개 쪽에서 첫 그림이 타이핑되고 끝 단계가 그려진다', () => {
+    startTyping();
+    expect(editor()).toBe('');
+    expect(replay().hidden).toBe(true);
+    vi.runAllTimers();
+    expect(editor()).toBe(STEPS[1]);
+    expect(drawn()).toBe(STEPS[1]);
+    expect(fig().querySelector('.preview .mdv-view')).not.toBeNull();
+    expect(replay().hidden).toBe(false);
+  });
+
+  it('재생 중 직접 고쳐 보기는 끝 단계를 연다', () => {
+    startTyping();
+    vi.advanceTimersByTime(100);
+    (fig().querySelector('[data-act="open"]') as HTMLElement).click();
+    expect(input().value).toBe(STEPS[1]);
+    expect(visible()).toEqual(['playground']);
+  });
+
+  it('다른 쪽에 갔다 오면 끝 상태이고 다시 치지 않는다', () => {
+    startTyping();
+    vi.advanceTimersByTime(100);
+    go('syntax');
+    expect(editor()).toBe(STEPS[1]);
+    go('intro');
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(STEPS[1]);
+    expect(drawn()).toBe(STEPS[1]);
+    expect(replay().hidden).toBe(false);
+  });
+
+  it('다시 보기를 누르면 처음부터 다시 친다', () => {
+    startTyping();
+    vi.runAllTimers();
+    replay().click();
+    expect(editor()).toBe('');
+    expect(replay().hidden).toBe(true);
+    vi.runAllTimers();
+    expect(editor()).toBe(STEPS[1]);
+  });
+
+  it('움직임 줄이기면 치지 않고 끝 그림 그대로', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    startTyping();
+    expect(editor()).toBe(STEPS[1]);
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(STEPS[1]);
+    expect(drawn()).toBe(STEPS[1]);
+    expect(replay().hidden).toBe(true);
+  });
+
+  it('화면 관찰이 되면 틀이 화면에 들어올 때 시작한다', () => {
+    let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          seen = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    start('', TYPING);
+    expect(editor()).toBe(STEPS[1]);
+    seen?.([{ isIntersecting: true }]);
+    expect(editor()).toBe('');
+    vi.runAllTimers();
+    expect(editor()).toBe(STEPS[1]);
   });
 });
 

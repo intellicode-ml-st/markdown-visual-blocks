@@ -6,7 +6,9 @@
  * - "주소 복사" 대신 "내용 복사", 내려받기 대신 결과 칸 + [복사]. 클립보드가 막히면 글을 선택해 두고 알린다.
  * - 숨긴 쪽의 블록은 잴 수 없으므로 그 쪽을 처음 보일 때 그린다. 그래서 문서 전체를 지켜보는 watch 는 쓰지 않는다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
+ * - 소개 쪽 첫 그림이 타이핑 틀이면, 틀이 화면에 들어올 때 단계를 한 번 쳐 보인다(hero.ts). 다른 쪽으로 가면 끝 상태로 둔다.
+ *
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
  */
 import MarkdownIt from 'markdown-it';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
@@ -17,6 +19,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
+import { startHero, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
 interface Example {
@@ -134,17 +137,83 @@ export function startApp(doc: Document): () => void {
     }
   }
 
-  /** 소개 쪽 틀의 단추: 예시를 플레이그라운드로 가져가거나(open), 첫 그림의 원문을 펼치고 접는다(source) */
+  /** 소개 첫 그림의 타이핑. 타이핑 틀과 단계(둘 이상)가 있을 때만 */
+  const heroFig = doc.querySelector<HTMLElement>('#intro figure.fig.typing');
+  let heroSteps: string[] = [];
+  try {
+    heroSteps = JSON.parse(doc.getElementById(IDS.heroSteps)?.textContent ?? '[]') as string[];
+  } catch {
+    // 단계 목록이 깨졌으면 빌드가 넣어 둔 끝 그림만 둔다
+  }
+  const heroFinal = heroSteps[heroSteps.length - 1];
+  const preview = heroFig?.querySelector<HTMLElement>('.preview');
+  const heroEditor = heroFig?.querySelector<HTMLElement>('.editor code');
+  const heroReplay = heroFig?.querySelector<HTMLElement>(`[data-act="${ACT.replay}"]`);
+  const hero: HeroPlayer | undefined =
+    preview && heroEditor && heroReplay && heroSteps.length > 1
+      ? startHero({
+          steps: heroSteps,
+          editor: heroEditor,
+          replay: heroReplay,
+          reduced: win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+          timers: { set: (fn, ms) => win.setTimeout(fn, ms), clear: (id) => win.clearTimeout(id) },
+          draw: (source) => {
+            if (source === '') {
+              // 비어 있는 동안에도 틀의 높이를 지켜 페이지가 들썩이지 않게 한다
+              preview.style.minHeight = `${preview.offsetHeight}px`;
+              preview.replaceChildren();
+              return;
+            }
+            preview.innerHTML = md.render(asDocument(source));
+            mountAll(doc, new Set(), preview);
+            preview.style.minHeight = '';
+          },
+        })
+      : undefined;
+  /** 한 번 쳤는가. 친 뒤로는 쪽을 오가도 다시 치지 않고 끝 상태와 [다시 보기]를 둔다 */
+  let heroPlayed = false;
+  let watcher: IntersectionObserver | undefined;
+  function heroShown(): void {
+    if (!hero || !heroFig || heroPlayed || watcher) return;
+    const begin = (): void => {
+      heroPlayed = true;
+      watcher?.disconnect();
+      watcher = undefined;
+      hero.play();
+    };
+    const Observer = win.IntersectionObserver as typeof IntersectionObserver | undefined;
+    if (!Observer) return begin();
+    watcher = new Observer(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) begin();
+      },
+      { threshold: 0.3 },
+    );
+    watcher.observe(heroFig);
+  }
+  function heroHidden(): void {
+    watcher?.disconnect();
+    watcher = undefined;
+    if (heroPlayed) hero?.stop();
+  }
+
+  /**
+   * 소개 쪽 틀의 단추: 예시를 플레이그라운드로 가져가거나(open), 첫 그림의 원문을 펼치고 접거나(source),
+   * 타이핑을 다시 친다(replay). 타이핑 틀의 open 은 치는 중이어도 끝 단계를 연다
+   */
   function act(event: Event): void {
     const target = (event.target as Element | null)?.closest?.('[data-act]');
     const fig = target?.closest('figure');
-    const block = fig?.querySelector<HTMLElement>(BLOCK_SELECTOR);
-    if (!target || !fig || !block) return;
+    if (!target || !fig) return;
     const what = target.getAttribute('data-act');
+    if (what === ACT.replay) return hero?.play();
+    const block = fig.querySelector<HTMLElement>(BLOCK_SELECTOR);
     if (what === ACT.open) {
-      load(block.dataset.mdvSource ?? '');
+      const source = hero && fig === heroFig ? heroFinal : block?.dataset.mdvSource;
+      if (source === undefined) return;
+      load(source);
       navigate('playground');
-    } else if (what === ACT.source) {
+    } else if (what === ACT.source && block) {
       const open = fig.classList.toggle('show-source');
       target.setAttribute('aria-expanded', String(open));
       target.textContent = open ? '원문 접기' : '원문 보기';
@@ -163,6 +232,8 @@ export function startApp(doc: Document): () => void {
     mountAll(doc, new Set(), page === 'playground' ? output : section);
     if (page !== 'playground') addTryButtons(section);
     refitAll(doc);
+    if (page === 'intro') heroShown();
+    else heroHidden();
   }
 
   function route(): void {
@@ -249,5 +320,6 @@ export function startApp(doc: Document): () => void {
     win.removeEventListener('resize', refit);
     intro.removeEventListener('click', act);
     win.clearTimeout(timer);
+    heroHidden();
   };
 }
