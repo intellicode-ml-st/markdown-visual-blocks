@@ -136,3 +136,28 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
     expect(document.body.querySelectorAll('.mdv-block')).toHaveLength(0);
   });
 });
+
+it('같은 문서를 거듭 저장하거나 미리보기를 함께 열어도 칸 제목과 링크가 같은 HTML과 SVG를 만든다', async () => {
+  const page = blockHtml('b2', 3, 'md 제목').replace(
+    '<p>제목</p>',
+    '<h2 id="t">제목</h2><a href="#t">이동</a>',
+  );
+  const first = await convertDocument(document, page);
+  const svg = (await captureDocument(document, page)).figures[0]!.svg!;
+  expect(svg).toContain('mdv-heading-');
+  document.body.innerHTML = page;
+  mountAll(document);
+  const [second, third, saved] = await Promise.all([
+    convertDocument(document, page),
+    convertDocument(document, page),
+    captureDocument(document, page),
+  ]);
+  expect(saved.figures[0]!.svg).toBe(svg);
+  expect(second.html).toBe(first.html);
+  expect(third.html).toBe(first.html);
+  const id = first.html.match(/<h2 id="([^"]+)"/)![1]!;
+  const collision = await convertDocument(document, '<h1 id="' + id + '">본문</h1>' + page);
+  const next = collision.html.match(/<h2 id="([^"]+)"/)![1]!;
+  expect(next).not.toBe(id);
+  expect(collision.html).toContain('href="#' + next + '"');
+});

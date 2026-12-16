@@ -4,6 +4,7 @@
  * 파일에는 화면의 스타일이 따라가지 않으므로, 칸 안의 글에 쓰는 스타일을 여기서 정해 그림에 함께 넣는다.
  */
 import type { BlockResult } from '@mdv/engine';
+import { nameHeadings } from './headings';
 
 /** 칸 안의 글의 모양. 결과 창에서 잴 때와 파일 안에서 그릴 때 같은 것을 쓴다 */
 export const FRAGMENT_CLASS = 'mdv-md';
@@ -64,7 +65,11 @@ ${body}
 `;
 }
 
-export function composeSvg(block: BlockResult, slots: ReadonlyMap<string, HTMLElement>): string {
+export function composeSvg(
+  block: BlockResult,
+  slots: ReadonlyMap<string, HTMLElement>,
+  reserved: ReadonlySet<string> = new Set(),
+): string {
   if (!block.svg) return '';
   const serializer = new XMLSerializer();
   let inner = '';
@@ -76,6 +81,8 @@ export function composeSvg(block: BlockResult, slots: ReadonlyMap<string, HTMLEl
     box.style.cssText = `box-sizing: border-box; width: ${placement.width}px; height: ${placement.height}px; overflow: ${placement.clip ? 'hidden' : 'visible'};`;
     if (placement.color) box.style.color = placement.color;
     box.appendChild(body.cloneNode(true));
+    // 변환본에서는 함께 열린 미리보기나 다른 변환 작업의 ID를 제외한다.
+    nameHeadings(box, placement.slotId, (id) => reserved.has(id));
     inner += `<foreignObject x="${placement.x}" y="${placement.y}" width="${placement.width}" height="${placement.height}">${serializer.serializeToString(box)}</foreignObject>`;
   }
   if (inner === '') return block.svg;

@@ -17,6 +17,7 @@ import {
   type ImageTable,
   type Warning,
 } from '@mdv/engine';
+import { headings, nameHeadings } from './headings';
 import { createDomMeasurer } from './domMeasurer';
 import { createReuse, fragmentSignature, usesReference, type ReuseInput } from './reuse';
 
@@ -133,13 +134,24 @@ export function refitAll(doc: Document): void {
 }
 
 /** 표시 범위는 블록 번호나 경로가 아니라 호스트가 지정한 DOM 노드로 나눈다. */
-const scopes = new WeakMap<ParentNode, Scope>();
+// 마지막 감시가 끝나도 DOM에 남은 문서가 상위 문서에 합쳐지지 않게 경계만 남긴다.
+const scopes = new WeakMap<ParentNode, Scope | null>();
+const ratiosByDocument = new WeakMap<Document, Map<string, number>>();
 const owners = new WeakMap<HTMLElement, Scope>();
 const MAX_REFLOWS = 8;
+
+function nearestScope(node: Node | null): Scope | null {
+  for (let parent = node; parent; parent = parent.parentNode) {
+    const scope = scopes.get(parent as ParentNode);
+    if (scope !== undefined) return scope;
+  }
+  return null;
+}
 
 class Scope {
   readonly host;
   readonly imageRatios = new Map<string, number>();
+  readonly sharedRatios: Map<string, number>;
   readonly failedImages = new WeakMap<Element, { input: string; slots: Set<string> }>();
   readonly reflows = new WeakMap<Element, number>();
   readonly reuses = new Map<string, ReturnType<typeof createReuse>>();
@@ -157,6 +169,8 @@ class Scope {
     readonly root: ParentNode,
   ) {
     this.host = doc.defaultView ?? window;
+    this.sharedRatios = ratiosByDocument.get(doc) ?? new Map();
+    ratiosByDocument.set(doc, this.sharedRatios);
     if (this.host.ResizeObserver) {
       this.resize = new this.host.ResizeObserver((entries) => {
         for (const { target, contentRect } of entries) {
@@ -179,11 +193,7 @@ class Scope {
 
   // 새로 들어온 자리도 가장 가까운 등록 영역에서만 다룬다.
   owns(node: Node): boolean {
-    for (let parent: Node | null = node; parent; parent = parent.parentNode) {
-      const scope = scopes.get(parent as ParentNode);
-      if (scope) return scope === this;
-    }
-    return false;
+    return nearestScope(node) === this;
   }
 
   schedule(wrapper?: HTMLElement): void {
@@ -224,7 +234,12 @@ class Scope {
 
 function scopeFor(doc: Document, root: ParentNode): Scope {
   let scope = scopes.get(root);
-  if (!scope) scopes.set(root, (scope = new Scope(doc, root)));
+  if (!scope) {
+    // 첫 표시를 기다리지 않고 경계를 적용한다. 그 전에 해제해도 상위 문서는 다시 계산한다.
+    if (scope === undefined) nearestScope(root.parentNode)?.schedule();
+    scope = new Scope(doc, root);
+    scopes.set(root, scope);
+  }
   return scope;
 }
 
@@ -232,7 +247,7 @@ function scopeFor(doc: Document, root: ParentNode): Scope {
 export function releaseRoot(root: ParentNode): void {
   const scope = scopes.get(root);
   if (!scope || scope.subscribers) return;
-  scopes.delete(root);
+  scopes.set(root, null);
   scope.observer?.disconnect();
   if (scope.frame !== undefined) scope.host.cancelAnimationFrame(scope.frame);
   for (const wrapper of scope.drawings.keys()) scope.forget(wrapper);
@@ -258,7 +273,7 @@ export function watch(doc: Document, root: ParentNode = doc): () => void {
 }
 
 function prepareImages(scope: Scope, slot: HTMLElement, wrapper: HTMLElement, slotId: string): void {
-  const { imageRatios, failedImages } = scope;
+  const { imageRatios, sharedRatios, failedImages } = scope;
   const signal = scope.drawings.get(wrapper)!.signal;
   slot.querySelectorAll<HTMLElement>('p').forEach((p) => {
     p.style.margin = '0';
@@ -268,19 +283,23 @@ function prepareImages(scope: Scope, slot: HTMLElement, wrapper: HTMLElement, sl
     img.style.width = '100%';
     img.style.maxWidth = 'none';
     img.style.height = 'auto';
-    const known = imageRatios.get(img.src);
-    if (known !== undefined) {
-      img.style.aspectRatio = String(known);
-    }
-    const learn = (): void => {
-      if (img.naturalWidth === 0 || img.naturalHeight === 0) return;
-      imageRatios.set(img.src, img.naturalWidth / img.naturalHeight);
-      scope.schedule(wrapper);
+    const known = sharedRatios.get(img.src) ?? imageRatios.get(img.src);
+    if (known !== undefined) img.style.aspectRatio = String(known);
+    const learn = (late: boolean): void => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const ratio = img.naturalWidth / img.naturalHeight;
+      imageRatios.set(img.src, ratio);
+      if (ratio === known) return;
+      // 파일 주소별 비율만 같은 창에서 공유한다. 변환용 이미지 원문은 창에 남기지 않는다.
+      if (img.src && !img.src.startsWith('data:')) {
+        if (sharedRatios.size >= 500) sharedRatios.clear();
+        sharedRatios.set(img.src, ratio);
+      }
+      if (late) scope.schedule(wrapper);
+      else img.style.aspectRatio = String(ratio);
     };
-    if (known === undefined) {
-      if (img.complete) learn();
-      else img.addEventListener('load', learn, { once: true, signal });
-    }
+    if (img.complete) learn(false);
+    else img.addEventListener('load', () => learn(true), { once: true, signal });
     img.addEventListener(
       'error',
       () => {
@@ -343,12 +362,6 @@ const hasOutput = (wrapper: HTMLElement): boolean =>
   bare.has(wrapper) ||
   Array.from(wrapper.children).some((c) => OUTPUTS.some((name) => c.classList.contains(name)));
 
-// 숨은 원본의 제목은 문서 앵커로 등록하지 않는다. 재배치 때도 같은 칸은 같은 이름을 쓴다.
-const headingPrefixes = new WeakMap<Element, string>();
-let headingSequence = 0;
-
-const headings = 'h1,h2,h3,h4,h5,h6';
-
 // 호스트가 숨은 조각을 복원할 수 있으므로 재사용 여부를 판단하기 전에 처리한다.
 function prepareFragments(wrapper: HTMLElement): string {
   const fragments = wrapper.querySelector<HTMLElement>('.mdv-fragments');
@@ -365,39 +378,22 @@ function prepareFragments(wrapper: HTMLElement): string {
   return names.length ? signature + SEP + JSON.stringify(names) : signature;
 }
 
-function cloneFragment(fragment: HTMLElement, body: HTMLElement): void {
-  const ids = new Map<string, string>();
-  for (const child of Array.from(fragment.childNodes)) body.appendChild(child.cloneNode(true));
-  body.querySelectorAll<HTMLElement>(headings).forEach((heading, index) => {
-    const original = heading.dataset.mdvHeading;
-    if (!original) return;
-    delete heading.dataset.mdvHeading;
-    let prefix = headingPrefixes.get(fragment);
-    if (!prefix) {
-      prefix = 'mdv-heading-' + ++headingSequence;
-      headingPrefixes.set(fragment, prefix);
-    }
-    let id = prefix + '-' + index;
-    while (body.ownerDocument.getElementById(id)) id += '-';
-    heading.id = id;
-    if (!ids.has(original)) ids.set(original, id);
-  });
-  if (!ids.size) return;
-  body.querySelectorAll('a').forEach((link) => {
-    if (link.closest('svg,math')) return;
-    for (const name of ['href', 'data-href']) {
-      const href = link.getAttribute(name);
-      if (!href?.startsWith('#')) continue;
-      let key = href.slice(1);
-      try {
-        key = decodeURIComponent(key);
-      } catch {
-        /* 잘못된 이스케이프는 원문으로 비교한다. */
-      }
-      const id = ids.get(key);
-      if (id) link.setAttribute(name, '#' + id);
-    }
-  });
+// 첫 표시 뒤 같은 ID의 본문 제목이 들어온 경우만 사본을 다시 만든다.
+function conflictingHeadings(doc: Document): Set<Element> {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  const nodes = doc.querySelectorAll('[id^="mdv-heading-"]');
+  for (const node of nodes) {
+    if (seen.has(node.id)) duplicates.add(node.id);
+    seen.add(node.id);
+  }
+  const conflicts = new Set<Element>();
+  for (const node of nodes) {
+    if (!duplicates.has(node.id) || !node.matches(headings)) continue;
+    const wrapper = node.closest('.mdv-view')?.closest(BLOCK_SELECTOR);
+    if (wrapper) conflicts.add(wrapper);
+  }
+  return conflicts;
 }
 
 const SEP = '\u0000';
@@ -423,7 +419,11 @@ export function mountAll(
   for (const old of scope.drawings.keys()) if (!current.has(old)) scope.forget(old);
   for (const wrapper of wrappers) {
     const prior = owners.get(wrapper);
-    if (prior && prior !== scope) prior.forget(wrapper);
+    if (prior && prior !== scope) {
+      prior.forget(wrapper);
+      // 옮긴 정의와 설정은 이전 문서에 남은 블록에도 영향을 준다.
+      prior.schedule();
+    }
   }
   if (!wrappers.length) return;
 
@@ -463,7 +463,13 @@ export function mountAll(
       if (usesReference(inputs[i]!.source)) forced.add(w);
     });
   }
-  const dirty = wrappers.map((w, i) => forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w));
+  const conflicts =
+    scope.drawings.size && root.querySelector('.mdv-view [id^="mdv-heading-"]')
+      ? conflictingHeadings(doc)
+      : undefined;
+  const dirty = wrappers.map(
+    (w, i) => forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w) || conflicts?.has(w),
+  );
   if (!dirty.includes(true)) return;
 
   stats.mounts += 1;
@@ -508,7 +514,8 @@ export function mountAll(
       const body = doc.createElement('div');
       body.className = 'mdv-slot-body';
       body.style.display = 'flow-root';
-      cloneFragment(fragment, body);
+      for (const child of Array.from(fragment.childNodes)) body.appendChild(child.cloneNode(true));
+      nameHeadings(body, fragment.dataset.mdvSlot ?? '', (id) => !!doc.getElementById(id));
       opts.prepareClone?.(body);
       // 칸의 맨 위와 맨 아래에는 문단 여백을 두지 않는다. 내용이 칸의 가운데에 온다
       if (body.firstElementChild) (body.firstElementChild as HTMLElement).style.marginTop = '0';

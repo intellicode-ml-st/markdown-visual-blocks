@@ -93,6 +93,9 @@ export async function convertDocument(
 ): Promise<{ html: string; warnings: number }> {
   return withStagedDocument(doc, html, true, (work, lines) => {
     let warnings = lines.length;
+    const reserved = new Set(
+      [...work.querySelectorAll('[id]')].filter((e) => !e.closest(BLOCK_SELECTOR)).map((e) => e.id),
+    );
     work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((wrapper) => {
       const result = resultOf(wrapper);
       if (!result) return;
@@ -104,7 +107,10 @@ export async function convertDocument(
       if (result.block.status !== 'drawn' || !result.block.svg) return;
       const figure = doc.createElement('div');
       figure.className = 'mdv-figure';
-      const parsed = new DOMParser().parseFromString(composeSvg(result.block, result.slots), 'image/svg+xml');
+      const parsed = new DOMParser().parseFromString(
+        composeSvg(result.block, result.slots, reserved),
+        'image/svg+xml',
+      );
       figure.appendChild(doc.importNode(parsed.documentElement, true));
       if (result.block.warnings.length > 0) {
         const list = doc.createElement('ul');

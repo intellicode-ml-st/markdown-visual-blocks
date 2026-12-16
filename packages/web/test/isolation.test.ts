@@ -215,3 +215,136 @@ it('영역 사이를 이동한 블록은 새 범위의 크기로 잰다', () => 
   draw(a);
   expect(height(x)).toBe(70);
 });
+
+it.each([false, true])(
+  '개별 감시 등록 시점과 관계없이 바깥에 정의와 설정이 남지 않는다 (늦게 등록 %s)',
+  async (later) => {
+    const inner = area(30),
+      outer = area(40);
+    block(inner, 'config\nfill: red', '');
+    block(inner, 'define tpl\nbox 안쪽', '', 'b3');
+    const use = block(outer, 'use tpl', '', 'b6');
+    const box = block(outer, 'box 바깥', '', 'b8');
+    stops.push(watch(document));
+    if (later) {
+      await frame();
+      expect(resultOf(use)?.block.svg).toContain('안쪽');
+      expect(resultOf(box)?.block.svg).toContain('#d9534f');
+    }
+    stops.push(watch(document, inner));
+    await frame();
+    expect(resultOf(use)?.block.status).toBe('failed');
+    expect(resultOf(use)?.block.warnings[0]?.code).toBe('unknown-define');
+    expect(resultOf(box)?.block.svg).not.toContain('#d9534f');
+  },
+);
+
+it('감시가 끝나고 화면에 남은 영역의 설정은 바깥에 적용되지 않는다', async () => {
+  const inner = area(30),
+    outer = area(40);
+  block(inner, 'config\nfill: red', '');
+  const box = block(outer, 'box 바깥', '', 'b3');
+  const stop = watch(document, inner);
+  stops.push(watch(document), stop);
+  await frame();
+  const added = block(inner, 'box 안쪽', '', 'b6');
+  stop();
+  await frame();
+  const later = block(outer, 'box 추가', '', 'b9');
+  await frame();
+  expect(resultOf(box)?.block.svg).not.toContain('#d9534f');
+  expect(resultOf(later)?.block.svg).not.toContain('#d9534f');
+  expect(resultOf(added)).toBeUndefined();
+  stops.push(watch(document, inner));
+  await frame();
+  expect(resultOf(added)?.block.svg).toContain('#d9534f');
+});
+
+it('같은 칸의 동명 제목에 붙인 번호는 본문과 독립적이다', () => {
+  const root = area(50);
+  root.innerHTML = '<h1 id="same-1">본문</h1>';
+  const x = block(
+    root,
+    'md 제목',
+    '<h2 id="same">same</h2>'.repeat(3) +
+      '<a href="#same-1" data-href="#same-1">둘째</a><a href="#same-2">셋째</a>',
+  );
+  draw(root);
+  const view = x.querySelector('.mdv-view')!;
+  const ids = [...view.querySelectorAll('h2')].map((h) => h.id);
+  const links = view.querySelectorAll('a');
+  expect(links[0]!.getAttribute('href')).toBe('#' + ids[1]);
+  expect(links[0]!.getAttribute('data-href')).toBe('#' + ids[1]);
+  expect(links[1]!.getAttribute('href')).toBe('#' + ids[2]);
+  expect(root.querySelector('h1')!.id).toBe('same-1');
+});
+
+it('나중에 본문과 ID가 겹치면 배치 결과를 재사용해도 제목과 링크는 함께 바꾼다', () => {
+  const root = area(50);
+  const x = block(root, 'md 제목', '<h2 id="t">제목</h2><a href="#t">이동</a>');
+  draw(root);
+  const title = document.createElement('h1');
+  const id = (title.id = x.querySelector('.mdv-view h2')!.id);
+  root.append(title);
+  const before = stats.engineCalls;
+  draw(root);
+  const next = x.querySelector('.mdv-view h2')!.id;
+  expect(next).not.toBe(id);
+  expect(title.id).toBe(id);
+  expect(x.querySelector('.mdv-view a')?.getAttribute('href')).toBe('#' + next);
+  expect(stats.engineCalls).toBe(before);
+});
+
+it('이미 읽힌 그림은 범위를 바꾸어도 한 번에 배치한다', async () => {
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(200);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+  for (const root of [area(30), area(70)]) {
+    block(root, 'image ./pic.png', '<img src="./pic.png">');
+    const before = stats.engineCalls;
+    draw(root);
+    await frame();
+    expect(stats.engineCalls - before).toBe(1);
+    releaseRoot(root);
+    root.remove();
+  }
+});
+
+it('늦게 읽은 그림의 비율만 같은 창에서 재사용하고 실제 비율이 달라지면 갱신한다', async () => {
+  let width = 200;
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+  const first = area(30),
+    second = area(70);
+  const a = block(first, 'image ./late.png', '<img src="./late.png">');
+  draw(first);
+  image(a).dispatchEvent(new Event('load'));
+  await frame();
+  releaseRoot(first);
+  const b = block(second, 'image ./late.png', '<img src="./late.png">');
+  draw(second);
+  const before = stats.engineCalls;
+  image(b).dispatchEvent(new Event('load'));
+  await frame();
+  expect(stats.engineCalls).toBe(before);
+  width = 300;
+  mountAll(document, new Set([b]), second);
+  image(b).dispatchEvent(new Event('load'));
+  await frame();
+  expect(stats.engineCalls).toBe(before + 2);
+});
+
+it('첫 갱신 전에 개별 감시를 해제해도 이미 분리된 설정은 바깥에서 빠진다', async () => {
+  const inner = area(30),
+    outer = area(40);
+  const config = block(inner, 'config\nfill: red', '');
+  const box = block(outer, 'box 바깥', '', 'b3');
+  stops.push(watch(document));
+  await frame();
+  expect(resultOf(box)?.block.svg).toContain('#d9534f');
+  watch(document, inner)();
+  await frame();
+  expect(resultOf(box)?.block.svg).not.toContain('#d9534f');
+  expect(resultOf(config)).toBeUndefined();
+});
