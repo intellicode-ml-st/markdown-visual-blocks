@@ -3,7 +3,7 @@
 > 설계 검토: 판 0.x (2026-12-15)
 
 > 입력: `arch-story.md`, `architecture-drivers.md`, `syntax-spec.md`
-> 기존 검증 결과에 Markdown 공존성과 문서별 독립성을 보강한 Stage 3 설계다. ADR-028~030은 이번 설계에서 선택한 결정이며 Stage 4에서 검증한다. 기존 전술과 결정의 근거는 `validation-report.md`에 있다.
+> **Stage 4 조건부 승인 (2026-12-16)**. 이 문서는 구현할 구조를 설명한다. ADR-028~030의 근거와 [구현 후 확인할 조건](validation-report.md#최종-판정)은 검증 보고서에 있다.
 
 ## ASR 주도 설계 관심사 도출
 
@@ -136,11 +136,11 @@
 ### 추가 설계 결정
 
 - **기준 폭 배치**: 엔진은 항상 정해진 기준 폭으로 배치한다. 미리보기 창이 좁아지면 그림 전체를 비율대로 축소하고, 넓어지면 확대한다. 창의 폭이 바뀌어도 엔진을 다시 부르지 않는다. 창 크기와 무관하게 줄바꿈과 배치가 같다.
-- **칸별 환경(ADR-028)**. 기존 코드 블록 처리 지점(ADR-014)에서 원래 출력을 먼저 확보한다. `md` 칸마다 새 환경을 만들고 본문 `references`의 각 항목을 복사한다. 이름이 같으면 본문 정의가 우선하며 칸 안의 새 정의는 그 칸에서만 쓴다. 제목 번호 생성 상태를 공유하지 않고 칸의 제목 ID가 본문 및 다른 칸과 겹치지 않게 한다. 어댑터는 선택적 `createFragmentEnv`로 문서 위치와 이미지 경로 처리·추적 정보를 전달한다. 조각을 만들지 못하면 원래 코드 블록을 반환한다.
-- **최초 등록(ADR-029)**. 문서 공통부는 등록에 성공한 markdown-it 인스턴스를 `WeakSet`에 기록한다. 이미 등록한 인스턴스에는 설정이나 처리기를 다시 쓰지 않는다. 뒤에 설치한 확장의 처리기도 보존한다. 서로 다른 인스턴스는 독립적이다. 별도로 로드한 MDV 모듈 사본끼리는 이 기록을 공유하지 않는다.
+- **칸별 환경(ADR-028)**. 기존 코드 블록 처리 지점(ADR-014)에서 원래 출력을 먼저 확보한다. `md` 칸마다 새 환경을 만들고 본문 `references`의 각 항목을 복사한다. 이름이 같으면 본문 정의가 우선하며 칸 안의 새 정의는 그 칸에서만 쓴다. 본문의 제목 번호 생성 상태를 공유하지 않는다. 화면 실행부는 숨은 원본과 표시 사본에 같은 제목 ID가 남지 않게 한다. 칸 안의 제목 ID가 본문이나 다른 칸과 겹치지 않도록 구분하고 그 제목으로 향하는 칸 내부 링크만 함께 조정한다. 본문 앵커와 수식·Mermaid의 내부 식별자는 보존한다. 어댑터는 선택적 `createFragmentEnv`로 문서 위치와 이미지 경로 처리·추적 정보를 전달한다. 조각을 만들지 못하면 원래 코드 블록을 반환한다.
+- **최초 등록(ADR-029)**. 문서 공통부는 등록에 성공한 markdown-it 인스턴스를 `WeakSet`에 기록한다. 원래 코드 블록 처리기가 없으면 등록을 기록하지 않아 나중에 다시 시도할 수 있다. 이미 등록한 인스턴스에는 설정이나 처리기를 다시 쓰지 않는다. 뒤에 설치한 확장의 처리기도 보존한다. 서로 다른 인스턴스는 독립적이다. 별도로 로드한 MDV 모듈 사본끼리는 이 기록을 공유하지 않는다.
 - **표시 범위(ADR-030)**. 호스트가 한 문서로 처리할 화면 영역을 지정한다. 기존 `mountAll(document)`와 `watch(document)`의 기본 범위는 문서 전체다. 여러 문서가 있으면 `mountAll(document, new Set(), root)`와 `watch(document, root)`에 같은 영역을 전달한다. 개별 범위가 관리하는 블록은 전체 문서 감시에서 다시 처리하지 않는다.
 - **결과 재사용(ADR-018, ADR-030)**. 표시 범위와 색상 기준이 같을 때만 지난 결과를 조회한다. 설정은 범위 안의 모든 블록에, 정의와 참조는 같은 문서의 참조 묶음에 적용한다. 그 밖의 블록은 개별로 비교한다. 원문, 설정, 참조 묶음, 호스트가 그린 칸이 같으면 결과를 재사용한다. 이미지 실패와 늦은 크기 변화에 따른 재배치도 발생한 범위에서 처리한다.
-- **갱신과 종료(ADR-025, ADR-030)**. 노트의 편집 내용은 해당 노트를 연 화면에 공유하고, 배치·측정과 예약 작업은 표시 범위와 소속 창을 구분한다. 같은 범위의 감시는 관찰 작업을 공유한다. 각 호출자는 돌려받은 해제 함수로 자기 감시를 끝낸다. 마지막 해제 때 관찰을 중단하고 예약을 취소하며, 뒤늦게 도착한 알림은 무시한다. 다른 화면의 감시는 유지한다.
+- **갱신과 종료(ADR-025, ADR-030)**. 노트의 편집 내용은 해당 노트를 연 화면에 공유하고, 배치·측정과 예약 작업은 표시 범위와 소속 창을 구분한다. 같은 범위의 감시는 관찰 작업을 공유한다. 각 호출자는 돌려받은 해제 함수로 자기 감시를 끝낸다. 한 해제 함수를 거듭 호출해도 한 번만 반영한다. 마지막 해제 때 관찰을 중단하고 소속 창의 예약을 취소한다. 같은 영역을 다시 열어도 이전 감시의 지연 알림은 무시한다. 다른 화면의 감시는 유지한다.
 - **엔진 호출 시점**. 스크롤만으로 이미 그린 블록을 다시 계산하지 않는다. 입력이나 조각 크기가 바뀐 블록과 그 영향을 받는 묶음을 재배치한다. Obsidian에서 화면 밖으로 미룬 작업은 블록이 보일 때 실행한다.
 - **단독 파일의 작성 흐름**: 빌드 명령을 실행하면 결과 창에 그림을 보여 주고 SVG와 PNG를 저장한다. 저장할 때마다 자동으로 다시 빌드하는 것은 Phase 2다.
 - **블록 이미지 저장**: 편집기에서 커서가 있는 블록을 대상으로 명령을 실행한다. 결과 창에서 실제 측정값으로 그려 저장한다. 미리보기 화면에서 확장 쪽으로 가는 메시지는 쓰지 않는다.
@@ -191,7 +191,7 @@ Mermaid로 그린다. 모듈과 실행 관계의 개요도는 상세도에서 �
 
 ## Module 뷰 (코드 구조)
 
-화살표는 코드를 가져다 쓰는 방향이다. 파란색은 공존성과 문서 독립성을 위해 책임이 달라지는 곳이다. 개요도는 상세도의 그룹 간 의존을 모았다. 개별 어댑터, 칸 처리, 측정기와 엔진 내부 단계는 상세도에서 구분한다.
+화살표는 코드를 가져다 쓰는 방향이다. 파란 점선은 Stage 4에서 책임을 구체화한 그룹과 모듈이다. 개요도는 상세도의 그룹 간 의존을 모았다. 개별 어댑터, 칸 처리, 측정기와 엔진 내부 단계는 상세도에서 구분한다.
 
 ### Level 1 — 그룹 개요
 
@@ -208,6 +208,8 @@ graph TB
     A --> E
     D --> E
     W --> E
+    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:3px,stroke-dasharray:4 2
+    class A,D,W changed
 ```
 
 ### Level 2 — 모듈과 의존 관계
@@ -215,8 +217,8 @@ graph TB
 ```mermaid
 graph TB
     subgraph A["호스트 어댑터와 명령줄 도구"]
-        V["VS Code 어댑터"]
-        O["Obsidian 어댑터"]
+        V["VS Code 어댑터 · 문서 위치와 이미지 정보"]
+        O["Obsidian 어댑터 · 화면별 작업 종료"]
         C["mdv convert"]
     end
     subgraph H["호스트 API"]
@@ -224,14 +226,14 @@ graph TB
         OS["Obsidian"]
     end
     subgraph D["문서 공통부"]
-        Hook["최초 등록과 칸별 Markdown 환경"]
+        Hook["등록 성공 기록과 칸별 환경 분리"]
         Doc["블록 탐색·진단·완성·변환 경로"]
     end
     subgraph W["화면 공통부"]
         Panel["결과 창"]
         Export["문서 변환과 이미지 저장"]
         Page["SVG 합성과 HTML 틀"]
-        Mount["범위별 표시·감시·해제"]
+        Mount["제목 ID 분리와 범위별 표시·감시 종료"]
         Reuse["결과 재사용"]
         Measure["화면 측정기"]
     end
@@ -271,8 +273,8 @@ graph TB
     Kinds --> Model & Port & Tables
     Model --> Tables
     Est --> Port & Tables
-    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px
-    class V,Hook,Mount changed
+    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:3px,stroke-dasharray:4 2
+    class V,O,Hook,Mount changed
 ```
 
 ### 모듈 설명
@@ -333,7 +335,7 @@ graph TB
 
 ### 런타임 컴포넌트 다이어그램
 
-화살표는 호출, 반환, 알림과 자료 전달을 나타낸다. 개요도에서는 각 호스트의 렌더러, 블록 자리, 감시, 결과 재사용과 측정기를 그룹으로 묶었다. 상세도에서 파란색은 이번 변경의 주요 대상이다. 아래 두 그림은 미리보기와 갱신을 다룬다. 명령줄 실행과 이미지 저장 경로는 변형 시나리오와 실행 환경 그림에서 다룬다.
+화살표는 호출, 반환, 알림과 자료 전달을 나타낸다. 개요도에서는 각 호스트의 렌더러, 블록 자리, 감시, 결과 재사용과 측정기를 그룹으로 묶었다. 파란 점선은 이번에 보완한 책임, 시퀀스의 연한 파란 배경은 달라지는 처리 순서다. 아래 두 그림은 미리보기와 갱신을 다룬다. 명령줄 실행과 이미지 저장 경로는 변형 시나리오와 실행 환경 그림에서 다룬다.
 
 #### Level 1 — 실행 중 그룹 간 연결
 
@@ -349,13 +351,15 @@ graph TB
     H -->|코드 블록 처리 호출| D
     D -->|칸 렌더링 호출| H
     A -->|등록·분석 호출| D
-    D -->|문서 정보 요청 콜백| A
+    D -->|위치와 이미지 정보 요청| A
     H -->|블록 자리 삽입| W
-    A -->|감시·표시 호출| W
+    A -->|범위 지정·표시·감시 해제| W
     A -->|칸 조회| E
     D -->|칸 조회| E
     W -->|변경 블록 처리 호출| E
     E -->|크기 측정 요청| W
+    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:3px,stroke-dasharray:4 2
+    class A,D,W changed
 ```
 
 #### Level 2 — 호스트별 처리와 범위별 갱신
@@ -375,47 +379,48 @@ graph TB
         View["Obsidian 블록 화면"]
     end
     subgraph D["문서 공통부"]
-        Hook["Markdown 연결부"]
+        Hook["등록 이력과 칸별 환경"]
         Find["문서 블록 탐색"]
     end
     subgraph W["화면 공통부"]
         Root["표시 범위와 블록 자리"]
-        Watch["범위별 감시"]
+        Watch["범위별 공유 감시"]
         Mount["화면 실행부"]
-        State["표시 범위별 상태"]
+        State["범위와 색상 기준별 배치 결과"]
         Measure["화면 측정기"]
     end
     subgraph E["핵심 엔진"]
         Slots["칸 탐색"]
         Render["배치와 그리기"]
     end
-    VS -->|등록 호출| Hook
+    VS -->|최초 등록 요청| Hook
     MD -->|코드 블록 처리 호출| Hook
     Hook -->|칸별 환경으로 렌더링 호출| MD
-    Hook -->|문서 정보 요청 콜백| VS
+    Hook -->|위치와 이미지 정보 요청| VS
     Hook -->|칸 조회| Slots
     MD -->|문서 HTML 전달| Preview
     Preview -->|내용 변경 이벤트| Script
     Preview -->|블록 자리 삽입| Root
-    Script -->|감시 등록 호출| Watch
+    Script -->|감시 등록·해제| Watch
     Script -->|갱신 호출| Mount
     Note -->|편집·저장 이벤트| Refresh
     Refresh -->|원문 분석 호출| Find
     Refresh -->|창별 갱신 예약| View
     Note -->|화면 종료 이벤트| View
-    View -->|등록 해제 호출| Refresh
+    View -->|화면별 예약 취소·등록 해제| Refresh
     View -->|칸 조회| Slots
     View -->|비동기 렌더링 호출| OM
     View -->|블록 자리 삽입| Root
-    View -->|표시 범위 지정 호출| Mount
+    View -->|표시 범위 지정·종료| Mount
     Root -->|화면 변경 알림| Watch
-    Watch -->|변경 감지 후 예약 호출| Mount
-    Mount -->|원문 읽기·그림 표시| Root
-    Mount -->|결과 조회·저장| State
+    Watch -->|담당 범위만 갱신 예약| Mount
+    Mount -->|제목 ID 정리·그림 표시| Root
+    Mount -->|해당 범위의 결과 조회·저장| State
     Mount -->|변경 블록 처리 호출| Render
     Render -->|크기 측정 요청| Measure
-    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:2px
-    class VS,Hook,Watch,Mount,State changed
+    Root -->|크기 변화·이미지 알림| Mount
+    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:3px,stroke-dasharray:4 2
+    class VS,Script,Hook,View,Watch,Mount,State changed
 ```
 
 - **호스트 API**. VS Code의 markdown-it이 미리보기 HTML을 만들고 미리보기가 블록 자리를 화면에 넣는다. Obsidian은 노트의 편집·저장과 화면 종료를 알리고 자체 Markdown 렌더러로 칸을 그린다.
@@ -430,33 +435,48 @@ graph TB
 sequenceDiagram
     participant VS as VS Code 어댑터
     participant Hook as Markdown 연결부
-    participant MD as VS Code의 markdown-it
+    participant MD as markdown-it
     participant Slots as 칸 탐색
-    participant Preview as VS Code 미리보기
-    VS->>Hook: 등록 호출
-    Hook->>Hook: 최초 등록만 적용
-    MD->>Hook: 코드 블록 처리 호출
-    Hook->>Hook: 기존 코드 블록 출력 보존
+    participant Preview as 미리보기
+    VS->>Hook: 처리기와 최초 설정 전달
+    rect rgb(224,242,254)
+        alt 이미 등록한 처리기
+            Hook-->>VS: 현재 설정과 후속 확장을 유지하고 반환
+        else 기존 코드 블록 처리기가 있음
+            Hook->>Hook: 기존 처리기를 감싼 뒤 성공한 인스턴스만 기록
+        else 기존 처리기가 없음
+            Hook-->>VS: 기록하지 않고 반환해 재시도 허용
+        end
+    end
+    Note over Hook,MD: 이후 등록된 처리기가 문서를 그릴 때
+    MD->>Hook: 코드 블록 처리
+    Hook->>Hook: 원래 코드 블록 출력 확보
     opt MDV 블록
         Hook->>Slots: 칸 조회
         Slots-->>Hook: 칸별 원문
-        loop 각 칸
-            Hook->>VS: 문서 정보 요청 콜백
-            VS-->>Hook: 문서 위치와 이미지 처리 정보
-            Hook->>Hook: 본문 참조 복사, 제목 번호와 ID 분리
-            Hook->>MD: 칸별 환경으로 렌더링 호출
-            MD-->>Hook: 칸의 HTML
+        rect rgb(224,242,254)
+            loop 각 칸
+                Hook->>VS: 문서 위치와 이미지 처리 정보 요청
+                VS-->>Hook: 경로 해석과 이미지 추적에 필요한 정보
+                Hook->>Hook: 본문 참조 항목별 복사와 제목 번호 분리
+                Hook->>MD: 독립된 환경으로 칸 렌더링
+                MD-->>Hook: 칸의 HTML
+            end
         end
     end
     alt MDV 처리 성공
         Hook-->>MD: 원문과 칸을 담은 블록 자리
     else 다른 언어 또는 처리 실패
-        Hook-->>MD: 기존 코드 블록 출력
+        Hook-->>MD: 원래 코드 블록 출력
     end
     MD->>Preview: 문서 HTML 전달
+    rect rgb(224,242,254)
+        Preview->>Preview: 숨은 원본과 표시 사본의 제목 ID 중복 방지
+        Note over Preview: 본문 앵커를 유지하고 칸 내부 연결만 조정
+    end
 ```
 
-1. 최초 등록만 적용한다. 다른 언어는 기존 처리기의 출력을 그대로 돌려준다.
+1. 코드 블록 처리기를 처음 감싼 뒤에 등록 성공을 기록한다. 같은 인스턴스를 다시 받으면 후속 확장과 최초 설정을 그대로 둔다. 다른 언어는 기존 처리기의 출력을 돌려준다.
 2. MDV 블록은 원문을 보존하고 칸마다 새 환경에서 호스트의 Markdown 처리를 호출한다. 조각 생성이 실패하면 보존한 코드 블록을 쓴다.
 3. 미리보기에는 블록 자리가 문서 HTML에 실려 넘어간다. 본문 제목 ID, 앵커와 이미지 처리가 그대로인지 비교한다. MDV가 비활성화된 환경에서는 호스트가 원문을 직접 표시한다(S13).
 
@@ -481,17 +501,21 @@ sequenceDiagram
         else 내용이나 설정·참조 변경
             Note over Refresh,View: 화면 밖이면 보일 때까지 대기
             Refresh->>View: 창별 갱신 예약
-            View->>Mount: 표시 범위 지정 호출
-            Mount->>State: 결과 조회
+            rect rgb(224,242,254)
+                View->>Mount: 활성 화면의 표시 범위 지정
+                Mount->>State: 같은 범위와 색상 기준의 결과만 조회
+                State-->>Mount: 캐시된 결과 또는 재계산 필요
+                Note over Mount,State: 이미지 실패와 재배치도 해당 범위에서 처리
+            end
             opt 새로 계산할 때
                 Mount->>Render: 변경 블록 처리 호출
                 Render-->>Mount: 그림과 경고
-                Mount->>State: 결과 저장
+                Mount->>State: 해당 범위와 색상 기준에 저장
             end
             Mount-->>View: 해당 범위의 표시 완료
         end
     end
-    Note over N,Refresh: 노트 B의 갱신 요청은 0건
+    Note over N,Refresh: A 편집으로 인한 노트 B의 엔진 호출은 0건
 ```
 
 1. 노트 A에서 편집한 내용을 우선한다. 같은 내용의 저장 알림은 건너뛴다. 기존 화면은 마지막 입력에서 150ms 뒤에 갱신한다. 그사이 새로 열린 블록 자리는 바로 그린다.
@@ -505,20 +529,28 @@ sequenceDiagram
 sequenceDiagram
     participant Script as 미리보기 스크립트
     participant Watch as 범위별 감시
-    participant Root as 표시 범위와 블록 자리
+    participant Root as 표시 범위
     participant Mount as 화면 실행부
-    Script->>Watch: 감시 등록 호출 - A와 B 각각
-    Watch-->>Script: 범위별 해제 함수
-    Root-->>Watch: 화면 변경 알림 - A
-    Watch->>Watch: A의 다음 갱신 예약
-    Script->>Watch: A의 마지막 감시 해제
-    Watch->>Watch: A의 관찰 중단과 예약 취소
-    opt A의 알림이 뒤늦게 도착
-        Watch->>Watch: 종료된 감시의 작업 무시
+    Script->>Watch: 전체 문서와 A·B 영역 감시 요청
+    rect rgb(224,242,254)
+        Script->>Watch: A에 대한 두 번째 감시 요청
+        Watch->>Watch: A의 관찰 작업 공유
+        Watch-->>Script: 호출마다 별도의 해제 함수 반환
+        Root-->>Watch: A 변경
+        Watch->>Watch: 전체 감시에서 A 제외 후 A의 창에 한 번만 예약
+        Script->>Watch: A의 첫 번째 감시 해제
+        Watch->>Watch: A의 다른 사용자가 있어 관찰과 예약 유지
     end
-    Root-->>Watch: 화면 변경 알림 - B
-    Watch->>Mount: 변경 감지 후 예약 호출 - B만
-    Mount->>Root: 원문 읽기·그림 표시 - B만
+    rect rgb(224,242,254)
+        Script->>Watch: A의 마지막 감시 해제
+        Watch->>Watch: A의 관찰 중단과 해당 감시의 예약 취소
+        opt 종료된 감시의 지연 알림
+            Watch->>Watch: 재등록 여부와 무관하게 이전 작업 무시
+        end
+    end
+    Root-->>Watch: B 변경
+    Watch->>Mount: B의 창에서 B만 갱신
+    Mount->>Root: B의 블록만 표시
 ```
 
 1. 두 표시 범위 A와 B에 각각 `watch`를 호출한다. A에 다시 등록하면 관찰 작업을 공유한다. 전체 문서 감시도 같은 블록을 중복 처리하지 않는다.
@@ -575,7 +607,7 @@ sequenceDiagram
 
 ## Allocation 뷰 (실행 환경)
 
-실선은 설치·실행과 로컬 파일 처리, 점선은 작성자가 파일을 공유해 열람자가 여는 경로다. 배포 단위는 세 가지이며 배포 파일은 총 네 개다.
+실선 화살표는 설치·실행과 로컬 파일 처리, 점선 화살표는 작성자가 파일을 공유해 열람자가 여는 경로다. 파란 점선 테두리는 이번에 책임을 보완한 실행 환경이다. 배포 단위는 세 가지이며 배포 파일은 총 네 개다.
 
 ```mermaid
 graph TB
@@ -586,13 +618,13 @@ graph TB
     end
     subgraph Local["MDV 사용 환경"]
         subgraph VS["VS Code"]
-            Ext["확장 실행 환경"]
-            Preview["Markdown 미리보기"]
+            Ext["확장 실행 환경 · 처리기별 등록"]
+            Preview["Markdown 미리보기 · 칸별 제목 ID 분리"]
             Panel["결과 창"]
             Ext -->|블록 자리와 칸 전달| Preview
             Ext <-->|변환·저장 메시지| Panel
         end
-        Obs["Obsidian 노트와 분할 화면·별도 창"]
+        Obs["Obsidian · 분할 화면과 별도 창별 배치"]
         CLI["Node.js · mdv convert"]
         Source["Markdown 원문"]
         Output["HTML·Markdown 변환본과 이미지"]
@@ -615,6 +647,8 @@ graph TB
     Source -.->|원문 공유 · 코드로 열람| Viewer
     Output -.->|Markdown 변환본과 참조 이미지 공유| Viewer
     Output -.->|HTML 또는 SVG·PNG 공유| Browser
+    classDef changed fill:#e0f2fe,stroke:#0369a1,color:#0c4a6e,stroke-width:3px,stroke-dasharray:4 2
+    class Ext,Preview,Obs changed
 ```
 
 - **소스 저장소**: 패키지 여섯(엔진, 화면 공통부, 문서 공통부, VS Code 어댑터, Obsidian 어댑터, 명령줄 도구)을 저장소 하나에서 관리한다(npm workspaces) — 관리 대상을 한곳에 모은다 (AD-CON001).
@@ -638,18 +672,21 @@ VS Code 확장(`.vsix`)은 확장 실행 환경과 미리보기, 결과 창의 �
 
 ## 기술 스택
 
-기존 Stage 4에서 확정한 기술 스택을 유지한다. 선택 근거는 `validation-report.md`에 있다. 이번 변경의 검증 결과는 Stage 4에서 기록한다.
+기존 기술 스택을 유지하고 실행 의존성을 추가하지 않는다. [기술 선택의 근거](validation-report.md#기술-스택)는 검증 보고서에 있다.
 
 | 영역 | 선택 |
 |------|------|
 | 언어 | TypeScript (엄격 모드) |
 | 해석기, 배치, SVG 생성 | 직접 구현. 엔진의 실행 시 의존성은 0개 |
-| PNG 변환 | 결과 창 화면의 canvas |
-| 격리 경계 | 사용자 정의 요소와 Shadow DOM |
+| PNG 변환 | 화면의 canvas, 명령줄의 `@resvg/resvg-js` |
+| 격리 경계 | Shadow DOM |
+| 문서 공통부 | `markdown-it`, 선택적 `createFragmentEnv`, 등록 이력을 보관하는 `WeakSet` |
+| 화면 상태와 예약 | `WeakMap`, `MutationObserver`, `ResizeObserver`, 소속 창의 `requestAnimationFrame`과 `cancelAnimationFrame` |
+| Obsidian 연동 | `registerMarkdownCodeBlockProcessor`, `MarkdownRenderer`, `MarkdownRenderChild` |
 | VS Code 연동 | `markdown.markdownItPlugins`, `markdown.previewScripts`, Webview 패널 |
 | 저장소 구성 | npm workspaces. 패키지 여섯: 엔진, 화면 공통부, 문서 공통부, VS Code 어댑터, Obsidian 어댑터, 명령줄 도구 (처음 셋에서 Phase 2에 셋을 더함) |
 | 번들 | esbuild |
-| 자동 검사 | Vitest (기대 결과 비교), fast-check (망가뜨린 입력) |
+| 자동 검사 | Vitest, happy-dom, fast-check, V8 커버리지 |
 | 아키텍처 준수 검사 | dependency-cruiser |
 | 코드 형식과 점검 | ESLint, Prettier |
 | 확장 패키징 | `@vscode/vsce` |
@@ -658,7 +695,7 @@ VS Code 확장(`.vsix`)은 확장 실행 환경과 미리보기, 결과 창의 �
 
 ### Markdown 공존성과 문서 독립성
 
-- ADR-028은 AD-I001·AD-I002, ADR-029는 AD-I004, ADR-030은 AD-F008·AD-I003을 기준으로 검증한다. 본문과 칸의 제목·참조 격리, 초기 및 중복 등록, 문서별 결과 재사용과 마지막 감시 해제를 먼저 회귀 시험으로 재현한다.
+- ADR-028은 AD-I001·AD-I002, ADR-029는 AD-I004, ADR-030은 AD-F008·AD-I003을 기준으로 검증한다. ECO-02에서 실패 시험을 작성하고 ECO-03~05에서 순서대로 수정한다. 본문과 칸의 제목·참조 격리, 초기 및 중복 등록, 문서별 결과 재사용과 마지막 감시 해제를 먼저 회귀 시험으로 재현한다.
 - 실제 VS Code에서 본문 링크, 이미지와 다른 확장 기능을 확인한다. Obsidian에서 여러 노트, 분할 화면과 별도 창의 갱신과 종료를 확인한다. MDV 비사용 환경에서 원문과 변환본도 열어 본다.
 - 기존 단일 문서 호출과 배포 파일 네 개를 유지한다. 엔진 소스와 SVG 골든을 바꾸지 않는다(AD-CON013~016).
 
