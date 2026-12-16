@@ -1,4 +1,5 @@
 export const headings = 'h1,h2,h3,h4,h5,h6';
+export const headingIdPrefix = 'mdv-heading-';
 
 /** 화면 사본과 저장 사본 모두 칸 안에서 출발해 그 칸의 제목으로 가는 링크만 옮긴다. */
 export function nameHeadings(body: Element, slotId: string, occupied: (id: string) => boolean): void {
@@ -6,7 +7,7 @@ export function nameHeadings(body: Element, slotId: string, occupied: (id: strin
   if (!titles.length) return;
   const ids = new Map<string, string>();
   const counts = new Map<string, number>();
-  const prefix = 'mdv-heading-' + slotId.replace(/[^a-zA-Z0-9_-]/g, '-') + '-';
+  const prefix = headingIdPrefix + slotId.replace(/[^a-zA-Z0-9_-]/g, '-') + '-';
   titles.forEach((heading, index) => {
     const original = heading.dataset.mdvHeading ?? heading.id;
     if (!original) return;

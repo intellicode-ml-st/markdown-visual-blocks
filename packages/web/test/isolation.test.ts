@@ -405,7 +405,11 @@ it.each([
   },
 );
 
-it('다른 감시 영역의 본문과 제목 ID가 겹치면 해당 칸의 사본과 링크만 바꾼다', async () => {
+it.each([
+  { action: '다른 영역에 제목 추가', sameArea: false, lateId: false },
+  { action: '다른 영역에서 ID 변경', sameArea: false, lateId: true },
+  { action: '같은 영역에서 ID 변경', sameArea: true, lateId: true },
+])('$action 후 본문과 제목 ID가 겹치면 해당 칸의 사본과 링크만 바꾼다', async ({ sameArea, lateId }) => {
   const a = area(30),
     b = area(40),
     outer = area(50);
@@ -416,12 +420,19 @@ it('다른 감시 영역의 본문과 제목 ID가 겹치면 해당 칸의 사�
   const untouched = y.querySelector('.mdv-view');
   const before = stats.engineCalls;
   const title = document.createElement('h1');
-  const id = (title.id = x.querySelector('.mdv-view h2')!.id);
-  outer.append(title);
+  const id = x.querySelector('.mdv-view h2')!.id;
+  if (!lateId) title.id = id;
+  (sameArea ? a : outer).append(title);
+  if (lateId) {
+    await frame();
+    await frame();
+    title.id = id;
+  }
   await frame();
   await frame();
   const next = x.querySelector('.mdv-view h2')!.id;
   expect(next).not.toBe(id);
+  expect(document.querySelectorAll('#' + id)).toHaveLength(1);
   expect(document.getElementById(id)).toBe(title);
   const link = x.querySelector('.mdv-view a')!;
   expect(link.getAttribute('href')).toBe('#' + next);
@@ -429,6 +440,20 @@ it('다른 감시 영역의 본문과 제목 ID가 겹치면 해당 칸의 사�
   expect(stats.engineCalls).toBe(before);
   expect(y.querySelector('.mdv-view')).toBe(untouched);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('다른 확장이 일반 ID를 반복해서 바꿔도 화면 갱신을 예약하지 않는다', async () => {
+  const root = area(40);
+  block(root);
+  const title = document.createElement('h1');
+  root.append(title);
+  stops.push(watch(document, root));
+  await frame();
+  await frame();
+  const frames = vi.spyOn(window, 'requestAnimationFrame');
+  for (let i = 0; i < 100; i++) title.id = 'title-' + i;
+  await frame();
+  expect(frames).not.toHaveBeenCalled();
 });
 
 it('양식의 이미지 비율이 달라져도 같은 묶음의 글 칸 높이를 잃지 않는다', () => {

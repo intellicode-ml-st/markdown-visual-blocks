@@ -17,7 +17,7 @@ import {
   type ImageTable,
   type Warning,
 } from '@mdv/engine';
-import { headings, nameHeadings } from './headings';
+import { headingIdPrefix, headings, nameHeadings } from './headings';
 import { createDomMeasurer } from './domMeasurer';
 import { createReuse, fragmentSignature, usesReference, type ReuseInput } from './reuse';
 
@@ -261,9 +261,20 @@ export function watch(doc: Document, root: ParentNode = doc): () => void {
   const scope = scopeFor(doc, root);
   if (!scope.observer) {
     scope.observer = new scope.host.MutationObserver((records) => {
-      if (records.some((record) => scope.owns(record.target))) scope.schedule();
+      // 호스트가 나중에 붙인 ID 중 칸 제목과 겹칠 수 있는 것만 다시 확인한다.
+      for (const { type, target } of records) {
+        if (type === 'attributes' && !(target as Element).matches(headingIdSelector)) continue;
+        if (!scope.owns(target)) continue;
+        scope.schedule();
+        break;
+      }
     });
-    scope.observer.observe(root, { childList: true, subtree: true });
+    scope.observer.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['id'],
+    });
     scope.schedule();
   }
   scope.subscribers++;
@@ -388,11 +399,13 @@ function prepareFragments(wrapper: HTMLElement): string {
   return names.length ? signature + SEP + JSON.stringify(names) : signature;
 }
 
-// 첫 표시 뒤 같은 ID의 본문 제목이 들어온 경우만 사본을 다시 만든다.
+const headingIdSelector = `[id^="${headingIdPrefix}"]`;
+
+// 첫 표시 뒤 본문과 ID가 겹친 사본만 다시 만든다.
 function conflictingHeadings(doc: Document): Set<HTMLElement> {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
-  const nodes = doc.querySelectorAll('[id^="mdv-heading-"]');
+  const nodes = doc.querySelectorAll(headingIdSelector);
   for (const node of nodes) {
     if (seen.has(node.id)) duplicates.add(node.id);
     seen.add(node.id);
@@ -437,7 +450,7 @@ export function mountAll(
   }
   // 본문 제목이 들어온 범위에 블록이 없어도 다른 범위의 사본과 겹칠 수 있다.
   // 소유 범위가 충돌을 다시 확인하게 하되 배치까지 강제로 다시 재지는 않는다.
-  const conflicts = root.querySelector('[id^="mdv-heading-"]') ? conflictingHeadings(doc) : undefined;
+  const conflicts = root.querySelector(headingIdSelector) ? conflictingHeadings(doc) : undefined;
   conflicts?.forEach((wrapper) => {
     const owner = owners.get(wrapper);
     if (owner && owner !== scope) owner.schedule();
