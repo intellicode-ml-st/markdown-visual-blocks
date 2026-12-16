@@ -1,6 +1,6 @@
 import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
 import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
-import { mountAll, resultOf } from '@mdv/web';
+import { mountAll, releaseRoot, resultOf } from '@mdv/web';
 import type { HiddenBlocks } from './hidden';
 
 export const UNMATCHED_ID = 'unmatched';
@@ -149,6 +149,17 @@ export class BlockView {
     root.className = 'mdv-root';
     root.style.position = 'relative';
     const child = this.child.addChild(new MarkdownRenderChild(root));
+    // Obsidian은 DOM에 연결된 자리에서만 Mermaid 등 후처리를 마친다.
+    // 새 조각을 준비하는 동안에는 이전 화면을 유지한다.
+    const staging = root.ownerDocument.createElement('div');
+    staging.className = 'markdown-rendered';
+    staging.style.cssText =
+      'position: absolute; left: -100000px; top: 0; width: 800px; pointer-events: none;';
+    staging.setAttribute('aria-hidden', 'true');
+    child.register(() => {
+      staging.remove();
+      releaseRoot(root);
+    });
     this.pending = child;
     try {
       const slots = findSlots(blocks);
@@ -174,7 +185,14 @@ export class BlockView {
           fragment.dataset.mdvKind = slot.kind;
           const markdown =
             slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
-          await MarkdownRenderer.render(this.app, markdown, fragment, path, child);
+          staging.appendChild(fragment);
+          root.ownerDocument.body.appendChild(staging);
+          try {
+            await MarkdownRenderer.render(this.app, markdown, fragment, path, child);
+          } finally {
+            staging.remove();
+            fragments.appendChild(fragment);
+          }
           if (this.pending !== child) return;
         }
       }

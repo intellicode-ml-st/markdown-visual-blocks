@@ -12,3 +12,10 @@ export function cleanFragment(html: string): string {
     .replace(/ code-line"/g, '"')
     .replace(/ code-line /g, ' ');
 }
+
+/** 미리보기의 경로 해석과 이미지 추적만 공유한다. 제목 번호는 본문에 남긴다. */
+export function createFragmentEnv(host: unknown): Record<string, unknown> {
+  if (!host || typeof host !== 'object') return {};
+  const { currentDocument, resourceProvider, containingImages } = host as Record<string, unknown>;
+  return { currentDocument, resourceProvider, containingImages };
+}
