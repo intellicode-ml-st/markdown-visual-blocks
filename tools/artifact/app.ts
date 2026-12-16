@@ -8,6 +8,7 @@
  *
  * - 소개 쪽 첫 그림이 타이핑 틀이면, 틀이 화면에 들어와 있는 동안 사례들을 되풀이해 쳐 보인다(hero.ts).
  *   다른 쪽으로 가거나 화면 밖으로 나가거나 탭이 가려지면 멈추고, 돌아오면 지금 사례를 처음부터 친다.
+ *   사용자가 멈춰 둔 것은 그 순간 그대로 두고, [재생]을 누르면 그 자리부터 잇는다.
  *
  * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
  */
@@ -228,10 +229,9 @@ export function startApp(doc: Document): () => void {
     if (heroTag) heroTag.hidden = reduced;
     heroCaseChanged(0);
   }
+  /** 단추 글이 할 일을 말한다(일시 정지, 재생). 글이 바뀌므로 눌림 상태(aria-pressed)는 두지 않는다 */
   function heroPaused(on: boolean): void {
-    if (!heroPause) return;
-    heroPause.textContent = on ? '재생' : '일시 정지';
-    heroPause.setAttribute('aria-pressed', String(on));
+    if (heroPause) heroPause.textContent = on ? '재생' : '일시 정지';
   }
 
   /** 소개 쪽이 보이는 동안 틀이 화면에 들어와 있고 탭이 보이면 돈다. 사용자가 멈춰 두었으면 그대로 */
@@ -242,8 +242,12 @@ export function startApp(doc: Document): () => void {
   function heroGo(): void {
     if (hero && inView && doc.visibilityState !== 'hidden' && !hero.paused()) hero.play();
   }
+  /** 보이지 않게 되면 끝 상태로 둔다. 사용자가 멈춰 둔 것은 그 순간 그대로(재생하면 그 자리부터 잇는다) */
+  function heroHalt(): void {
+    if (hero && !hero.paused()) hero.stop();
+  }
   function heroVisibility(): void {
-    if (doc.visibilityState === 'hidden') hero?.stop();
+    if (doc.visibilityState === 'hidden') heroHalt();
     else heroGo();
   }
   function heroShown(): void {
@@ -261,7 +265,7 @@ export function startApp(doc: Document): () => void {
         const ratio = Math.max(0, ...entries.map((e) => (e.isIntersecting ? e.intersectionRatio : 0)));
         if (ratio === 0) {
           inView = false;
-          hero.stop();
+          heroHalt();
         } else if (ratio >= HERO_ENTER && !inView) {
           inView = true;
           heroGo();
@@ -278,7 +282,7 @@ export function startApp(doc: Document): () => void {
     watcher?.disconnect();
     watcher = undefined;
     doc.removeEventListener('visibilitychange', heroVisibility);
-    hero?.stop();
+    heroHalt();
   }
 
   /**
@@ -330,6 +334,8 @@ export function startApp(doc: Document): () => void {
     mountAll(doc, new Set(), page === 'playground' ? output : section);
     if (page !== 'playground') addTryButtons(section);
     refitAll(doc);
+    // 숨은 동안 그린 그림은 칸 높이를 잴 수 없어 줄이지 못했다. 보이게 된 지금 맞춘다
+    if (page === 'intro' && preview) fitPreview(preview);
     if (page === 'intro') heroShown();
     else heroHidden();
   }

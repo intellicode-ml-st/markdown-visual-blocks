@@ -205,7 +205,7 @@ function makeHero(
       fig.insertAdjacentHTML(
         'beforeend',
         '<div class="fig-actions"><div class="cases" role="group" aria-label="사례"></div>' +
-          `<button type="button" data-act="${ACT.pause}" aria-pressed="false" hidden>일시 정지</button>${open}</div>`,
+          `<button type="button" data-act="${ACT.pause}" hidden>일시 정지</button>${open}</div>`,
       );
       hero.appendChild(fig);
     } else {
@@ -369,9 +369,10 @@ export const LANDING_CSS = `
   grid-area: 1 / 2; padding: 18px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center;
 }
 .landing .fig.typing .preview > .fit { width: 100%; transform-origin: top center; }
-/* 미리보기와 같은 칸에 겹쳐 오른쪽 위에. display 를 정하면 hidden 이 먹지 않는다 */
+/* 미리보기와 같은 칸에 겹쳐 오른쪽 위에. display 를 정하면 hidden 이 먹지 않는다.
+   줄인 그림(transform)은 위로 올라와 그려지므로 꼬리표를 그 위에 둔다 */
 .landing .fig.typing .fig-tag {
-  grid-area: 1 / 2; align-self: start; justify-self: end; margin: 8px 10px; padding: 2px 8px;
+  grid-area: 1 / 2; align-self: start; justify-self: end; margin: 8px 10px; padding: 2px 8px; position: relative; z-index: 1;
   font: 11px/1.5 var(--mono); color: var(--dim); background: var(--paper); border: 1px solid var(--rule);
 }
 .landing .caret {

@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
 import { absoluteLinks, introMarkdown, introSource } from './intro.mts';
+import { readExampleFiles } from './examples.mts';
 
 const EXAMPLE =
   '````markdown\n```mdv\nbox 가\n```\n````\n\n![위 블록이 그려진 모습](examples/images/a.svg)\n';
@@ -241,6 +243,14 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
     expect(cases).toEqual([{ name: '주문', steps: ['title: 주문\nbox a'] }]);
   });
 
+  it('예제 참조 줄 끝에 이름을 적으면 예제 제목 대신 그 이름', () => {
+    const { cases } = merge('- 01-flow 2 둘째 흐름\n- 01-flow 1\n');
+    expect(cases).toEqual([
+      { name: '둘째 흐름', steps: ['y'] },
+      { name: '흐름도', steps: ['x'] },
+    ]);
+  });
+
   it('손으로 적은 사례의 끝 단계가 경고면 그 사례만 빠진다', () => {
     const { cases, warnings } = merge(`### 결제\n\n${fence('A')}\n- 01-flow 1\n`, (s) =>
       s === 'A' ? ['1줄: 틀림'] : [],
@@ -253,11 +263,7 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
 describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
   const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
   /** 지금 저장소의 examples/ (빌드는 판의 것을 읽는다) */
-  const exampleFiles = Object.fromEntries(
-    readdirSync(new URL('../../examples/', import.meta.url))
-      .filter((name) => /^\d\d-.+\.md$/.test(name))
-      .map((name) => [name.replace(/\.md$/, ''), read(`../../examples/${name}`)]),
-  );
+  const exampleFiles = readExampleFiles(fileURLToPath(new URL('../../examples/', import.meta.url)));
 
   it('정해진 구역만 쓰고, 예시 이름은 지금의 문법 가이드에, 전/후 짝은 지금의 README 에 있다', () => {
     const { warnings } = introMarkdown(read('./intro.md'), {
@@ -280,7 +286,7 @@ describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
       '도형과 색',
       '화면 나누기',
       '표',
-      '표 안에 그림과 목록 넣기',
+      '표 안에 그림 넣기',
       '조각 되풀이',
       '한 장 요약',
     ]);

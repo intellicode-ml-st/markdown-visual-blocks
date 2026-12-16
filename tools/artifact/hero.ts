@@ -89,6 +89,9 @@ export interface HeroPlayer {
 }
 
 /** 사례 하나에서 지우고 칠 조각 수. 앞 단계와의 차이만 다루므로 지울 조각과 칠 조각을 더한다 */
+/** 가로 스크롤에서 커서 오른쪽에 남길 자리(px). 편집기 글자로 서너 자 */
+const CARET_ROOM = 32;
+
 function pieceCount(steps: string[]): number {
   let prev = '';
   let count = 0;
@@ -147,7 +150,10 @@ export function startHero(o: HeroOptions): HeroPlayer {
     o.draw(source, final);
   };
 
-  /** 편집기에 글을 놓는다. caret 이 있으면 그 자리에 커서를 두고, 커서 줄이 보이게 편집기 칸만 스크롤한다 */
+  /**
+   * 편집기에 글을 놓는다. caret 이 있으면 그 자리에 커서를 두고, 커서가 보이게 편집기 칸만 스크롤한다.
+   * 세로는 커서 줄을 가운데쯤에, 가로는 커서가 오른쪽 끝에서 CARET_ROOM 만큼 안쪽에 오게(줄 앞이면 0)
+   */
   function put(caret: number | null): void {
     if (caret === null) {
       o.editor.replaceChildren(doc.createTextNode(text));
@@ -161,7 +167,9 @@ export function startHero(o: HeroOptions): HeroPlayer {
       doc.createTextNode(text.slice(caret)),
     );
     const box = o.editor.parentElement;
-    if (box) box.scrollTop = Math.max(0, mark.offsetTop - box.clientHeight / 2);
+    if (!box) return;
+    box.scrollTop = Math.max(0, mark.offsetTop - box.clientHeight / 2);
+    box.scrollLeft = Math.max(0, mark.offsetLeft - box.clientWidth + CARET_ROOM);
   }
 
   function showFinal(at: number): void {

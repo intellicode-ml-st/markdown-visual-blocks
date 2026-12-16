@@ -143,7 +143,7 @@ cols
 
 - 03-layout 3
 - 05-table 2
-- 06-table-rich 2
+- 06-table-rich 2 표 안에 그림 넣기
 - 08-parts 1
 - 10-summary 1
 

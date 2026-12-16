@@ -253,7 +253,8 @@ describe('첫 그림 되풀이', () => {
     vi.advanceTimersByTime(90);
     button('pause').click();
     expect(button('pause').textContent).toBe('재생');
-    expect(button('pause').getAttribute('aria-pressed')).toBe('true');
+    // 글이 바뀌는 단추에 눌림 상태까지 두면 화면 읽기에서 '재생, 눌림' 으로 읽힌다
+    expect(button('pause').hasAttribute('aria-pressed')).toBe(false);
     const held = editor();
     vi.advanceTimersByTime(1000);
     expect(editor()).toBe(held);
@@ -319,6 +320,30 @@ describe('첫 그림 되풀이', () => {
     vi.advanceTimersByTime(5000);
     expect(editor()).toBe(held);
     expect(button('pause').textContent).toBe('재생');
+  });
+
+  it('멈춰 둔 채 다른 쪽에 다녀오거나 탭이 가려져도 멈춘 순간이 그대로이고, 재생하면 그 자리부터 잇는다', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    button('pause').click();
+    const held = editor();
+    const heldDrawn = drawn();
+    expect(held).not.toBe('');
+    go('syntax');
+    expect(editor()).toBe(held);
+    go('intro');
+    expect(editor()).toBe(held);
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(editor()).toBe(held);
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(editor()).toBe(held);
+    expect(drawn()).toBe(heldDrawn);
+    button('pause').click();
+    vi.advanceTimersByTime(30);
+    expect(editor().startsWith(held)).toBe(true);
+    expect(editor().length).toBe(held.length + 1);
   });
 
   it('브라우저 탭이 가려지면 멈추고, 다시 보이면 지금 사례를 처음부터 친다', () => {
@@ -413,6 +438,40 @@ describe('첫 그림 되풀이', () => {
     const typed = editor();
     io.seen(0.5);
     expect(editor()).toBe(typed);
+  });
+
+  it('멈춰 둔 채 화면 밖으로 나가도 멈춘 순간이 그대로', () => {
+    vi.useFakeTimers();
+    const io = observer();
+    start('', parts(CASES));
+    io.seen(1);
+    vi.advanceTimersByTime(90);
+    button('pause').click();
+    const held = editor();
+    io.seen(0);
+    expect(editor()).toBe(held);
+    io.seen(1);
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(held);
+  });
+
+  it('다른 쪽에 있을 때 그린 끝 그림도 소개로 돌아오면 칸에 맞춰 줄인다', () => {
+    // 숨은 쪽은 칸 높이가 0 이라 그릴 때 잴 수 없다
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('preview') && !$('intro').hidden ? 300 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('fit') ? 600 : 0;
+    });
+    vi.useFakeTimers();
+    const io = observer();
+    start('', parts(CASES));
+    io.seen(1);
+    vi.advanceTimersByTime(90);
+    go('syntax');
+    expect(fig().querySelector<HTMLElement>('.preview > .fit')?.style.transform).toBe('');
+    go('intro');
+    expect(fig().querySelector<HTMLElement>('.preview > .fit')?.style.transform).toBe('scale(0.5)');
   });
 
   it('그림이 칸보다 크면 칸에 맞춰 줄인다', () => {

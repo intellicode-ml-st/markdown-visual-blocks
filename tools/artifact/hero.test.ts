@@ -266,6 +266,30 @@ describe('타이핑 재생', () => {
     expect(caret?.nextSibling?.textContent).toBe('b');
   });
 
+  it('긴 줄을 치면 커서가 보이게 편집기 칸을 옆으로 스크롤하고, 새 줄에서는 왼쪽으로 돌아온다', () => {
+    // 글자 폭 10, 편집기 칸 폭 100. 커서 자리는 줄 앞에서부터 센 글자 수로 잰다
+    const left = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const before = this.classList.contains('caret') ? (this.previousSibling?.textContent ?? '') : '';
+      return (before.length - before.lastIndexOf('\n') - 1) * 10;
+    });
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this === pre ? 100 : 0;
+    });
+    hero(one(`${'a'.repeat(20)}\nb`)).play();
+    vi.advanceTimersByTime(200);
+    const caretX = 200 - pre.scrollLeft;
+    expect(caretX).toBeGreaterThan(0);
+    expect(caretX).toBeLessThan(100);
+    vi.advanceTimersByTime(10);
+    expect(pre.scrollLeft).toBe(0);
+    left.mockRestore();
+    width.mockRestore();
+  });
+
   it('편집기 칸만 스크롤하고 페이지는 움직이지 않는다', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
     hero(one('a\nb\nc')).play();

@@ -203,7 +203,8 @@ describe('첫 그림 타이핑 틀', () => {
     const pause = fig?.querySelector('button[data-act="pause"]');
     expect(text(pause)).toBe('일시 정지');
     expect(pause?.hasAttribute('hidden')).toBe(true);
-    expect(pause?.getAttribute('aria-pressed')).toBe('false');
+    // 글이 바뀌는 단추라 눌림 상태(aria-pressed)는 두지 않는다
+    expect(pause?.hasAttribute('aria-pressed')).toBe(false);
     expect(text(fig?.querySelector('button[data-act="open"]'))).toBe('직접 고쳐 보기');
   });
 
@@ -273,12 +274,14 @@ describe('소개 쪽 모양', () => {
     expect(rule('.doc.landing .fig.typing .editor pre')).toMatch(/position: absolute[^}]*overflow: auto/);
   });
 
-  it('꼬리표는 미리보기와 같은 칸의 오른쪽 위에 겹친다. display 를 정하지 않아 hidden 이 먹는다', () => {
+  it('꼬리표는 미리보기와 같은 칸의 오른쪽 위에, 그림 위에 겹친다. display 를 정하지 않아 hidden 이 먹는다', () => {
     expect(rule('.landing .fig.typing .preview')).toMatch(/grid-area: 1 \/ 2/);
     expect(rule('.landing .fig.typing .fig-tag')).toMatch(
       /grid-area: 1 \/ 2[^}]*align-self: start[^}]*justify-self: end/,
     );
     expect(rule('.landing .fig.typing .fig-tag')).not.toMatch(/display/);
+    // 줄인 그림(transform)이 꼬리표 위로 그려지지 않게
+    expect(rule('.landing .fig.typing .fig-tag')).toMatch(/position: relative[^}]*z-index: 1/);
     expect(narrow).toMatch(
       /\.landing \.fig\.typing \.preview, \.landing \.fig\.typing \.fig-tag \{ grid-area: 2 \/ 1; \}/,
     );

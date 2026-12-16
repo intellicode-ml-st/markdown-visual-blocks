@@ -64,8 +64,8 @@ export interface HeroCase {
   steps: string[];
 }
 
-/** 예제 참조 줄: - 01-flow 2 (판의 examples/01-flow.md 의 두 번째 mdv 블록) */
-const EXAMPLE_REF = /^- (\d\d-[a-z0-9-]+) (\d+)\s*$/;
+/** 예제 참조 줄: - 01-flow 2 (판의 examples/01-flow.md 의 두 번째 mdv 블록). 끝에 이름을 적으면 그 이름 */
+const EXAMPLE_REF = /^- (\d\d-[a-z0-9-]+) (\d+)(?:[ \t]+(.+?))?\s*$/;
 
 /** ```mdv 울타리 내용들 (끝 줄바꿈 없이). 닫히지 않은 울타리는 버린다 */
 function fencesOf(text: string): string[] {
@@ -82,7 +82,8 @@ function fencesOf(text: string): string[] {
 }
 
 type HeroItem =
-  { kind: 'own'; name?: string; fences: string[] } | { kind: 'ref'; stem: string; index: number };
+  | { kind: 'own'; name?: string; fences: string[] }
+  | { kind: 'ref'; stem: string; index: number; name?: string };
 
 /** 첫 그림 구역을 위에서 아래로 읽는다: ### 이름 과 그 뒤의 울타리들(손으로 적은 사례), 예제 참조 줄 */
 function heroItems(part: string): HeroItem[] {
@@ -97,7 +98,7 @@ function heroItems(part: string): HeroItem[] {
       own = { kind: 'own', name: heading[1], fences: [] };
       items.push(own);
     } else if (ref) {
-      items.push({ kind: 'ref', stem: ref[1] ?? '', index: Number(ref[2]) });
+      items.push({ kind: 'ref', stem: ref[1] ?? '', index: Number(ref[2]), name: ref[3] });
       own = undefined;
     } else if (/^```mdv\s*$/.test(line)) {
       const end = lines.findIndex((next, j) => j > i && /^```\s*$/.test(next));
@@ -131,10 +132,11 @@ function ownCase(name: string, fences: string[], check: Check, warnings: string[
   return { name, steps: fences.filter((_, i) => (problems[i] ?? []).length === 0) };
 }
 
-/** 판의 예제 블록 하나로 된 사례. 이름은 예제 파일 제목에서 앞 번호를 뗀 것 */
+/** 판의 예제 블록 하나로 된 사례. 이름은 참조 줄에 적은 것, 없으면 예제 파일 제목에서 앞 번호를 뗀 것 */
 function exampleCase(
   stem: string,
   index: number,
+  name: string | undefined,
   files: Readonly<Record<string, string>> | undefined,
   check: Check,
   warnings: string[],
@@ -151,7 +153,7 @@ function exampleCase(
     return null;
   }
   const title = /^# (.+?)\s*$/m.exec(file)?.[1] ?? stem;
-  return { name: title.replace(/^\d+\.\s*/, ''), steps: [source] };
+  return { name: name ?? title.replace(/^\d+\.\s*/, ''), steps: [source] };
 }
 
 /**
@@ -168,7 +170,7 @@ function heroCases(
   items.forEach((item, i) => {
     const made =
       item.kind === 'ref'
-        ? exampleCase(item.stem, item.index, from.exampleFiles, from.check, warnings)
+        ? exampleCase(item.stem, item.index, item.name, from.exampleFiles, from.check, warnings)
         : ownCase(
             item.name ??
               /^title:\s*(.+?)\s*$/m.exec(item.fences[item.fences.length - 1] ?? '')?.[1] ??
@@ -206,7 +208,7 @@ function pairOf(readme: string): string | null {
 /**
  * 소개 전용 문구에 판의 그림을 채운다. 문구 파일에는 글과 예시 이름만 있고, 그림은 전부 판(태그)에서 온다:
  * 첫 그림과 무엇을 그릴 수 있나의 항목은 문법 가이드의 예시로, 전과 후는 README 의 짝으로.
- * 단, 첫 그림에 `### 이름` 과 mdv 울타리(손으로 적은 단계)나 `- 01-flow 2`(판의 예제 참조)를 적으면
+ * 단, 첫 그림에 `### 이름` 과 mdv 울타리(손으로 적은 단계)나 `- 01-flow 2 [이름]`(판의 예제 참조)를 적으면
  * 그것들이 타이핑 애니메이션의 사례가 된다(판의 엔진으로 검사, cases 로 돌려준다).
  * 블록 id 는 그릴 때마다 1부터 매기므로, 따로 그려 붙이지 않고 Markdown 하나로 합쳐 한 번에 그리게 한다.
  */
