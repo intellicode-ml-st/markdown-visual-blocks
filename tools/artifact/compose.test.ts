@@ -27,7 +27,10 @@ const PARTS: PageParts = {
   banner: `/*! MD Visual Block ${TAG} | GPL-3.0-only | 소스: ${SOURCE} */`,
   style: 'body { margin: 0; }',
   intro: part(
-    '<h1>이름</h1><p><strong>한 줄 설명</strong></p><h2 id="h-1">가</h2><p><a href="LICENSE">라이선스</a></p><h2 id="h-2">나</h2>',
+    '<h1 id="h-1">이름</h1><p>한 줄 설명</p><h2 id="h-2">원칙</h2><p><a href="LICENSE">라이선스</a></p><h2 id="h-3">끝</h2><p>마무리.</p>',
+  ),
+  readme: part(
+    '<h1 id="h-1">이름</h1><blockquote><p>개발 중인 판입니다.</p></blockquote><h2 id="h-2">가</h2>',
   ),
   syntax: part('<h2 id="h-1">가</h2><p><a href="playground.html">플레이그라운드</a></p><h2 id="h-2">나</h2>'),
   usage: part(
@@ -129,6 +132,13 @@ describe('한 페이지 합치기', () => {
       },
     });
     expect(withInstall).toContain('<a href="#usage-h-2">설치 방법</a>');
+  });
+
+  it('소개 쪽은 README 의 알림을 첫 화면에 두고, 끝에서 그 판의 README 전체로 보낸다', () => {
+    expect(html).toContain('<p class="note">개발 중인 판입니다.</p>');
+    expect(html).toContain(
+      `<a class="readme" href="https://github.com/intellicode-ml-st/markdown-visual-blocks/blob/${TAG}/README.md">`,
+    );
   });
 
   it('소개의 상대 링크는 그 판의 GitHub 주소로 간다', () => {

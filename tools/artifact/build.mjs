@@ -27,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { composePage, examplesOf, pageFingerprint } from './compose.mts';
 import { outsideInputs } from './inputs.mts';
-import { introSource } from './intro.mts';
+import { introMarkdown, introSource } from './intro.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
@@ -134,14 +134,22 @@ try {
     throw new Stop(error instanceof Error ? error.message : String(error));
   }
   for (const src of intro.dropped) console.warn(`소개 쪽에서 artifact 가 열지 못하는 그림을 뺐다: ${src}`);
+  const examples = examplesOf(syntax);
+  // 소개 전용 문구는 dev 쪽(이 도구 옆)에 있다. 글과 예시 이름만 있고, 그림은 판의 예시와 README 짝으로 채운다
+  const landing = introMarkdown(readFileSync(join(root, 'tools', 'artifact', 'intro.md'), 'utf8'), {
+    examples,
+    readme: intro.text,
+  });
+  for (const warning of landing.warnings) console.warn(warning);
   const parts = {
     tag,
     banner: own.sourceBanner(tag),
     style: readFileSync(join(work, 'tools', 'guide', 'style.css'), 'utf8'),
-    intro: renderGuide(intro.text),
+    intro: renderGuide(landing.text),
+    readme: renderGuide(intro.text),
     syntax: renderGuide(syntax),
     usage: renderGuide(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8')),
-    examples: examplesOf(syntax),
+    examples,
     script: `${own.licenseComment()}\n${notices.attachNotice(page.outputFiles[0].text, notice)}`,
     licenseText: readFileSync(join(work, 'LICENSE'), 'utf8'),
     noticeText: notice.replace(/^\/\*!\n/, '').replace(/\n\*\/$/, ''),

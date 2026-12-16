@@ -26,3 +26,11 @@ export const IDS = {
 
 /** 입력을 기억하는 localStorage 열쇠. 저장소의 playground.html(mdv-playground)과 섞이지 않게 따로 둔다 */
 export const STORE_KEY = 'mdv-artifact-playground';
+
+/** 소개 쪽 단추의 data-act 값. 페이지를 합치는 쪽이 붙이고, 앱이 눌렀을 때 할 일을 고른다 */
+export const ACT = {
+  /** 그 틀의 예시를 플레이그라운드로 가져가 고쳐 본다 */
+  open: 'open',
+  /** 첫 그림의 원문을 펼치거나 접는다 */
+  source: 'source',
+} as const;

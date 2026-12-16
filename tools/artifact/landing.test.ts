@@ -2,31 +2,53 @@ import { Window } from 'happy-dom';
 import { afterAll, describe, expect, it } from 'vitest';
 import { LANDING_CSS, landing } from './landing.mts';
 
-/** README 앞부분을 가이드 빌드로 그린 것과 같은 꼴 (줄인 것) */
+/** 가이드 빌드가 그린 블록 자리와 같은 꼴 */
 const block = (id: string, source: string): string =>
   `<div class="mdv-block" data-mdv-id="${id}" data-mdv-source="${source}"><div class="mdv-source"><pre><code>${source}</code></pre></div><div class="mdv-fragments" hidden></div></div>`;
-const README = [
+
+/** 소개 문구(intro.md)에 판의 예시와 README 짝을 채워 그린 것 (introMarkdown → renderGuide → prefixIds) */
+const COPY = [
   '<h1 id="intro-h-1">Markdown Visual Blocks</h1>',
-  '<p><strong>Markdown 문서 안에서, 구조만 적어 도식과 화면 배치를 그립니다.</strong></p>',
-  '<blockquote><p>개발 중인 판입니다.</p></blockquote>',
-  '<h2 id="intro-h-2">무엇을 제공하나</h2>',
-  '<p>설명 문단</p>',
-  '<ul><li><strong>개념 도식</strong>: 상자와 화살표</li><li><strong>영역 배치</strong>: 칸 나누기</li></ul>',
-  block('b1', 'title: 한 문서 안에서\ncols\n  box 가'),
-  '<h2 id="intro-h-3">무엇이 좋아지나</h2>',
-  '<h3 id="intro-h-4">칸을 합친 표</h3>',
+  '<p>글로 적으면, 그림은 도구가 그립니다.</p>',
+  '<p>Markdown 코드 블록 하나에 적습니다.</p>',
+  '<h2 id="intro-h-2">첫 그림</h2>',
+  '<h3 id="intro-h-3">한 장 요약</h3>',
+  block('c1', 'title: 주문 서비스 한 장 요약\nrows\n  box 가\n  box 나'),
+  '<h2 id="intro-h-4">무엇을 그릴 수 있나</h2>',
+  '<h3 id="intro-h-5">흐름</h3>',
+  block('c2', 'a -&gt; b'),
+  '<h3 id="intro-h-6">표</h3>',
+  block('c3', 'table\n  | 가 |'),
+  '<h2 id="intro-h-7">전과 후</h2>',
+  '<p>칸을 합친 표.</p>',
   '<p><strong>전</strong>: HTML 로 적는다.</p>',
   '<pre><code class="language-html">&lt;table&gt;</code></pre>',
   '<p><strong>후</strong>: 보이는 모양대로 적는다.</p>',
-  block('b2', 'table\n  | 가 |'),
-  '<h3 id="intro-h-5">그 밖에 기대할 수 있는 것</h3>',
-  '<ul><li><strong>문서가 깨지지 않습니다.</strong> 코드 블록으로 남습니다.</li><li><strong>테마를 따릅니다.</strong> 밝고 어둡게.</li></ul>',
-  '<h2 id="intro-h-6">지원 대상</h2>',
-  '<table><thead><tr><th>대상</th><th>되는 것</th></tr></thead><tbody><tr><td>VS Code</td><td>가</td></tr><tr><td>명령줄</td><td>나</td></tr></tbody></table>',
-  '<ul><li>VS Code 의 <strong>자체 미리보기</strong>에는 그리지 않습니다.</li></ul>',
+  block('c4', 'table\n  | 가 |'),
+  '<h2 id="intro-h-8">원칙</h2>',
+  '<ul><li><strong>문서가 깨지지 않습니다.</strong> 코드 블록으로 남습니다.</li><li><strong>좌표를 적지 않습니다.</strong> 도구가 계산합니다.</li></ul>',
+  '<h2 id="intro-h-9">쓰는 곳</h2>',
+  '<p>편집기 확장이나 명령줄로 씁니다.</p>',
+  '<h2 id="intro-h-10">끝</h2>',
+  '<p>몇 줄 적어 보면 압니다.</p>',
 ].join('\n');
 
-const OPTIONS = { tag: '0.1.0-rc.1', install: '#usage-h-3' };
+/** 태그 README 의 앞부분을 그린 것. 라벨 띠, 알림, 쓰는 곳의 사실만 여기서 읽는다 */
+const README = [
+  '<h1 id="h-1">Markdown Visual Blocks</h1>',
+  '<p><strong>Markdown 문서 안에서 그립니다.</strong></p>',
+  '<blockquote><p>개발 중인 판입니다.</p></blockquote>',
+  '<h2 id="h-2">무엇을 제공하나</h2>',
+  '<ul><li><strong>개념 도식</strong>: 상자와 화살표</li><li><strong>영역 배치</strong>: 칸 나누기</li></ul>',
+  '<h2 id="h-3">지원 대상</h2>',
+  '<table><thead><tr><th>대상</th><th>되는 것</th><th>조건</th></tr></thead><tbody><tr><td>VS Code</td><td>가</td><td>1.90 이상</td></tr><tr><td>명령줄</td><td>나</td><td>Node.js 22 이상</td></tr></tbody></table>',
+].join('\n');
+
+const OPTIONS = {
+  tag: '0.1.0-rc.1',
+  install: '#usage-h-3',
+  readme: 'https://github.com/o/r/blob/0.1.0-rc.1/README.md',
+};
 const window = new Window();
 afterAll(() => window.happyDOM.close());
 /** 결과를 DOM 으로 읽는다 */
@@ -36,38 +58,48 @@ function read(html: string): HTMLElement {
   return root as unknown as HTMLElement;
 }
 const text = (el: Element | null | undefined): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-const out = read(landing(README, OPTIONS));
+const out = read(landing(COPY, README, OPTIONS));
+const CTA = ['바로 써 보기 #playground', '문법 가이드 #syntax', '설치 방법 #usage-h-3'];
+const links = (el: Element | null | undefined): string[] =>
+  [...(el?.querySelectorAll('.cta a') ?? [])].map((a) => `${text(a)} ${a.getAttribute('href')}`);
 
-describe('소개 쪽 첫 화면', () => {
-  it('이름은 작은 줄로, 한 줄 설명은 큰 제목으로 두고 id 를 지킨다', () => {
+describe('첫 화면', () => {
+  it('문구의 이름은 작은 줄로, 첫 문단은 큰 제목(쉼표 앞은 흐리게)으로, 둘째 문단은 부제로', () => {
     expect(text(out.querySelector('.hero .name'))).toBe('Markdown Visual Blocks');
     const h1 = out.querySelector('.hero h1');
     expect(h1?.id).toBe('intro-h-1');
-    expect(text(h1?.querySelector('.lead'))).toBe('Markdown 문서 안에서,');
-    expect(text(h1)).toBe('Markdown 문서 안에서, 구조만 적어 도식과 화면 배치를 그립니다.');
+    expect(text(h1?.querySelector('.lead'))).toBe('글로 적으면,');
+    expect(text(h1)).toBe('글로 적으면, 그림은 도구가 그립니다.');
+    expect(text(out.querySelector('.hero .sub'))).toBe('Markdown 코드 블록 하나에 적습니다.');
     expect(out.querySelectorAll('h1')).toHaveLength(1);
   });
 
-  it('제목 뒤에 바로 써 보기, 문법 가이드, 설치 방법 단추가 있다', () => {
-    const links = [...out.querySelectorAll('.hero .cta a')].map(
-      (a) => `${text(a)} ${a.getAttribute('href')}`,
-    );
-    expect(links).toEqual(['바로 써 보기 #playground', '문법 가이드 #syntax', '설치 방법 #usage-h-3']);
-  });
-
-  it('인용으로 적은 알림은 첫 화면의 작은 줄이 된다', () => {
+  it('단추 셋과 README 의 알림 한 줄', () => {
+    expect(links(out.querySelector('.hero'))).toEqual(CTA);
     expect(text(out.querySelector('.hero .note'))).toBe('개발 중인 판입니다.');
-    expect(out.querySelector('blockquote')).toBeNull();
   });
 
-  it('첫 예시 블록을 FIG. 01 틀로 옮기고, 캡션 오른쪽에 그 블록의 title 을 적는다', () => {
+  it('첫 그림은 FIG. 01 틀에 그림만 크게, 캡션에 title 과 원문 줄 수', () => {
     const fig = out.querySelector('.hero figure.fig');
-    expect(text(fig?.querySelector('figcaption'))).toBe('FIG. 01 한 문서 안에서');
-    expect(fig?.querySelector('.mdv-block')?.getAttribute('data-mdv-id')).toBe('b1');
-    expect(out.querySelectorAll('[data-mdv-id="b1"]')).toHaveLength(1);
+    expect(text(fig?.querySelector('figcaption'))).toBe('FIG. 01 주문 서비스 한 장 요약 · 원문 4줄');
+    expect(fig?.querySelector('.mdv-block')?.getAttribute('data-mdv-id')).toBe('c1');
+    expect(fig?.classList.contains('show-source')).toBe(false);
   });
 
-  it('라벨 띠: 그리는 것(첫 굵은 글 목록), 쓰는 곳(지원 표의 첫 칸), 판', () => {
+  it('첫 그림 아래에 원문 보기(접힘)와 직접 고쳐 보기 단추', () => {
+    const fig = out.querySelector('.hero figure.fig');
+    const reveal = fig?.querySelector('button[data-act="source"]');
+    expect(text(reveal)).toBe('원문 보기');
+    expect(reveal?.getAttribute('aria-expanded')).toBe('false');
+    expect(text(fig?.querySelector('button[data-act="open"]'))).toBe('직접 고쳐 보기');
+  });
+
+  it('구역 이름(첫 그림, 끝)과 캡션 제목은 페이지에 남기지 않는다', () => {
+    const headings = [...out.querySelectorAll('h2, h3')].map((h) => text(h));
+    expect(headings).toEqual(['무엇을 그릴 수 있나', '전과 후', '원칙', '쓰는 곳']);
+  });
+
+  it('라벨 띠: 그리는 것과 쓰는 곳은 README 에서, 판은 태그', () => {
     const specs = [...out.querySelectorAll('.hero .specs > div')].map(
       (d) => `${text(d.querySelector('dt'))}=${text(d.querySelector('dd'))}`,
     );
@@ -75,51 +107,73 @@ describe('소개 쪽 첫 화면', () => {
   });
 });
 
-describe('소개 쪽 본문', () => {
-  it('전, 후 짝은 FIG. 02A 와 02B 로 나란히 놓고 화살표로 잇는다', () => {
-    const pair = out.querySelector('.ba');
-    const figs = [...(pair?.querySelectorAll(':scope > figure.fig') ?? [])];
-    expect(figs.map((f) => text(f.querySelector('figcaption')))).toEqual([
-      'FIG. 02A · 전 칸을 합친 표',
-      'FIG. 02B · 후 칸을 합친 표',
+describe('본문', () => {
+  it('무엇을 그릴 수 있나: 예시마다 FIG 칸, 누르면 플레이그라운드로', () => {
+    const cards = [...out.querySelectorAll('.gallery > figure.fig.card')];
+    expect(cards.map((c) => text(c.querySelector('figcaption')))).toEqual([
+      'FIG. 02 · 흐름 원문 1줄 →',
+      'FIG. 03 · 표 원문 2줄 →',
     ]);
+    expect(cards.map((c) => c.getAttribute('data-act'))).toEqual(['open', 'open']);
+    expect(cards[0]?.querySelector('button[data-act="open"]')?.getAttribute('aria-label')).toBe(
+      '흐름 예시를 플레이그라운드에서 고쳐 보기',
+    );
+    expect(cards[1]?.querySelector('.mdv-block')?.getAttribute('data-mdv-id')).toBe('c3');
+  });
+
+  it('전과 후: README 짝을 갤러리 다음 번호의 A, B 로 나란히', () => {
+    const figs = [...out.querySelectorAll('.ba > figure.fig')];
+    expect(figs.map((f) => text(f.querySelector('figcaption')))).toEqual(['FIG. 04A · 전', 'FIG. 04B · 후']);
     expect(figs[0]?.querySelector('pre code.language-html')).not.toBeNull();
-    expect(text(figs[0]?.querySelector('p'))).toBe('전: HTML 로 적는다.');
-    expect(figs[1]?.querySelector('.mdv-block')?.getAttribute('data-mdv-id')).toBe('b2');
-    expect(pair?.querySelector('.arrow')).not.toBeNull();
+    expect(figs[1]?.querySelector('.mdv-block')?.getAttribute('data-mdv-id')).toBe('c4');
+    expect(text(out.querySelector('.ba')?.previousElementSibling)).toBe('칸을 합친 표.');
   });
 
-  it('항목마다 굵은 글로 시작하는 목록은 칸(points)으로, 굵은 글 뒤의 쌍점은 뗀다', () => {
-    const lists = [...out.querySelectorAll('ul.points')];
-    expect(lists).toHaveLength(2);
-    expect(text(lists[0]?.querySelector('li'))).toBe('개념 도식 상자와 화살표');
-    expect(out.querySelectorAll('ul:not(.points)')).toHaveLength(1);
+  it('원칙: 굵은 글로 시작하는 목록은 칸으로', () => {
+    const points = out.querySelector('ul.points');
+    expect(text(points?.querySelector('li strong'))).toBe('문서가 깨지지 않습니다.');
+    expect(points?.children).toHaveLength(2);
   });
 
-  it('제목과 본문 순서는 README 그대로다', () => {
-    const order = [...out.querySelectorAll('h2, h3')].map((h) => text(h));
-    expect(order).toEqual([
-      '무엇을 제공하나',
-      '무엇이 좋아지나',
-      '칸을 합친 표',
-      '그 밖에 기대할 수 있는 것',
-      '지원 대상',
-    ]);
+  it('쓰는 곳: 문구 뒤에 README 지원 표의 대상과 조건, 그리고 사용 가이드의 설치로', () => {
+    const uses = [...out.querySelectorAll('.uses > div')].map(
+      (d) => `${text(d.querySelector('dt'))}=${text(d.querySelector('dd'))}`,
+    );
+    expect(uses).toEqual(['VS Code=1.90 이상', '명령줄=Node.js 22 이상']);
+    const more = out.querySelector('.uses + p.more a');
+    expect(`${text(more)} ${more?.getAttribute('href')}`).toBe('설치와 조건 자세히 → #usage-h-3');
+  });
+
+  it('끝: 큰 문장, 단추 셋, README 전체로 가는 링크', () => {
+    const closing = out.querySelector('.closing');
+    expect(text(closing?.querySelector('p.big'))).toBe('몇 줄 적어 보면 압니다.');
+    expect(links(closing)).toEqual(CTA);
+    const readme = closing?.querySelector('a.readme');
+    expect(readme?.getAttribute('href')).toBe(OPTIONS.readme);
+    expect(text(readme)).toBe('README 전체 보기 ↗');
   });
 });
 
-describe('README 모양이 달라졌을 때', () => {
-  it('찾지 못한 부분은 평범한 문서 모양으로 두고 멈추지 않는다', () => {
+describe('문구나 README 모양이 달라졌을 때', () => {
+  it('이름(h1)이 없으면 손대지 않는다', () => {
     const source = '<h2 id="intro-h-1">가</h2><p>나</p><ul><li>다</li></ul>';
-    expect(landing(source, OPTIONS)).toBe(source);
+    expect(landing(source, README, OPTIONS)).toBe(source);
   });
 
-  it('제목만 있고 예시나 표가 없으면 첫 화면은 글과 단추만', () => {
-    const bare = read(landing('<h1 id="intro-h-1">이름</h1><p>설명 한 줄</p><h2>가</h2>', OPTIONS));
+  it('첫 그림 구역이 없으면 첫 화면은 글과 단추만', () => {
+    const bare = read(landing('<h1 id="intro-h-1">이름</h1><p>설명 한 줄</p>', README, OPTIONS));
     expect(text(bare.querySelector('.hero h1'))).toBe('설명 한 줄');
     expect(bare.querySelector('.hero figure')).toBeNull();
-    expect(bare.querySelector('.hero .specs dd')?.textContent).toBe('0.1.0-rc.1');
-    expect(bare.querySelectorAll('.hero .cta a')).toHaveLength(3);
+    expect(bare.querySelector('.hero .sub')).toBeNull();
+    expect(links(bare.querySelector('.hero'))).toEqual(CTA);
+  });
+
+  it('README 에 목록과 표가 없으면 라벨 띠는 판만, 쓰는 곳은 문구와 링크만', () => {
+    const plain = read(landing(COPY, '<h1>이름</h1><p>글</p>', OPTIONS));
+    expect([...plain.querySelectorAll('.specs dt')].map((d) => text(d))).toEqual(['판']);
+    expect(plain.querySelector('.uses')).toBeNull();
+    expect(plain.querySelector('.hero .note')).toBeNull();
+    expect(text(plain.querySelector('p.more a'))).toBe('설치와 조건 자세히 →');
   });
 });
 
@@ -128,18 +182,38 @@ describe('소개 쪽 모양', () => {
     const at = LANDING_CSS.indexOf(`${selector} {`);
     return at < 0 ? '' : LANDING_CSS.slice(at, LANDING_CSS.indexOf('}', at));
   };
+  const narrow = LANDING_CSS.slice(LANDING_CSS.indexOf('@media (max-width: 900px)'));
+
+  it('첫 그림의 원문은 원문 보기를 눌렀을 때만, 갤러리 칸의 원문은 보이지 않는다', () => {
+    // 가이드 style.css 가 .doc .mdv-block .mdv-source 를 display: block !important 로 둔다. 더 구체적인 !important 라야 이긴다
+    expect(rule('.doc.landing .hero .fig:not(.show-source) .mdv-block .mdv-source')).toMatch(
+      /display: none !important/,
+    );
+    expect(rule('.doc.landing .gallery .mdv-block .mdv-source')).toMatch(/display: none !important/);
+  });
+
+  it('갤러리 칸은 400px 보다 좁아지지 않는다 (엔진은 800px 캔버스에 그려 줄이므로, 더 좁으면 글자가 절반 아래로 작아진다)', () => {
+    const min = /minmax\((\d+)px, 1fr\)/.exec(rule('.landing .gallery'))?.[1];
+    expect(Number(min)).toBeGreaterThanOrEqual(400);
+  });
+
+  it('첫 그림의 원문을 펼쳐도 왼쪽 글은 위에 남는다 (가운데 맞춤이면 틀이 길어질 때 화면 밖으로 내려간다)', () => {
+    expect(rule('.landing .hero:has(.fig.show-source)')).toMatch(/align-items: start/);
+  });
 
   it('FIG 틀 안의 블록은 틀 너비로 늘인다 (가이드의 align-items: start 를 물려받으면 그림이 제 크기로 틀을 넘는다)', () => {
     expect(rule('.doc.landing .fig .mdv-block')).toMatch(/align-items: stretch/);
   });
 
+  it('좁은 화면에서 갤러리는 한 줄에 한 칸 (칸의 최소 너비가 화면을 넘지 않게)', () => {
+    expect(narrow).toMatch(/\.landing \.gallery \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  });
+
   it('좁은 화면에서 넓은 표는 표 안에서만 옆으로 밀린다', () => {
-    const narrow = LANDING_CSS.slice(LANDING_CSS.indexOf('@media (max-width: 900px)'));
     expect(narrow).toMatch(/\.landing table \{[^}]*display: block[^}]*overflow-x: auto/);
   });
 
   it('좁은 화면에서 라벨 띠는 세로로 쌓는다 (옆으로 접히면 칸 사이 세로줄이 엉뚱한 데 남는다)', () => {
-    const narrow = LANDING_CSS.slice(LANDING_CSS.indexOf('@media (max-width: 900px)'));
     expect(narrow).toMatch(/\.landing \.specs \{[^}]*flex-direction: column/);
   });
 

@@ -11,13 +11,22 @@ const BLOCK =
   '<div class="mdv-source"><pre><code>box 가</code></pre></div><div class="mdv-fragments" hidden></div></div>';
 
 /** 소개 쪽의 예시 블록 (가이드의 블록과 id 가 다르다) */
-const INTRO_BLOCK = BLOCK.replace('data-mdv-id="b1"', 'data-mdv-id="i1"');
+const introBlock = (id: string, source: string): string =>
+  BLOCK.replace('data-mdv-id="b1"', `data-mdv-id="${id}"`).replaceAll('box 가', source);
+/** 소개 문구에 판의 그림을 채워 그린 꼴: 첫 그림, 갤러리 칸 하나, 전/후 짝 */
+const INTRO =
+  '<h1>이름</h1><p>한 줄</p>' +
+  `<h2>첫 그림</h2><h3>한 장</h3>${introBlock('i1', 'box 첫 그림')}` +
+  `<h2>무엇을 그릴 수 있나</h2><h3>흐름</h3>${introBlock('i2', 'box 흐름')}` +
+  '<h2>전과 후</h2><p><strong>전</strong>: 가</p><pre><code>x</code></pre>' +
+  `<p><strong>후</strong>: 나</p>${introBlock('i3', 'box 후')}`;
 
 const PARTS: PageParts = {
   tag: '0.1.0-rc.1',
   banner: '',
   style: '',
-  intro: { body: `<h1>이름</h1><p>한 줄</p>${INTRO_BLOCK}`, headings: [] },
+  intro: { body: INTRO, headings: [] },
+  readme: { body: '<h1>이름</h1>', headings: [] },
   syntax: { body: `<h2 id="h-2">가</h2>${BLOCK}`, headings: [{ level: 2, text: '가', id: 'h-2' }] },
   usage: { body: '<h2 id="h-1">쓰기</h2>', headings: [{ level: 2, text: '쓰기', id: 'h-1' }] },
   examples: [{ label: '첫 예제', source: 'box 첫' }],
@@ -110,10 +119,41 @@ describe('그리기', () => {
     expect($('syntax').querySelector('.mdv-view')).not.toBeNull();
   });
 
-  it('처음 보이는 소개 쪽의 예시도 그리고, 직접 고쳐 보기를 붙인다', () => {
+  it('처음 보이는 소개 쪽의 예시도 그리고, 자기 단추가 없는 블록(전/후의 후)에만 직접 고쳐 보기를 붙인다', () => {
     start();
-    expect($('intro').querySelector('.mdv-view')).not.toBeNull();
-    expect($('intro').querySelectorAll('.try')).toHaveLength(1);
+    expect($('intro').querySelectorAll('.mdv-view')).toHaveLength(3);
+    const tries = [...$('intro').querySelectorAll('.try')];
+    expect(tries.map((t) => t.closest<HTMLElement>('.mdv-block')?.dataset.mdvId)).toEqual(['i3']);
+  });
+
+  it('갤러리 칸을 누르면 그 예시를 플레이그라운드에서 연다', () => {
+    start();
+    ($('intro').querySelector('.card .fig-body') as HTMLElement).click();
+    expect(input().value).toBe('box 흐름');
+    expect(location.hash).toBe('#playground');
+    expect(visible()).toEqual(['playground']);
+  });
+
+  it('첫 그림의 직접 고쳐 보기는 그 예시를 플레이그라운드에서 연다', () => {
+    start();
+    ($('intro').querySelector('.hero [data-act="open"]') as HTMLElement).click();
+    expect(input().value).toBe('box 첫 그림');
+    expect(visible()).toEqual(['playground']);
+  });
+
+  it('첫 그림의 원문 보기는 원문을 펼치고 다시 접는다', () => {
+    start();
+    const fig = $('intro').querySelector('.hero .fig') as HTMLElement;
+    const button = fig.querySelector('[data-act="source"]') as HTMLElement;
+    button.click();
+    expect(fig.classList.contains('show-source')).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.textContent).toBe('원문 접기');
+    button.click();
+    expect(fig.classList.contains('show-source')).toBe(false);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.textContent).toBe('원문 보기');
+    expect(visible()).toEqual(['intro']);
   });
 
   it('직접 고쳐 보기: 같은 페이지 안에서 플레이그라운드로 그 예제를 연다', () => {

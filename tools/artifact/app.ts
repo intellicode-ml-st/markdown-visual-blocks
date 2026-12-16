@@ -17,7 +17,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
-import { IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
+import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
 interface Example {
   label: string;
@@ -120,6 +120,8 @@ export function startApp(doc: Document): () => void {
     for (const block of section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)) {
       const source = block.querySelector('.mdv-source');
       if (!source || source.querySelector('.try')) continue;
+      // 소개 쪽의 첫 그림과 갤러리 칸은 틀에 자기 단추가 있다
+      if (block.closest('figure')?.querySelector(`[data-act="${ACT.open}"]`)) continue;
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'try';
@@ -129,6 +131,24 @@ export function startApp(doc: Document): () => void {
         navigate('playground');
       });
       source.appendChild(button);
+    }
+  }
+
+  /** 소개 쪽 틀의 단추: 예시를 플레이그라운드로 가져가거나(open), 첫 그림의 원문을 펼치고 접는다(source) */
+  function act(event: Event): void {
+    const target = (event.target as Element | null)?.closest?.('[data-act]');
+    const fig = target?.closest('figure');
+    const block = fig?.querySelector<HTMLElement>(BLOCK_SELECTOR);
+    if (!target || !fig || !block) return;
+    const what = target.getAttribute('data-act');
+    if (what === ACT.open) {
+      load(block.dataset.mdvSource ?? '');
+      navigate('playground');
+    } else if (what === ACT.source) {
+      const open = fig.classList.toggle('show-source');
+      target.setAttribute('aria-expanded', String(open));
+      target.textContent = open ? '원문 접기' : '원문 보기';
+      refitAll(doc);
     }
   }
 
@@ -216,8 +236,10 @@ export function startApp(doc: Document): () => void {
   });
 
   const refit = (): void => refitAll(doc);
+  const intro = $('intro');
   win.addEventListener('hashchange', route);
   win.addEventListener('resize', refit);
+  intro.addEventListener('click', act);
   input.value = initial();
   route();
   draw();
@@ -225,6 +247,7 @@ export function startApp(doc: Document): () => void {
   return () => {
     win.removeEventListener('hashchange', route);
     win.removeEventListener('resize', refit);
+    intro.removeEventListener('click', act);
     win.clearTimeout(timer);
   };
 }

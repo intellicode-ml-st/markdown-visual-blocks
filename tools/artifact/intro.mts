@@ -44,3 +44,76 @@ export function absoluteLinks(html: string, tag: string): string {
     return page ? `href="#${page[1]}"` : `href="${REPO_URL}/blob/${tag}/${file}"`;
   });
 }
+
+/** 소개 전용 문구(tools/artifact/intro.md)의 구역 이름. landing.mts 가 이 이름으로 구역을 알아본다 */
+export const SECTIONS = {
+  hero: '첫 그림',
+  gallery: '무엇을 그릴 수 있나',
+  pair: '전과 후',
+  points: '원칙',
+  uses: '쓰는 곳',
+  end: '끝',
+} as const;
+const KNOWN: readonly string[] = Object.values(SECTIONS);
+/** 예시 목록의 항목: - **캡션** 예시 이름 */
+const FIGURE_ITEM = /^- \*\*(.+?)\*\*\s+(.+?)\s*$/;
+
+/** README 의 **전**: … 과 그 예시, **후**: … 와 그 예시. 없으면 null */
+function pairOf(readme: string): string | null {
+  const lines = readme.split('\n');
+  const fenceAfter = (from: number): [number, number] | null => {
+    const open = lines.findIndex((line, i) => i > from && /^```/.test(line));
+    const close = open < 0 ? -1 : lines.findIndex((line, i) => i > open && /^```\s*$/.test(line));
+    return close < 0 ? null : [open, close];
+  };
+  const before = lines.findIndex((line) => line.startsWith('**전**'));
+  const first = before < 0 ? null : fenceAfter(before);
+  if (!first) return null;
+  const after = lines.findIndex((line, i) => i > first[1] && line.trim() !== '');
+  if (!lines[after]?.startsWith('**후**')) return null;
+  const second = fenceAfter(after);
+  return second ? lines.slice(before, second[1] + 1).join('\n') : null;
+}
+
+/**
+ * 소개 전용 문구에 판의 그림을 채운다. 문구 파일에는 글과 예시 이름만 있고, 그림은 전부 판(태그)에서 온다:
+ * 첫 그림과 무엇을 그릴 수 있나의 항목은 문법 가이드의 예시로, 전과 후는 README 의 짝으로.
+ * 블록 id 는 그릴 때마다 1부터 매기므로, 따로 그려 붙이지 않고 Markdown 하나로 합쳐 한 번에 그리게 한다.
+ */
+export function introMarkdown(
+  copy: string,
+  from: { examples: readonly { label: string; source: string }[]; readme: string },
+): { text: string; warnings: string[] } {
+  const warnings: string[] = [];
+  const out: string[] = [];
+  const parts = copy.split(/^(?=## )/m);
+  for (const part of parts) {
+    const name = /^## (.+?)\s*$/m.exec(part.split('\n')[0] ?? '')?.[1];
+    if (name === undefined) {
+      out.push(part);
+      continue;
+    }
+    if (!KNOWN.includes(name))
+      warnings.push(
+        `소개 문구의 구역 이름이 정해진 것(${KNOWN.join(', ')})이 아니라 평범한 구역으로 둔다: ${name}`,
+      );
+    if (name === SECTIONS.hero || name === SECTIONS.gallery) {
+      const lines = part.split('\n').flatMap((line) => {
+        const item = FIGURE_ITEM.exec(line);
+        if (!item) return [line];
+        const example = from.examples.find((e) => e.label === item[2]);
+        if (!example) {
+          warnings.push(`소개 문구의 예시를 판의 문법 가이드에서 찾지 못해 뺐다: ${item[2]}`);
+          return [];
+        }
+        return [`### ${item[1]}`, '', '```mdv', example.source, '```', ''];
+      });
+      out.push(lines.join('\n'));
+    } else if (name === SECTIONS.pair) {
+      const pair = pairOf(from.readme);
+      if (pair) out.push(`${part.trimEnd()}\n\n${pair}\n\n`);
+      else warnings.push('README 에서 **전**/**후** 짝을 찾지 못해 소개의 전과 후 구역을 뺐다');
+    } else out.push(part);
+  }
+  return { text: out.join(''), warnings };
+}

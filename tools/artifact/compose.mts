@@ -34,8 +34,10 @@ export interface PageParts {
   banner: string;
   /** 가이드의 style.css */
   style: string;
-  /** 태그 README 의 앞부분을 그린 것 (intro.mts 의 introSource) */
+  /** 소개 전용 문구(tools/artifact/intro.md)에 판의 그림을 채워 그린 것 (intro.mts 의 introMarkdown) */
   intro: GuidePart;
+  /** 태그 README 의 앞부분을 그린 것 (intro.mts 의 introSource). 소개 쪽은 여기서 사실(그리는 것, 쓰는 곳, 알림)만 읽는다 */
+  readme: GuidePart;
   syntax: GuidePart;
   usage: GuidePart;
   /** 플레이그라운드의 예제 목록 */
@@ -173,12 +175,16 @@ function guideSection(page: 'syntax' | 'usage', part: GuidePart): string {
 </section>`;
 }
 
-/** 소개 쪽. README 앞부분을 편집 디자인풍 첫 화면과 본문으로 (landing.mts) */
+/** 소개 쪽. 소개 전용 문구와 판의 그림을 랜딩 페이지로 (landing.mts). README 에서는 사실만 읽는다 */
 function introSection(parts: PageParts): string {
   const body = absoluteLinks(prefixIds(parts.intro, 'intro').body, parts.tag);
   const install = prefixIds(parts.usage, 'usage').headings.find((h) => h.text.includes('설치'));
   return `<section id="intro">
-<main class="doc landing">${landing(body, { tag: parts.tag, install: `#${install?.id ?? 'usage'}` })}</main>
+<main class="doc landing">${landing(body, parts.readme.body, {
+    tag: parts.tag,
+    install: `#${install?.id ?? 'usage'}`,
+    readme: `${REPO_URL}/blob/${parts.tag}/README.md`,
+  })}</main>
 </section>`;
 }
 

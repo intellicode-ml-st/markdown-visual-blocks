@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { absoluteLinks, introSource } from './intro.mts';
+import { examplesOf } from './compose.mts';
+import { absoluteLinks, introMarkdown, introSource } from './intro.mts';
 
 const EXAMPLE =
   '````markdown\n```mdv\nbox 가\n```\n````\n\n![위 블록이 그려진 모습](examples/images/a.svg)\n';
@@ -65,5 +67,96 @@ describe('소개 쪽 링크', () => {
   it('바깥 주소와 쪽 안 링크는 그대로 둔다', () => {
     const html = '<a href="https://example.test/x">x</a><a href="#h-1">y</a><a href="mailto:a@b.c">z</a>';
     expect(absoluteLinks(html, tag)).toBe(html);
+  });
+});
+
+describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 합치기', () => {
+  const EXAMPLES = [
+    { label: '9. 연결선', source: 'a -> b' },
+    { label: '표: table', source: 'table\n  | 가 |' },
+  ];
+  const README = [
+    '# 이름',
+    '',
+    '## 무엇이 좋아지나',
+    '',
+    '**전**: HTML 로 적는다.',
+    '',
+    '```html',
+    '<table></table>',
+    '```',
+    '',
+    '**후**: 보이는 모양대로',
+    '적는다.',
+    '',
+    '```mdv',
+    'table',
+    '  | 가 |',
+    '```',
+    '',
+    '### 그 밖에',
+  ].join('\n');
+  const merge = (copy: string) => introMarkdown(copy, { examples: EXAMPLES, readme: README });
+
+  it('예시 목록의 항목 (**캡션** 예시 이름) 을 캡션 제목과 판의 mdv 블록으로 바꾼다', () => {
+    const { text, warnings } = merge(
+      '# 이름\n\n## 무엇을 그릴 수 있나\n\n- **흐름** 9. 연결선\n- **표** 표: table\n',
+    );
+    expect(text).toContain('### 흐름\n\n```mdv\na -> b\n```');
+    expect(text).toContain('### 표\n\n```mdv\ntable\n  | 가 |\n```');
+    expect(text).not.toContain('- **흐름**');
+    expect(warnings).toEqual([]);
+  });
+
+  it('첫 그림 구역도 같은 방식으로 판의 예시를 가져온다', () => {
+    const { text } = merge('# 이름\n\n## 첫 그림\n\n- **한 장** 9. 연결선\n');
+    expect(text).toContain('## 첫 그림\n\n### 한 장\n\n```mdv\na -> b\n```');
+  });
+
+  it('판에 없는 예시 이름은 빼고 경고한다', () => {
+    const { text, warnings } = merge(
+      '## 무엇을 그릴 수 있나\n\n- **흐름** 9. 연결선\n- **없음** 99. 없는 예시\n',
+    );
+    expect(text).not.toContain('없음');
+    expect(warnings).toEqual(['소개 문구의 예시를 판의 문법 가이드에서 찾지 못해 뺐다: 99. 없는 예시']);
+  });
+
+  it('전과 후 구역 뒤에는 README 의 전/후 짝을 그대로 붙인다 (그림은 판에서 온다)', () => {
+    const { text } = merge('## 전과 후\n\n칸을 합친 표.\n\n## 원칙\n\n- **가.** 나\n');
+    const pair = text.slice(text.indexOf('## 전과 후'), text.indexOf('## 원칙'));
+    expect(pair).toContain('칸을 합친 표.');
+    expect(pair).toContain('**전**: HTML 로 적는다.\n\n```html\n<table></table>\n```');
+    expect(pair).toContain('**후**: 보이는 모양대로\n적는다.\n\n```mdv\ntable\n  | 가 |\n```');
+    expect(pair).not.toContain('그 밖에');
+  });
+
+  it('README 에 전/후 짝이 없으면 전과 후 구역을 빼고 경고한다', () => {
+    const { text, warnings } = introMarkdown('## 전과 후\n\n글.\n\n## 끝\n\n마무리.\n', {
+      examples: EXAMPLES,
+      readme: '# 이름\n\n글만 있다.\n',
+    });
+    expect(text).not.toContain('전과 후');
+    expect(text).toContain('## 끝\n\n마무리.');
+    expect(warnings).toEqual(['README 에서 **전**/**후** 짝을 찾지 못해 소개의 전과 후 구역을 뺐다']);
+  });
+
+  it('모르는 구역 이름은 경고하고 그대로 둔다', () => {
+    const { text, warnings } = merge('## 원칙들\n\n글.\n');
+    expect(text).toContain('## 원칙들\n\n글.');
+    expect(warnings).toEqual([
+      '소개 문구의 구역 이름이 정해진 것(첫 그림, 무엇을 그릴 수 있나, 전과 후, 원칙, 쓰는 곳, 끝)이 아니라 평범한 구역으로 둔다: 원칙들',
+    ]);
+  });
+});
+
+describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
+  const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+  it('정해진 구역만 쓰고, 예시 이름은 지금의 문법 가이드에, 전/후 짝은 지금의 README 에 있다', () => {
+    const { warnings } = introMarkdown(read('./intro.md'), {
+      examples: examplesOf(read('../../docs/guide/syntax.md')),
+      readme: introSource(read('../../README.md')).text,
+    });
+    expect(warnings).toEqual([]);
   });
 });
