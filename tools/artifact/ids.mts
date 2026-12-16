@@ -22,6 +22,8 @@ export const IDS = {
   result: 'pg-result',
   resultText: 'pg-result-text',
   resultCopy: 'pg-result-copy',
+  /** 소개 첫 그림의 단계 목록(JSON) */
+  heroSteps: 'hero-steps',
 } as const;
 
 /** 입력을 기억하는 localStorage 열쇠. 저장소의 playground.html(mdv-playground)과 섞이지 않게 따로 둔다 */
@@ -33,4 +35,6 @@ export const ACT = {
   open: 'open',
   /** 첫 그림의 원문을 펼치거나 접는다 */
   source: 'source',
+  /** 첫 그림의 타이핑을 처음부터 다시 친다 */
+  replay: 'replay',
 } as const;
