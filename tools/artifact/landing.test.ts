@@ -190,13 +190,20 @@ describe('첫 그림 타이핑 틀', () => {
     );
     expect(fig?.querySelectorAll('.stage > .preview > .mdv-block')).toHaveLength(1);
     expect(text(fig?.querySelector('figcaption'))).toBe('FIG. 01 주문 서비스 한 장 요약 · 원문 4줄');
+    expect(text(fig?.querySelector('figcaption .fig-about'))).toBe('주문 서비스 한 장 요약 · 원문 4줄');
   });
 
-  it('typing 틀에는 원문 보기가 없고 다시 보기는 숨어 있다', () => {
+  it('typing 틀에는 원문 보기와 다시 보기가 없고, 빈 사례 단추 자리와 숨은 일시 정지가 있다', () => {
     expect(fig?.querySelector('[data-act="source"]')).toBeNull();
-    const replay = fig?.querySelector('button[data-act="replay"]');
-    expect(text(replay)).toBe('다시 보기');
-    expect(replay?.hasAttribute('hidden')).toBe(true);
+    expect(fig?.querySelector('[data-act="replay"]')).toBeNull();
+    const cases = fig?.querySelector('.fig-actions > .cases');
+    expect(cases?.getAttribute('role')).toBe('group');
+    expect(cases?.getAttribute('aria-label')).toBe('사례');
+    expect(cases?.children).toHaveLength(0);
+    const pause = fig?.querySelector('button[data-act="pause"]');
+    expect(text(pause)).toBe('일시 정지');
+    expect(pause?.hasAttribute('hidden')).toBe(true);
+    expect(pause?.getAttribute('aria-pressed')).toBe('false');
     expect(text(fig?.querySelector('button[data-act="open"]'))).toBe('직접 고쳐 보기');
   });
 
@@ -250,10 +257,12 @@ describe('소개 쪽 모양', () => {
     expect(rule('.landing .hero:has(.fig.typing)')).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
   });
 
-  it('편집기와 미리보기는 2:3, 편집기 높이는 미리보기가 정한다 (글이 길어도 틀이 늘지 않게)', () => {
+  it('편집기와 미리보기는 2:3, 틀 높이는 420px 로 고정 (사례마다, 치는 동안 그림 크기가 달라도 들썩이지 않게)', () => {
     expect(rule('.landing .fig.typing .stage')).toMatch(
       /grid-template-columns: minmax\(0, 2fr\) minmax\(0, 3fr\)/,
     );
+    expect(rule('.landing .fig.typing .stage')).toMatch(/height: 420px/);
+    expect(rule('.landing .fig.typing .preview')).toMatch(/overflow: hidden/);
     expect(rule('.landing .fig.typing .editor')).toMatch(/position: relative/);
     expect(rule('.doc.landing .fig.typing .editor pre')).toMatch(/position: absolute[^}]*overflow: auto/);
   });
@@ -261,6 +270,13 @@ describe('소개 쪽 모양', () => {
   it('좁은 화면에서 편집기와 미리보기를 위아래로', () => {
     expect(narrow).toMatch(/\.landing \.fig\.typing \.stage \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
     expect(narrow).toMatch(/\.landing \.fig\.typing \.editor \{[^}]*height: 14em/);
+    expect(narrow).toMatch(/\.landing \.fig\.typing \.stage \{[^}]*height: auto/);
+    expect(narrow).toMatch(/\.landing \.fig\.typing \.preview \{[^}]*height: 300px/);
+  });
+
+  it('사례 단추는 여러 줄로 감기고, 지금 사례는 눌린 모양', () => {
+    expect(rule('.landing .fig-actions .cases')).toMatch(/flex-wrap: wrap/);
+    expect(rule('.landing .fig-actions .cases button[aria-pressed="true"]')).not.toBe('');
   });
 
   it('움직임 줄이기에서 커서가 깜빡이지 않는다', () => {

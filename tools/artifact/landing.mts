@@ -190,7 +190,7 @@ function makeHero(
     const source = sourceOf(lead.block);
     const title = /^title:\s*(.+)$/m.exec(source)?.[1]?.trim();
     const about = `${title ? `${esc(title)} · ` : ''}원문 ${lineCount(source)}줄`;
-    const caption = `<span><b>FIG. 01</b></span>\n<span>${about}</span>`;
+    const caption = `<span><b>FIG. 01</b></span>\n<span class="fig-about">${about}</span>`;
     const open = `<button type="button" data-act="${ACT.open}">직접 고쳐 보기</button>`;
     if (options.typing) {
       // 스크립트 없이도, 움직임을 줄여도 끝 그림과 끝 원문이 보이게 미리 채운다. 편집기는 미리보기 블록과 같은
@@ -204,7 +204,8 @@ function makeHero(
       body.querySelector('.preview')?.appendChild(lead.block);
       fig.insertAdjacentHTML(
         'beforeend',
-        `<div class="fig-actions"><button type="button" data-act="${ACT.replay}" hidden>다시 보기</button>${open}</div>`,
+        '<div class="fig-actions"><div class="cases" role="group" aria-label="사례"></div>' +
+          `<button type="button" data-act="${ACT.pause}" aria-pressed="false" hidden>일시 정지</button>${open}</div>`,
       );
       hero.appendChild(fig);
     } else {
@@ -353,17 +354,21 @@ export const LANDING_CSS = `
 .doc.landing .hero .fig:not(.show-source) .mdv-block .mdv-source { display: none !important; }
 /* 원문을 펼치면 틀이 길어진다. 가운데 맞춤이면 왼쪽 글이 따라 내려가 화면 밖으로 나간다 */
 .landing .hero:has(.fig.show-source) { align-items: start; }
-/* 타이핑 틀: 글은 위, 편집기와 미리보기는 아래 전체 폭. 편집기 칸은 제 높이가 없고 미리보기(16:9)가 줄 높이를 정한다 */
+/* 타이핑 틀: 글은 위, 편집기와 미리보기는 아래 전체 폭. 틀 높이를 고정해 사례마다, 치는 동안 그림 크기가 달라도
+   페이지가 들썩이지 않게 한다. 그림이 칸보다 크면 app 이 칸에 맞춰 줄인다 */
 .landing .hero:has(.fig.typing) { grid-template-columns: minmax(0, 1fr); }
 .landing .fig.typing .fig-body { padding: 0; }
-.landing .fig.typing .stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.landing .fig.typing .stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); height: 420px; }
 .landing .fig.typing .editor { position: relative; border-right: 1px solid var(--rule); background: var(--sheet); }
 .doc.landing .fig.typing .editor pre {
   position: absolute; inset: 0; margin: 0; padding: 18px; overflow: auto; border: 0; border-radius: 0; background: none;
   font: 13px/1.7 var(--mono); color: var(--ink); white-space: pre;
 }
 .doc.landing .fig.typing .editor code { font: inherit; background: none; padding: 0; }
-.landing .fig.typing .preview { padding: 18px; min-width: 0; }
+.landing .fig.typing .preview {
+  padding: 18px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center;
+}
+.landing .fig.typing .preview > .fit { width: 100%; transform-origin: top center; }
 .landing .caret {
   display: inline-block; width: 2px; height: 1.15em; margin: 0 -1px; vertical-align: text-bottom;
   background: var(--warm); animation: mdv-caret 1s steps(1) infinite;
@@ -373,6 +378,9 @@ export const LANDING_CSS = `
   .landing .caret { animation: none; }
 }
 .landing .fig-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--rule); }
+.landing .fig-actions .cases { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.landing .fig-actions .cases button { min-height: 0; padding: 4px 10px; font-size: 12px; color: var(--dim); }
+.landing .fig-actions .cases button[aria-pressed="true"] { color: var(--ink); border-color: var(--warm); }
 .landing .fig button {
   font: 500 12px/1 var(--mono); letter-spacing: 0.04em; color: var(--ink); background: none; cursor: pointer;
   border: 1px solid var(--rule); padding: 0 14px; min-height: 34px;
@@ -420,6 +428,8 @@ export const LANDING_CSS = `
   .landing .specs > div { border-right: 0; border-bottom: 1px solid var(--rule); }
   .landing .specs > div:last-child { border-bottom: 0; }
   .landing .fig.typing .stage { grid-template-columns: minmax(0, 1fr); }
+  .landing .fig.typing .stage { height: auto; }
   .landing .fig.typing .editor { height: 14em; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .landing .fig.typing .preview { height: 300px; }
 }
 `;

@@ -37,7 +37,7 @@ const PARTS: PageParts = {
     '<h2 id="h-1">가</h2><p><a href="syntax.html">문법 가이드</a>, <a href="syntax.html#h-2">나</a></p><h2 id="h-2">나</h2>',
   ),
   examples: [{ label: '가', source: 'box 가' }],
-  heroSteps: [],
+  heroCases: [],
   script: 'console.log(1);',
   licenseText: 'GNU GENERAL PUBLIC LICENSE <b>3</b>',
   noticeText: '외부 코드 고지 markdown-it <MIT>',
@@ -162,28 +162,32 @@ describe('한 페이지 합치기', () => {
     expect(JSON.parse(json)).toEqual([{ label: '가', source }]);
   });
 
-  it('첫 그림 단계 목록을 JSON 으로 싣고 < 를 이스케이프한다', () => {
-    const heroSteps = ['ratio: 16:9\nbox </script><!-- x', 'ratio: 16:9\nbox 나'];
-    const page = composePage({ ...PARTS, heroSteps });
-    expect(page).not.toContain('box </script>');
+  it('첫 그림 사례 목록을 JSON 으로 싣고 < 를 이스케이프한다', () => {
+    const heroCases = [
+      { name: '가 </script>', steps: ['ratio: 16:9\nbox </script><!-- x', 'ratio: 16:9\nbox 나'] },
+    ];
+    const page = composePage({ ...PARTS, heroCases });
+    expect(page).not.toContain('</script><!-- x');
     const json =
-      /<script type="application\/json" id="hero-steps">([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
-    expect(JSON.parse(json)).toEqual(heroSteps);
+      /<script type="application\/json" id="hero-cases">([\s\S]*?)<\/script>/.exec(page)?.[1] ?? '';
+    expect(JSON.parse(json)).toEqual(heroCases);
   });
 
-  it('단계가 둘 이상일 때만 소개 첫 그림이 typing 틀', () => {
+  it('사례가 하나라도 있으면 소개 첫 그림이 typing 틀', () => {
     const block =
       '<div class="mdv-block" data-mdv-id="b1" data-mdv-source="box 나"><div class="mdv-source"><pre><code>box 나</code></pre></div></div>';
     const intro = part(
       `<h1 id="h-1">이름</h1><p>제목</p><h2 id="h-2">첫 그림</h2><h3 id="h-3">첫 그림</h3>${block}`,
     );
-    expect(composePage({ ...PARTS, intro, heroSteps: ['box 가', 'box 나'] })).toContain('class="fig typing"');
-    expect(composePage({ ...PARTS, intro, heroSteps: [] })).not.toContain('class="fig typing"');
+    expect(composePage({ ...PARTS, intro, heroCases: [{ name: '가', steps: ['box 나'] }] })).toContain(
+      'class="fig typing"',
+    );
+    expect(composePage({ ...PARTS, intro, heroCases: [] })).not.toContain('class="fig typing"');
   });
 
-  it('단계 목록이 바뀌면 지문이 바뀐다', () => {
-    expect(pageFingerprint({ ...PARTS, heroSteps: ['a', 'b'] })).not.toBe(
-      pageFingerprint({ ...PARTS, heroSteps: ['a', 'c'] }),
+  it('사례 목록이 바뀌면 지문이 바뀐다', () => {
+    expect(pageFingerprint({ ...PARTS, heroCases: [{ name: '가', steps: ['a'] }] })).not.toBe(
+      pageFingerprint({ ...PARTS, heroCases: [{ name: '가', steps: ['b'] }] }),
     );
   });
 
