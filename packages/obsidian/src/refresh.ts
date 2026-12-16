@@ -1,6 +1,7 @@
 import { describeBlock, type BlockTraits, type SourceBlock } from '@mdv/engine';
 import { findBlocks, type FoundBlock } from '@mdv/markdown';
 import type { App, Editor, MarkdownPostProcessorContext } from 'obsidian';
+import type { HiddenBlocks } from './hidden';
 import { BlockView, UNMATCHED_ID } from './view';
 
 export const folderOf = (path: string): string => path.split('/').slice(0, -1).join('/');
@@ -136,6 +137,7 @@ class DocumentViews {
     private read: (path: string, saved: boolean) => Promise<string | undefined>,
     private frames: WeakMap<Window, Frames>,
     private empty: (path: string) => void,
+    private hidden: HiddenBlocks,
   ) {}
 
   private queue(view: BlockView): Frames {
@@ -174,6 +176,7 @@ class DocumentViews {
           this.empty(this.path);
         }
       },
+      { display: this.hidden, path: () => this.path },
     );
     this.views.add(view);
     // 읽기 화면이 입력 중 새 자리를 만들면 그 자리만 바로 그린다.
@@ -272,11 +275,10 @@ class DocumentViews {
     const definitions = changed(old?.definitions ?? [], next.definitions);
     for (const view of this.views) {
       const prior = view.own;
-      // 마지막 입력으로 이미 그린 자리는 이전 문서에 대응하는 블록이 없다.
-      if (prepared.has(prior)) continue;
       const line = view.line();
       const atLine = line === undefined ? undefined : byLine.get(line);
-      const current = pairs.get(prior);
+      // 입력 대기 중 새로 그린 자리도 그 뒤에 여는 줄이 확인될 수 있다.
+      const current = prepared.has(prior) ? prior : pairs.get(prior);
       if (current) view.own = atLine?.source === prior.source ? atLine : current;
       else if (prior.id === UNMATCHED_ID) this.locate(view, next);
       else {
@@ -290,9 +292,19 @@ class DocumentViews {
         view.dirty = true;
       }
       const own = view.own;
+      if (current === prior && own === prior) {
+        view.move();
+        continue;
+      }
+      // 같은 원문이어도 여는 줄로 확인한 블록이 다르면 중복 경고 여부가 달라진다.
+      const replaced = prior.source !== own.source || (current !== undefined && own !== current);
+      if (replaced) {
+        view.cancel();
+        view.clearMarker();
+      }
       if (
         config ||
-        prior.source !== own.source ||
+        replaced ||
         (definitions && (next.traits.get(own.source) ?? describeBlock(own.source)).refers)
       ) {
         view.dirty = true;
@@ -326,6 +338,7 @@ export class Refresh {
   constructor(
     private app: App,
     private read: (path: string, saved: boolean) => Promise<string | undefined>,
+    private hidden: HiddenBlocks,
   ) {}
 
   add(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
@@ -338,7 +351,14 @@ export class Refresh {
     }
     let doc = this.documents.get(path);
     if (!doc) {
-      doc = new DocumentViews(this.app, path, this.read, this.frames, (key) => this.documents.delete(key));
+      doc = new DocumentViews(
+        this.app,
+        path,
+        this.read,
+        this.frames,
+        (key) => this.documents.delete(key),
+        this.hidden,
+      );
       this.documents.set(path, doc);
     }
     return doc.add(source, el, ctx);
