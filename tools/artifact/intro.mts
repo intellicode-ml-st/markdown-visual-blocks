@@ -58,9 +58,18 @@ const KNOWN: readonly string[] = Object.values(SECTIONS);
 /** 예시 목록의 항목: - **캡션** 예시 이름 */
 const FIGURE_ITEM = /^- \*\*(.+?)\*\*\s+(.+?)\s*$/;
 
-/** 구역 안의 ```mdv 울타리 내용들 (끝 줄바꿈 없이). 닫히지 않은 울타리는 버린다 */
-function fencesOf(part: string): string[] {
-  const lines = part.split('\n');
+/** 첫 그림의 사례 하나. 단계는 원문 스냅숏이고 마지막이 끝 그림이다 */
+export interface HeroCase {
+  name: string;
+  steps: string[];
+}
+
+/** 예제 참조 줄: - 01-flow 2 (판의 examples/01-flow.md 의 두 번째 mdv 블록) */
+const EXAMPLE_REF = /^- (\d\d-[a-z0-9-]+) (\d+)\s*$/;
+
+/** ```mdv 울타리 내용들 (끝 줄바꿈 없이). 닫히지 않은 울타리는 버린다 */
+function fencesOf(text: string): string[] {
+  const lines = text.split('\n');
   const found: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (!/^```mdv\s*$/.test(lines[i] ?? '')) continue;
@@ -72,35 +81,109 @@ function fencesOf(part: string): string[] {
   return found;
 }
 
-/**
- * 첫 그림 구역의 울타리들(단계 스냅숏). 판의 엔진으로 검사해(check) 경고 난 단계는 빼고,
- * 끝 단계에 경고가 나면 구역을 통째로 뺀다. 구역에는 끝 단계 하나만 평범한 블록으로 남긴다
- * (스크립트 없이도, 움직임을 줄여도 끝 그림이 보이게). 단계가 하나만 남으면 재생할 것이 없다.
- */
-function heroSteps(
-  part: string,
-  fences: string[],
-  check: ((source: string) => string[]) | undefined,
-  warnings: string[],
-): { text: string; steps: string[] } {
+type HeroItem =
+  { kind: 'own'; name?: string; fences: string[] } | { kind: 'ref'; stem: string; index: number };
+
+/** 첫 그림 구역을 위에서 아래로 읽는다: ### 이름 과 그 뒤의 울타리들(손으로 적은 사례), 예제 참조 줄 */
+function heroItems(part: string): HeroItem[] {
+  const lines = part.split('\n');
+  const items: HeroItem[] = [];
+  let own: { kind: 'own'; name?: string; fences: string[] } | undefined;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    const heading = /^### (.+?)\s*$/.exec(line);
+    const ref = EXAMPLE_REF.exec(line);
+    if (heading) {
+      own = { kind: 'own', name: heading[1], fences: [] };
+      items.push(own);
+    } else if (ref) {
+      items.push({ kind: 'ref', stem: ref[1] ?? '', index: Number(ref[2]) });
+      own = undefined;
+    } else if (/^```mdv\s*$/.test(line)) {
+      const end = lines.findIndex((next, j) => j > i && /^```\s*$/.test(next));
+      if (end < 0) break;
+      if (!own) {
+        own = { kind: 'own', fences: [] };
+        items.push(own);
+      }
+      own.fences.push(lines.slice(i + 1, end).join('\n'));
+      i = end;
+    }
+  }
+  return items.filter((item) => item.kind === 'ref' || item.fences.length > 0);
+}
+
+type Check = ((source: string) => string[]) | undefined;
+
+/** 손으로 적은 사례. 경고 난 중간 단계는 빼고, 끝 단계에 경고가 나면 사례를 뺀다 */
+function ownCase(name: string, fences: string[], check: Check, warnings: string[]): HeroCase | null {
   const problems = fences.map((source) => check?.(source) ?? []);
   const last = problems.length - 1;
   problems.forEach((found, i) => {
     if (found.length === 0) return;
     warnings.push(
       i === last
-        ? `소개 첫 그림의 끝 단계에 경고가 있어 첫 그림을 뺐다: ${found[0]}`
-        : `소개 첫 그림의 ${i + 1}번째 단계에 경고가 있어 뺐다: ${found[0]}`,
+        ? `소개 첫 그림 '${name}'의 끝 단계에 경고가 있어 뺐다: ${found[0]}`
+        : `소개 첫 그림 '${name}'의 ${i + 1}번째 단계에 경고가 있어 뺐다: ${found[0]}`,
     );
   });
-  if ((problems[last] ?? []).length > 0) return { text: '', steps: [] };
-  const kept = fences.filter((_, i) => (problems[i] ?? []).length === 0);
+  if ((problems[last] ?? []).length > 0) return null;
+  return { name, steps: fences.filter((_, i) => (problems[i] ?? []).length === 0) };
+}
+
+/** 판의 예제 블록 하나로 된 사례. 이름은 예제 파일 제목에서 앞 번호를 뗀 것 */
+function exampleCase(
+  stem: string,
+  index: number,
+  files: Readonly<Record<string, string>> | undefined,
+  check: Check,
+  warnings: string[],
+): HeroCase | null {
+  const file = files?.[stem];
+  const source = file === undefined ? undefined : fencesOf(file)[index - 1];
+  if (file === undefined || source === undefined) {
+    warnings.push(`소개 첫 그림의 예제를 판에서 찾지 못해 뺐다: ${stem} ${index}`);
+    return null;
+  }
+  const found = check?.(source) ?? [];
+  if (found.length > 0) {
+    warnings.push(`소개 첫 그림의 예제 ${stem} ${index}에 경고가 있어 뺐다: ${found[0]}`);
+    return null;
+  }
+  const title = /^# (.+?)\s*$/m.exec(file)?.[1] ?? stem;
+  return { name: title.replace(/^\d+\.\s*/, ''), steps: [source] };
+}
+
+/**
+ * 첫 그림 구역의 사례들. 판의 엔진으로 검사해(check) 경고 난 것은 뺀다. 구역에는 첫 사례의 끝 원문 하나만
+ * 평범한 블록으로 남긴다(스크립트 없이도, 움직임을 줄여도 끝 그림이 보이게). 남은 사례가 없으면 구역을 뺀다.
+ */
+function heroCases(
+  part: string,
+  items: HeroItem[],
+  from: { check?: Check; exampleFiles?: Readonly<Record<string, string>> },
+  warnings: string[],
+): { text: string; cases: HeroCase[] } {
+  const cases: HeroCase[] = [];
+  items.forEach((item, i) => {
+    const made =
+      item.kind === 'ref'
+        ? exampleCase(item.stem, item.index, from.exampleFiles, from.check, warnings)
+        : ownCase(
+            item.name ??
+              /^title:\s*(.+?)\s*$/m.exec(item.fences[item.fences.length - 1] ?? '')?.[1] ??
+              `사례 ${i + 1}`,
+            item.fences,
+            from.check,
+            warnings,
+          );
+    if (made) cases.push(made);
+  });
+  const first = cases[0];
+  if (!first) return { text: '', cases };
   const head = part.split('\n')[0] ?? '';
-  const final = kept[kept.length - 1] ?? '';
-  return {
-    text: `${head}\n\n### ${SECTIONS.hero}\n\n\`\`\`mdv\n${final}\n\`\`\`\n\n`,
-    steps: kept.length > 1 ? kept : [],
-  };
+  const final = first.steps[first.steps.length - 1] ?? '';
+  return { text: `${head}\n\n### ${SECTIONS.hero}\n\n\`\`\`mdv\n${final}\n\`\`\`\n\n`, cases };
 }
 
 /** README 의 **전**: … 과 그 예시, **후**: … 와 그 예시. 없으면 null */
@@ -123,7 +206,8 @@ function pairOf(readme: string): string | null {
 /**
  * 소개 전용 문구에 판의 그림을 채운다. 문구 파일에는 글과 예시 이름만 있고, 그림은 전부 판(태그)에서 온다:
  * 첫 그림과 무엇을 그릴 수 있나의 항목은 문법 가이드의 예시로, 전과 후는 README 의 짝으로.
- * 단, 첫 그림에 mdv 울타리를 적으면 그것이 타이핑 애니메이션의 단계가 된다(판의 엔진으로 검사, steps 로 돌려준다).
+ * 단, 첫 그림에 `### 이름` 과 mdv 울타리(손으로 적은 단계)나 `- 01-flow 2`(판의 예제 참조)를 적으면
+ * 그것들이 타이핑 애니메이션의 사례가 된다(판의 엔진으로 검사, cases 로 돌려준다).
  * 블록 id 는 그릴 때마다 1부터 매기므로, 따로 그려 붙이지 않고 Markdown 하나로 합쳐 한 번에 그리게 한다.
  */
 export function introMarkdown(
@@ -133,10 +217,12 @@ export function introMarkdown(
     readme: string;
     /** 첫 그림 단계 하나를 판의 엔진으로 검사한 경고들. 없으면 검사하지 않는다 */
     check?: (source: string) => string[];
+    /** 판의 examples/ 파일들. 열쇠는 .md 를 뺀 파일 이름(01-flow), 값은 파일 전체 */
+    exampleFiles?: Readonly<Record<string, string>>;
   },
-): { text: string; warnings: string[]; steps: string[] } {
+): { text: string; warnings: string[]; cases: HeroCase[] } {
   const warnings: string[] = [];
-  let steps: string[] = [];
+  let cases: HeroCase[] = [];
   const out: string[] = [];
   const parts = copy.split(/^(?=## )/m);
   for (const part of parts) {
@@ -149,10 +235,10 @@ export function introMarkdown(
       warnings.push(
         `소개 문구의 구역 이름이 정해진 것(${KNOWN.join(', ')})이 아니라 평범한 구역으로 둔다: ${name}`,
       );
-    const fences = name === SECTIONS.hero ? fencesOf(part) : [];
-    if (fences.length > 0) {
-      const hero = heroSteps(part, fences, from.check, warnings);
-      steps = hero.steps;
+    const items = name === SECTIONS.hero ? heroItems(part) : [];
+    if (items.length > 0) {
+      const hero = heroCases(part, items, from, warnings);
+      cases = hero.cases;
       out.push(hero.text);
     } else if (name === SECTIONS.hero || name === SECTIONS.gallery) {
       const lines = part.split('\n').flatMap((line) => {
@@ -172,5 +258,5 @@ export function introMarkdown(
       else warnings.push('README 에서 **전**/**후** 짝을 찾지 못해 소개의 전과 후 구역을 뺐다');
     } else out.push(part);
   }
-  return { text: out.join(''), warnings, steps };
+  return { text: out.join(''), warnings, cases };
 }

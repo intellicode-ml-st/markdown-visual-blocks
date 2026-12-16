@@ -160,9 +160,9 @@ describe('첫 그림 단계 (mdv 울타리 여러 개)', () => {
   const merge = (copy: string, check?: (source: string) => string[]) =>
     introMarkdown(copy, { examples: [], readme: '# 이름\n', check });
 
-  it('울타리 여러 개는 단계가 되고 구역에는 끝 단계만 남는다', () => {
-    const { text, steps, warnings } = merge(COPY);
-    expect(steps).toEqual(STEPS);
+  it('울타리 여러 개는 한 사례의 단계가 되고 구역에는 끝 단계만 남는다', () => {
+    const { text, cases, warnings } = merge(COPY);
+    expect(cases).toEqual([{ name: '사례 1', steps: STEPS }]);
     expect(warnings).toEqual([]);
     expect(text).toContain(`### 첫 그림\n\n${fence(STEPS[2])}`);
     expect(text.match(/```mdv/g)).toHaveLength(1);
@@ -170,35 +170,83 @@ describe('첫 그림 단계 (mdv 울타리 여러 개)', () => {
   });
 
   it('경고 난 중간 단계는 빼고 알린다', () => {
-    const { steps, warnings } = merge(COPY, (s) => (s === STEPS[1] ? ['3줄: 모르는 종류'] : []));
-    expect(steps).toEqual([STEPS[0], STEPS[2]]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('2번째 단계');
-    expect(warnings[0]).toContain('모르는 종류');
+    const { cases, warnings } = merge(COPY, (s) => (s === STEPS[1] ? ['3줄: 모르는 종류'] : []));
+    expect(cases[0]?.steps).toEqual([STEPS[0], STEPS[2]]);
+    expect(warnings).toEqual(["소개 첫 그림 '사례 1'의 2번째 단계에 경고가 있어 뺐다: 3줄: 모르는 종류"]);
   });
 
-  it('끝 단계에 경고가 나면 첫 그림을 뺀다', () => {
-    const { text, steps, warnings } = merge(COPY, (s) => (s === STEPS[2] ? ['2줄: 이름 없음'] : []));
-    expect(steps).toEqual([]);
+  it('끝 단계에 경고가 나면 그 사례를 빼고, 남은 사례가 없으면 첫 그림을 뺀다', () => {
+    const { text, cases, warnings } = merge(COPY, (s) => (s === STEPS[2] ? ['2줄: 이름 없음'] : []));
+    expect(cases).toEqual([]);
     expect(text).not.toContain('```mdv');
     expect(text).not.toContain('## 첫 그림');
-    expect(warnings.join('\n')).toContain('끝 단계');
-    expect(warnings.join('\n')).toContain('이름 없음');
+    expect(warnings).toEqual(["소개 첫 그림 '사례 1'의 끝 단계에 경고가 있어 뺐다: 2줄: 이름 없음"]);
   });
 
-  it('남은 단계가 하나면 단계 목록은 비우고 그 그림만 정적으로 둔다', () => {
-    const { text, steps } = merge(COPY, (s) => (s === STEPS[2] ? [] : ['1줄: 틀림']));
-    expect(steps).toEqual([]);
+  it('남은 단계가 하나여도 사례다 (빈 편집기에서 친다)', () => {
+    const { text, cases } = merge(COPY, (s) => (s === STEPS[2] ? [] : ['1줄: 틀림']));
+    expect(cases).toEqual([{ name: '사례 1', steps: [STEPS[2]] }]);
     expect(text).toContain(fence(STEPS[2]));
   });
 
-  it('울타리가 없으면 예시 이름 방식 그대로', () => {
-    const { text, steps } = introMarkdown('## 첫 그림\n\n- **흐름** 9. 연결선\n', {
+  it('울타리도 예제 참조도 없으면 예시 이름 방식 그대로', () => {
+    const { text, cases } = introMarkdown('## 첫 그림\n\n- **흐름** 9. 연결선\n', {
       examples: [{ label: '9. 연결선', source: 'a -> b' }],
       readme: '# 이름\n',
     });
-    expect(steps).toEqual([]);
+    expect(cases).toEqual([]);
     expect(text).toContain('### 흐름\n\n```mdv\na -> b\n```');
+  });
+});
+
+describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', () => {
+  const fence = (body: string): string => `\`\`\`mdv\n${body}\n\`\`\`\n`;
+  const FILES = { '01-flow': `# 01. 흐름도\n\n설명\n\n${fence('x')}\n${fence('y')}` };
+  const merge = (hero: string, check?: (source: string) => string[]) =>
+    introMarkdown(`# 이름\n\n## 첫 그림\n\n${hero}\n## 끝\n\n마지막\n`, {
+      examples: [],
+      readme: '# 이름\n',
+      check,
+      exampleFiles: FILES,
+    });
+
+  it('### 이름 뒤의 울타리와 예제 참조가 차례로 사례가 되고, 구역에는 첫 사례의 끝 그림만', () => {
+    const { text, cases, warnings } = merge(`### 결제\n\n${fence('A')}\n${fence('B')}\n- 01-flow 2\n`);
+    expect(cases).toEqual([
+      { name: '결제', steps: ['A', 'B'] },
+      { name: '흐름도', steps: ['y'] },
+    ]);
+    expect(warnings).toEqual([]);
+    expect(text.match(/```mdv/g)).toHaveLength(1);
+    expect(text).toContain(`### 첫 그림\n\n${fence('B')}`);
+  });
+
+  it('판에 없는 예제 파일이나 번호는 빼고 경고한다', () => {
+    const { cases, warnings } = merge('- 01-flow 9\n- 99-none 1\n- 01-flow 1\n');
+    expect(cases).toEqual([{ name: '흐름도', steps: ['x'] }]);
+    expect(warnings).toEqual([
+      '소개 첫 그림의 예제를 판에서 찾지 못해 뺐다: 01-flow 9',
+      '소개 첫 그림의 예제를 판에서 찾지 못해 뺐다: 99-none 1',
+    ]);
+  });
+
+  it('검사에서 경고가 난 예제는 빼고 경고한다', () => {
+    const { cases, warnings } = merge('- 01-flow 2\n- 01-flow 1\n', (s) => (s === 'y' ? ['1줄: 나쁨'] : []));
+    expect(cases).toEqual([{ name: '흐름도', steps: ['x'] }]);
+    expect(warnings).toEqual(['소개 첫 그림의 예제 01-flow 2에 경고가 있어 뺐다: 1줄: 나쁨']);
+  });
+
+  it('### 없이 적은 사례의 이름은 끝 단계의 title', () => {
+    const { cases } = merge(fence('title: 주문\nbox a'));
+    expect(cases).toEqual([{ name: '주문', steps: ['title: 주문\nbox a'] }]);
+  });
+
+  it('손으로 적은 사례의 끝 단계가 경고면 그 사례만 빠진다', () => {
+    const { cases, warnings } = merge(`### 결제\n\n${fence('A')}\n- 01-flow 1\n`, (s) =>
+      s === 'A' ? ['1줄: 틀림'] : [],
+    );
+    expect(cases).toEqual([{ name: '흐름도', steps: ['x'] }]);
+    expect(warnings).toEqual(["소개 첫 그림 '결제'의 끝 단계에 경고가 있어 뺐다: 1줄: 틀림"]);
   });
 });
 
@@ -214,10 +262,11 @@ describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
   });
 
   it('첫 그림 단계가 있으면 앞뒤 단계가 서로 다르다', () => {
-    const { steps } = introMarkdown(read('./intro.md'), {
+    const { cases } = introMarkdown(read('./intro.md'), {
       examples: examplesOf(read('../../docs/guide/syntax.md')),
       readme: introSource(read('../../README.md')).text,
     });
+    const steps = cases[0]?.steps ?? [];
     steps.forEach((step, i) => {
       if (i > 0) expect(step).not.toBe(steps[i - 1]);
     });
