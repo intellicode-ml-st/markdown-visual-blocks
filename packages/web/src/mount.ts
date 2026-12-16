@@ -365,12 +365,11 @@ export function mountAll(
     .filter((input) => usesReference(input.source))
     .map((input) => [input.id, input.startLine]);
   const groupPositions = JSON.stringify(positions);
-  const keys = reuse
-    .keysOf(inputs)
-    .map(
-      (key, i) =>
-        `${key}${SEP}${usesReference(inputs[i]!.source) ? groupPositions : ''}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}${SEP}${[...failedImages.get(wrappers[i]!)!.slots].join(',')}`,
-    );
+  const contentKeys = reuse.keysOf(inputs);
+  const keys = contentKeys.map(
+    (key, i) =>
+      `${key}${SEP}${usesReference(inputs[i]!.source) ? groupPositions : ''}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}${SEP}${[...failedImages.get(wrappers[i]!)!.slots].join(',')}`,
+  );
 
   // 정의와 사용 블록은 한 묶음이다. 하나를 다시 배치하면 묶음 전체를 다시 그린다
   const forced = new Set(force);
@@ -529,7 +528,7 @@ export function mountAll(
       }
       if (source) source.style.display = 'none';
       const state = states[index];
-      if (state) installGuides(view, block, state);
+      if (state) installGuides(view, block, state, contentKeys[index]!);
       fit(view);
       watching.view?.observe(view);
       view.style.visibility = 'visible';

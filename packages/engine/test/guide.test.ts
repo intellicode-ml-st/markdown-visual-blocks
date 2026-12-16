@@ -26,6 +26,15 @@ function blocksOf(file: string): { blocks: SourceBlock[]; intended: Set<string> 
 }
 
 describe('가이드의 예제', () => {
+  it('단독 파일로 변환한 주문 처리 예제의 단계 이름이 한 줄에 남는다', () => {
+    const { blocks } = blocksOf('examples/11-authoring.md');
+    const results = render({ blocks, mode: 'standalone', document: true }).blocks;
+    for (const block of results.slice(1)) {
+      for (const title of ['주문 접수', '결제 확인', '상품 검수'])
+        expect(block.svg).toContain(`>${title}</text>`);
+    }
+  });
+
   it('주문 처리 예제에서 표 밖의 Markdown과 use가 같은 순서와 내용으로 그려진다', () => {
     const { blocks } = blocksOf('examples/11-authoring.md');
     expect(blocks).toHaveLength(3);

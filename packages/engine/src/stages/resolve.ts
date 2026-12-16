@@ -34,6 +34,7 @@ function substitute(
   values: Record<string, SourceValue>,
   registry: KindRegistry,
   used: Set<string>,
+  valueLines?: Map<AstNode, number>,
 ): string | undefined {
   const isBody = registry.get(node.kind)?.children === 'body';
   const match = PLACEHOLDER.exec((isBody ? (node.body ?? '') : node.text).trim());
@@ -42,6 +43,7 @@ function substitute(
   const value = own(values, name);
   if (!value) return name;
   used.add(name);
+  valueLines?.set(node, value.line);
   if (isBody) node.body = value.value;
   else
     node.text = value.value
@@ -119,6 +121,8 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     };
 
     const depends = new Set<string>();
+    // 정의 위치는 가이드에 남기고, 대입한 값의 참조 오류는 값을 적은 줄에 알린다.
+    const valueLines = new Map<AstNode, number>();
     const isUse = (node: AstNode): boolean => node.kind === USE_KIND && !registry.get(USE_KIND);
     // 문서 정의를 펼치면 보이는 조각 목록이 달라진다. 최초 오류에서만 후보를 모은다.
     const budget = referenceBudget();
@@ -187,10 +191,11 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
               if (pass && given) {
                 used.add(pass[1]!);
                 entry.value = given.value;
+                entry.line = given.line;
               }
             }
           } else {
-            substitute(inner, values, registry, used);
+            substitute(inner, values, registry, used, valueLines);
           }
           // 조각 안쪽의 이름은 바깥에서 가리킬 수 없다. 여러 번 쓰여도 겹치지 않게 지운다
           if (inner.name) inner.localName = inner.name;
@@ -336,7 +341,8 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     const fill = (node: AstNode): void => {
       const missing = substitute(node, block.values, registry, used);
       // 값이 없으면 이름을 그대로 보이고 경고한다
-      if (missing !== undefined) warn('missing-value', definition ? block.line : node.line, missing);
+      if (missing !== undefined)
+        warn('missing-value', definition ? block.line : (valueLines.get(node) ?? node.line), missing);
       node.children.forEach(fill);
     };
     roots.forEach(fill);

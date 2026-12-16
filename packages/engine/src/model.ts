@@ -162,6 +162,10 @@ export interface Style {
   gap: number;
   align: Align;
   overflow: Overflow;
+  /** 가로 자동 칸 안에서 grow는 높이만 늘릴 수 있다. */
+  clipWidth?: boolean;
+  /** 줄인 세로 자동 칸 안에서는 안쪽 도형도 주어진 높이에 맞춘다. */
+  fitHeight?: boolean;
   /** 자식들 사이에 긋는 경계선. 안쪽의 영역들도 물려받는다 */
   divider: Border;
   /** 이 오브젝트의 안쪽 여백 */

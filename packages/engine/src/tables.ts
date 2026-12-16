@@ -156,8 +156,10 @@ export const MESSAGES = {
   'bad-ratio': (arg: string) => `ratio 형식 오류: "${arg}". "16:9" 형식이어야 함.`,
   'height-ratio-without-ratio': () => '높이의 비율 지정에는 블록의 ratio 가 필요함. 내용 높이를 적용함.',
   'ratio-broken': () => '내용이 화면보다 커서 ratio 를 유지하지 못함.',
-  'auto-shrunk': () =>
-    '내용이 남은 공간보다 커서 자동 칸을 비례해 줄임. 크기나 간격을 조정하거나 overflow: grow를 지정할 수 있음.',
+  'auto-shrunk': (axis: string) =>
+    axis === 'width'
+      ? '남은 폭에 맞춰 자동 칸의 폭을 비례해 줄임. 고정 폭이나 간격을 줄여 공간을 확보할 수 있음.'
+      : '남은 높이에 맞춰 자동 칸의 높이를 비례해 줄임. 높이나 간격을 조정하거나 overflow: grow를 지정할 수 있음.',
   'sizes-exceed': () => '자식 크기의 합이 사용 가능한 크기를 초과함.',
   'unknown-attr': (arg: string) => `알 수 없는 속성 "${arg}". 무시함.`,
   'image-standalone': () => '단독 파일의 이미지는 미지원. 자리만 표시함.',
@@ -185,7 +187,10 @@ export const MESSAGES = {
   'repeat-header': () => 'repeat의 첫 행에 중복과 빈칸 없이 열 이름을 적어야 함. 이 묶음을 건너뜀.',
   'repeat-empty': () => 'repeat에 값 행이 없음.',
   'repeat-columns': (arg: string) => `repeat의 칸 수가 다름 (${arg}). 이 행을 건너뜀.`,
-  'repeat-name': (arg: string) => `연결 이름 "${arg}"을 사용할 수 없음. # 열에는 이름만 적어야 함.`,
+  'repeat-name': (arg: string) =>
+    arg
+      ? `연결 이름 "${arg}"을 사용할 수 없음. # 열에는 이름만 적어야 함.`
+      : 'repeat 줄에는 공통 이름을 붙일 수 없음. # 열에 행마다 이름을 적어야 함.',
   'table-empty': () => '표에 행이 없음.',
   'duplicate-config': () => '설정 블록 중복. 먼저 적은 설정 블록을 적용함.',
   'bad-config-line': (arg: string) =>

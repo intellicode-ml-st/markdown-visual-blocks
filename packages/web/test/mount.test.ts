@@ -217,3 +217,41 @@ it('이름표가 포인터를 따라가며 화면 끝에서는 방향을 바꾸�
     Reflect.deleteProperty(document.documentElement, 'clientHeight');
   }
 });
+
+it.each(['전체', '부분'])('%s 갱신으로 첫 블록이 둘째와 같아져도 가이드가 섞이지 않는다', (mode) => {
+  document.body.replaceChildren();
+  mountAll(document);
+  let a = place('a', 2, 'box A');
+  let b = place('b', 8, 'box B');
+  const toggle = (w: HTMLElement) => w.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!;
+  mountAll(document);
+  toggle(b).click();
+  if (mode === '전체') {
+    document.body.replaceChildren();
+    a = place('a', 2, 'box B');
+    b = place('b', 8, 'box B');
+  } else a.dataset.mdvSource = 'box B';
+  mountAll(document);
+  expect([a, b].map((w) => toggle(w).getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+  toggle(b).click();
+  expect(toggle(a).getAttribute('aria-pressed')).toBe('false');
+});
+
+it('정의 블록이 이동하면 고정한 영역은 유지하고 줄 번호만 옮긴다', () => {
+  document.body.replaceChildren();
+  mountAll(document);
+  const use = place('u', 2, 'rows\n  use 카드 #a\n  box 끝');
+  const def = place('d', 10, 'define 카드\ncols\n  box 시작');
+  const guides = () => use.querySelector('.mdv-guides')!.shadowRoot!;
+  mountAll(document);
+  guides().querySelector('button')!.click();
+  guides().querySelectorAll('svg > rect')[1]!.dispatchEvent(new MouseEvent('click'));
+  const info = () => guides().querySelector('output')!.textContent;
+  expect(info()).toContain('정의 L11');
+  def.dataset.mdvLine = '20';
+  mountAll(document);
+  expect(info()).toContain('고정');
+  expect(info()).toContain('정의 L21');
+  guides().host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  expect(info()).not.toContain('고정');
+});

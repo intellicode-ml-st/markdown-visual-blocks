@@ -571,7 +571,8 @@ export function parse(
           const name = token.slice(1);
           if (styleNames.has(name)) applied.set(node, [...(applied.get(node) ?? []), name]);
           else warn('unknown-style', l.line, name);
-        } else warn('bad-attr', l.line, token);
+        } else if (token.startsWith('#')) warn('repeat-name', l.line);
+        else warn('bad-attr', l.line, token);
       }
       rest = '';
     }
@@ -640,7 +641,8 @@ export function parse(
     }
     // 한 줄 속성은 먼저 넣는다. 뒤에 오는 속성 줄이 같은 키를 덮어쓴다 (syntax-spec 4절)
     for (const [key, value] of Object.entries(inline)) {
-      if (!shorthand(node, key, value)) node.attrs[key] = value;
+      if (isRepeat && key === 'id') warn('repeat-name', l.line);
+      else if (!shorthand(node, key, value)) node.attrs[key] = value;
     }
     if (def.slot) node.slotId = `${block.id}:${slotCount++}`;
     if (isUse) useNodes.add(node);

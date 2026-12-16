@@ -2,31 +2,50 @@ import type { BlockResult, Box, LayoutNode, Location, SourceBlock } from '@mdv/e
 
 export interface GuideState {
   enabled: boolean;
+  /** 줄 번호만 바뀐 경우 같은 배치 순서의 영역을 다시 고정한다. */
+  pin?: { key: string; index: number };
   onToggle?: (enabled: boolean) => void;
   locate?: (source: Location) => number;
   refresh?: () => void;
 }
 
-// 문서의 DOM 전체를 교체하는 미리보기에서도 원문이 같은 블록을 먼저 잇는다.
-const sessions = new WeakMap<ParentNode, { source: string; state: GuideState }[]>();
+// 같은 원문이 여러 군데 있을 수 있다. 위치까지 일치하는 블록의 상태를 먼저 확보한다.
+const sessions = new WeakMap<ParentNode, { id: string; source: string; state: GuideState }[]>();
 export function resetGuides(root: ParentNode): void {
   sessions.delete(root);
 }
 
 export function guideStates(root: ParentNode, blocks: SourceBlock[]): GuideState[] {
   const old = sessions.get(root) ?? [];
+  const byId = new Map(old.map((entry) => [entry.id, entry]));
+  const used = new Set<GuideState>();
+  const take = (state?: GuideState) => {
+    if (!state || used.has(state)) return undefined;
+    used.add(state);
+    return state;
+  };
+  const same = blocks.map(({ id, source }) => {
+    const prior = byId.get(id);
+    return prior?.source === source ? take(prior.state) : undefined;
+  });
+  // 줄 삽입으로 id가 바뀌어도 같은 순서와 원문이면 우선 연결한다.
+  blocks.forEach(({ source }, i) => {
+    if (old[i]?.source === source) same[i] ??= take(old[i].state);
+  });
   const available = new Map<string, GuideState[]>();
   for (const { source, state } of old) {
+    if (used.has(state)) continue;
     if (!available.has(source)) available.set(source, []);
     available.get(source)!.push(state);
   }
-  const same = blocks.map((b) => available.get(b.source)?.shift());
-  const used = new Set(same);
-  const next = blocks.map(({ source }, i) => {
-    const prior = old[i]?.state;
-    const state = same[i] ?? (prior && !used.has(prior) ? prior : { enabled: false });
-    return { source, state };
+  blocks.forEach(({ source }, i) => {
+    same[i] ??= take(available.get(source)?.shift());
   });
+  const next = blocks.map(({ id, source }, i) => ({
+    id,
+    source,
+    state: same[i] ?? take(old[i]?.state) ?? { enabled: false },
+  }));
   sessions.set(root, next);
   return next.map((b) => b.state);
 }
@@ -63,7 +82,7 @@ function offset(point: number, size: number, limit: number): string {
   return Math.max(6, after + size <= limit - 6 ? after : before) + 'px';
 }
 
-export function installGuides(view: HTMLElement, block: BlockResult, state: GuideState): void {
+export function installGuides(view: HTMLElement, block: BlockResult, state: GuideState, key: string): void {
   const doc = view.ownerDocument;
   const host = doc.createElement('div');
   host.className = 'mdv-guides';
@@ -132,12 +151,15 @@ export function installGuides(view: HTMLElement, block: BlockResult, state: Guid
     return el;
   }
 
+  const paths: { path: LayoutNode[]; name: string }[] = [];
   let pinned = false;
   let current: LayoutNode[] = [];
   const line = (loc: Location) => state.locate?.(loc) ?? loc.line;
   function select(path: LayoutNode[], pin: boolean): void {
     current = path;
     pinned = pin;
+    if (pin) state.pin = { key, index: paths.findIndex((entry) => entry.path.at(-1) === path.at(-1)) };
+    else delete state.pin;
     // 좁은 미리보기에서 정보 띠가 영역 선택을 가리지 않게 한다.
     info.style.pointerEvents = pin ? 'auto' : 'none';
     detail.replaceChildren();
@@ -178,13 +200,14 @@ export function installGuides(view: HTMLElement, block: BlockResult, state: Guid
   function draw(): void {
     toggle.setAttribute('aria-pressed', String(state.enabled));
     if (!state.enabled) {
+      delete state.pin;
       layer.remove();
       hideName();
       info.remove();
       return;
     }
     layer.replaceChildren();
-    const paths: { path: LayoutNode[]; name: string }[] = [];
+    paths.length = 0;
     function visit(n: LayoutNode, path: LayoutNode[], parentName = ''): void {
       const label = labelOf(n);
       const name = label || parentName;
@@ -213,7 +236,8 @@ export function installGuides(view: HTMLElement, block: BlockResult, state: Guid
     layer.append(detail);
     shadow.prepend(layer);
     shadow.append(info);
-    select(paths[0]?.path ?? [], false);
+    const saved = state.pin?.key === key ? paths[state.pin.index] : undefined;
+    select(saved?.path ?? paths[0]?.path ?? [], !!saved);
   }
   toggle.onclick = () => {
     state.enabled = !state.enabled;

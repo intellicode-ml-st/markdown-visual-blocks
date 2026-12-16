@@ -88,6 +88,40 @@ rows
     expect(result.svg).toContain('마지막');
     expect(result.svg).not.toContain('누락');
   });
+  it.each(['{id: x}', '#x'])('repeat 공통 이름 %s는 거부하고 # 열의 이름만 등록한다', (name) => {
+    const b = draw(`define 카드
+  box $값
+cols
+  repeat 카드 ${name}
+    | # | 값 |
+    |   | 가 |
+    | x | 나 |`);
+    expect(b.warnings).toMatchObject([{ line: 4, message: expect.stringContaining('# 열') }]);
+    expect(b.layout![0]!.children.map((c) => c.name)).toEqual([undefined, 'x']);
+  });
+  it('없는 값을 참조한 자료 행과 use의 값 줄을 알리고 정의 위치를 보존한다', () => {
+    const b = draw(`define 카드
+  md $본문
+rows
+  repeat 카드
+    | 본문 |
+    | $검수내용 |
+    | $결제내용 |
+  use 카드
+    본문: $배송내용`);
+    expect(b.warnings.map((w) => [w.code, w.line])).toEqual([
+      ['missing-value', 6],
+      ['missing-value', 7],
+      ['missing-value', 9],
+    ]);
+    expect(b.layout![0]!.children.map((c) => c.source.line)).toEqual([2, 2, 2]);
+  });
+  it('다른 조각으로 넘긴 참조도 처음 적은 자료 행에 경고한다', () => {
+    const b = draw(
+      'define 내부\n  text $값\ndefine 외부\n  use 내부\n    값: $내용\nrows\n  repeat 외부\n    | 내용 |\n    | $없음 |',
+    );
+    expect(b.warnings).toMatchObject([{ code: 'missing-value', line: 9 }]);
+  });
   it('순환 참조를 감지한다', () => {
     expect(
       draw('define a\n  repeat a\n    | # |\n    | x |\nrows\n  use a').warnings.map((w) => w.code),
@@ -113,6 +147,63 @@ describe('내용 크기', () => {
     measureSlot: () => ({ height: 60 }),
   };
   const layout = (src: string) => draw(src, measurer);
+  it.each(['A', '가입 승인'])('기본 측정기의 소수 폭도 %s 전체를 한 줄에 그린다', (text) => {
+    const b = draw(`cols\n  text ${text} @auto\n  text 끝`);
+    expect(b.svg).toContain(`>${text}</text>`);
+  });
+  it('자동 폭에 딱 맞는 도형 제목도 그대로 남긴다', () => {
+    const b = draw('cols\n  box 가입 승인 @auto\n    box A\n  text 끝');
+    expect(b.svg).toContain('>가입 승인</text>');
+  });
+  it('줄인 가로 자동 칸에서는 긴 단어도 다음 칸 위에 그리지 않는다', () => {
+    const b = draw(
+      'cols {gap: 0}\n  box 첫째 @650\n  box unbreakableWord @auto {overflow: grow}\n  box 끝 @50',
+    );
+    expect(b.svg).not.toContain('>unbreakableWord</text>');
+    expect(b.svg).toContain('…</text>');
+  });
+  it('가로 자동 칸의 grow도 뒤쪽 고정 칸을 그림 안에 남긴다', () => {
+    const b = draw(
+      'cols {gap: 0}\n  box 첫째 @700\n  box 마지막열내용전체 @auto {overflow: grow}\n  box 끝 @50',
+    );
+    const cells = b.layout![0]!.children.map((c) => c.frame);
+    expect(cells.map((c) => c.width)).toEqual([700, 18, 50]);
+    expect(cells[2]!.x + cells[2]!.width).toBeLessThanOrEqual(b.width!);
+    expect(b.warnings).toMatchObject([{ code: 'auto-shrunk' }]);
+    expect(b.warnings[0]!.message).not.toContain('overflow: grow');
+  });
+  it.each(['-10', '+40'])('자동 칸의 폭 증감 %s를 한 번만 적용한다', (delta) => {
+    const src = 'cols\n  box 가나다라마 @auto';
+    const base = draw(src + '\n  text 끝').layout![0]!.children[0]!;
+    const item = draw(src + ` {width: ${delta}}\n  text 끝`).layout![0]!.children[0]!;
+    expect(item.frame.width).toBeCloseTo(base.frame.width + Number(delta));
+    expect(item.box.width).toBeCloseTo(item.frame.width);
+  });
+  it('자동 폭에서 모양을 지키는 도형의 명시한 폭도 반영한다', () => {
+    const b = draw('cols\n  circle AAA @auto {width: +50}\n  text 끝');
+    const cell = b.layout![0]!.children[0]!;
+    expect(cell.box.width).toBeCloseTo(cell.frame.width);
+  });
+  it('자동 폭을 계산할 때도 잘못된 값과 음수 결과를 알린다', () => {
+    const b = draw('cols\n  box A @auto {width: -1000}\n  box B @auto {width: xx}');
+    expect(b.warnings.map((w) => [w.code, w.line])).toEqual([
+      ['negative-size', 2],
+      ['bad-value', 3],
+    ]);
+  });
+  it.each(['box\n      box A', 'box A {height: 60}'])('중첩 행에서 %s와 형제의 높이를 맞춘다', (first) => {
+    const b = draw(`ratio: 16:9\nrows {gap: 0}\n  rows @auto\n    ${first}\n    box B\n  text 끝 @320`);
+    expect(b.height).toBe(450);
+    expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
+  });
+  it('줄인 자동 행 안에서 도형을 모을 때도 배정한 높이를 지킨다', () => {
+    const b = draw('ratio: 16:9\nrows {gap: 0}\n  rows @auto\n    box A\n    box B\n  text 끝 @350');
+    expect(b.height).toBe(450);
+    const row = b.layout![0]!.children[0]!;
+    expect(row.frame.height).toBe(68);
+    expect(row.children[1]!.box.y + row.children[1]!.box.height).toBeLessThanOrEqual(row.frame.y + 68);
+    expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
+  });
   it('고정과 비율, 자동 폭을 뺀 나머지를 고유 폭이 없는 칸과 나눈다', () => {
     const b = layout(
       'cols {gap: 10, padding: 4}\n  box A @120\n  text B @20%\n  round 상태 @auto\n  md @auto\n  image a\n  text 나머지',
