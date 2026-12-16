@@ -235,6 +235,7 @@ export function startApp(doc: Document): () => void {
   }
 
   /** 소개 쪽이 보이는 동안 틀이 화면에 들어와 있고 탭이 보이면 돈다. 사용자가 멈춰 두었으면 그대로 */
+  const HERO_ENTER = 0.3;
   let heroOn = false;
   let inView = false;
   let watcher: IntersectionObserver | undefined;
@@ -254,15 +255,19 @@ export function startApp(doc: Document): () => void {
       inView = true;
       return heroGo();
     }
+    // 0.3 이상 보이면 들어온 것, 다 나가야(0) 나간 것. 0 도 문턱으로 두어야 조금 보이던 틀이 다 나갈 때 알려 준다
     watcher = new Observer(
       (entries) => {
-        const now = entries.some((entry) => entry.isIntersecting);
-        if (now === inView) return;
-        inView = now;
-        if (now) heroGo();
-        else hero.stop();
+        const ratio = Math.max(0, ...entries.map((e) => (e.isIntersecting ? e.intersectionRatio : 0)));
+        if (ratio === 0) {
+          inView = false;
+          hero.stop();
+        } else if (ratio >= HERO_ENTER && !inView) {
+          inView = true;
+          heroGo();
+        }
       },
-      { threshold: 0.3 },
+      { threshold: [0, HERO_ENTER] },
     );
     watcher.observe(heroFig);
   }
@@ -285,15 +290,19 @@ export function startApp(doc: Document): () => void {
     const fig = target?.closest('figure');
     if (!target || !fig) return;
     const what = target.getAttribute('data-act');
+    // 누른 것은 보고 있다는 뜻이다. 조금만 보이는 채로 눌렀다가 더 들어와도 처음부터 다시 치지 않게 한다
     if (what === ACT.pause && hero) {
-      if (hero.paused()) hero.resume();
-      else hero.pause();
+      if (hero.paused()) {
+        inView = true;
+        hero.resume();
+      } else hero.pause();
       return heroPaused(hero.paused());
     }
     if (what === ACT.case && hero) {
       const index = Number(target.getAttribute('data-case'));
-      if (reduced || hero.paused()) hero.show(index);
-      else hero.play(index);
+      if (reduced || hero.paused()) return hero.show(index);
+      inView = true;
+      hero.play(index);
       return;
     }
     const block = fig.querySelector<HTMLElement>(BLOCK_SELECTOR);

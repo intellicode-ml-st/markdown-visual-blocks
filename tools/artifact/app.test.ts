@@ -350,28 +350,69 @@ describe('첫 그림 되풀이', () => {
     expect(drawn()).toBe('box 다');
   });
 
-  it('화면 관찰이 되면 틀이 화면에 들어올 때 치고, 나가면 멈춘다', () => {
-    let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
-    vi.useFakeTimers();
+  type Seen = { isIntersecting: boolean; intersectionRatio: number };
+  /** 가짜 화면 관찰. 실제 브라우저처럼 문턱을 넘을 때만 부르는 일은 시험에서 직접 한다 */
+  function observer(): { seen: (ratio: number) => void; threshold: () => unknown } {
+    let callback: ((entries: Seen[]) => void) | undefined;
+    let threshold: unknown;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
-        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-          seen = callback;
+        constructor(cb: (entries: Seen[]) => void, options: { threshold?: unknown }) {
+          callback = cb;
+          threshold = options.threshold;
         }
         observe(): void {}
         disconnect(): void {}
       },
     );
+    return {
+      seen: (ratio) => callback?.([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]),
+      threshold: () => threshold,
+    };
+  }
+
+  it('화면 관찰이 되면 틀이 화면에 들어올 때 치고, 나가면 멈춘다', () => {
+    vi.useFakeTimers();
+    const io = observer();
     start('', parts(CASES));
+    // 0 을 넘을 때도 알려 달라고 해야 다 나간 것을 안다 (0.3 하나면 0.3 아래에서 다 나가도 다시 부르지 않는다)
+    expect(io.threshold()).toEqual([0, 0.3]);
     expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
-    seen?.([{ isIntersecting: true }]);
+    io.seen(1);
     expect(editor()).toBe('');
     vi.advanceTimersByTime(90);
-    seen?.([{ isIntersecting: false }]);
+    io.seen(0);
     expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
     vi.advanceTimersByTime(5000);
     expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+  });
+
+  it('조금만(0.3 아래) 보일 때는 저절로 치지 않고, 그때 단추로 재생해도 화면 밖으로 다 나가면 멈춘다', () => {
+    vi.useFakeTimers();
+    const io = observer();
+    start('', parts(CASES));
+    io.seen(0.2);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    (chips()[1] as HTMLButtonElement).click();
+    vi.advanceTimersByTime(30);
+    expect(editor()).not.toBe('box 다');
+    io.seen(0);
+    expect(editor()).toBe('box 다');
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe('box 다');
+  });
+
+  it('단추로 재생한 뒤 더 들어와도(0.3 이상) 치던 사례를 처음부터 다시 치지 않는다', () => {
+    vi.useFakeTimers();
+    const io = observer();
+    start('', parts(CASES));
+    io.seen(0.2);
+    (chips()[1] as HTMLButtonElement).click();
+    vi.advanceTimersByTime(60);
+    const typed = editor();
+    io.seen(0.5);
+    expect(editor()).toBe(typed);
   });
 
   it('그림이 칸보다 크면 칸에 맞춰 줄인다', () => {
