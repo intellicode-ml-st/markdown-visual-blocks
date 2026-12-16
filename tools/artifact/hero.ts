@@ -1,6 +1,7 @@
 /**
- * 소개 쪽 첫 그림의 타이핑 재생기. 단계(원문 스냅숏)마다 앞 단계와 다른 곳만 그 자리에 치고,
- * 한 단계를 다 치면 draw 로 미리보기를 다시 그린다. 그리기는 app 이 맡는다(이 파일은 엔진을 모른다).
+ * 소개 쪽 첫 그림의 타이핑 재생기. 사례를 차례로(마지막 다음은 처음) 빈 편집기에서 치고, 사례 안에서는
+ * 단계(원문 스냅숏)마다 앞 단계와 다른 곳만 그 자리에 친다. 치는 동안 몇 조각마다, 그리고 단계 끝마다
+ * draw 로 미리보기를 다시 그린다. 그리기는 app 이 맡는다(이 파일은 엔진을 모른다).
  * 빌드가 이 파일을 태그 폴더로 복사해 묶으므로, 다른 파일을 가져오지 않는다.
  */
 
@@ -37,62 +38,116 @@ export interface HeroTimers {
   clear: (id: number) => void;
 }
 
-export interface HeroOptions {
-  /** 단계 원문. 마지막이 끝 그림이다 */
+/** 사례 하나. 단계는 원문 스냅숏이고 마지막이 끝 그림이다(intro.mts 의 HeroCase 와 같은 모양) */
+export interface HeroCase {
+  name: string;
   steps: string[];
+}
+
+export interface HeroOptions {
+  cases: HeroCase[];
   /** 글을 칠 요소(pre 안의 code). 스크롤은 부모(pre)만 움직인다 */
   editor: HTMLElement;
-  /** 미리보기를 이 원문으로 다시 그린다. 빈 글이면 비운다(높이는 app 이 지킨다) */
-  draw: (source: string) => void;
-  /** [다시 보기]. 치는 동안과 움직임을 줄인 때는 숨는다 */
-  replay: HTMLElement;
-  /** prefers-reduced-motion. 참이면 치지 않고 곧바로 끝 상태 */
+  /**
+   * 미리보기를 이 원문으로 다시 그린다. 빈 글이면 비운다. final 은 단계나 사례의 끝인가
+   * (쓰다 만 순간이 아니라 그대로 보여야 하는 그림인가)
+   */
+  draw: (source: string, final: boolean) => void;
+  /** 지금 사례가 바뀌었다(재생, 건너뛰기, 되풀이, show) */
+  onCase?: (index: number) => void;
+  /** prefers-reduced-motion. 참이면 치지 않고 끝 상태만 */
   reduced: boolean;
-  /** 한 조각을 치는 간격(ms) */
+  /** 한 조각을 치는 가장 긴 간격과 가장 짧은 간격(ms) */
   charMs?: number;
+  minCharMs?: number;
+  /** 사례 하나를 치는 데 쓰려는 시간(ms). 긴 사례는 간격을 줄인다 */
+  caseMs?: number;
   /** 단계 사이 멈춤(ms) */
   pauseMs?: number;
+  /** 사례를 다 친 뒤 보여 주는 시간(ms) */
+  holdMs?: number;
+  /** 치는 동안 다시 그리는 간격(ms). 조각 몇 개마다 한 번으로 바꿔 센다 */
+  drawMs?: number;
   timers?: HeroTimers;
 }
 
 export interface HeroPlayer {
-  /** 처음부터 친다. 치는 중이면 앞의 것을 지우고 다시 */
-  play(): void;
-  /** 타이머를 모두 지우고 끝 상태로 둔다 */
+  /** 그 사례(없으면 지금 사례)를 빈 편집기에서 처음부터 친다. 멈춤도 푼다 */
+  play(index?: number): void;
+  /** 그 사례의 끝 상태만 보인다. 타이머를 남기지 않고 멈춤 상태는 그대로 */
+  show(index: number): void;
+  /** 치던 자리에서 멈춘다 */
+  pause(): void;
+  /** 멈춘 자리에서 잇는다. 이을 것이 없으면 지금 사례를 처음부터 */
+  resume(): void;
+  /** 타이머를 모두 지우고 지금 사례의 끝 상태로 둔다 */
   stop(): void;
+  current(): number;
+  paused(): boolean;
+  /** 지금 사례의 끝 원문 */
+  final(): string;
+}
+
+/** 사례 하나에서 칠 조각 수. 앞 단계와의 차이만 치므로 차이의 조각을 더한다 */
+function pieceCount(steps: string[]): number {
+  let prev = '';
+  let count = 0;
+  for (const step of steps) {
+    count += chunks(diffSteps(prev, step).insert).length;
+    prev = step;
+  }
+  return count;
 }
 
 export function startHero(o: HeroOptions): HeroPlayer {
   const charMs = o.charMs ?? 30;
+  const minCharMs = o.minCharMs ?? 8;
+  const caseMs = o.caseMs ?? 12000;
   const pauseMs = o.pauseMs ?? 600;
+  const holdMs = o.holdMs ?? 3000;
+  const drawMs = o.drawMs ?? 60;
   const timers: HeroTimers = o.timers ?? {
     set: (fn, ms) => window.setTimeout(fn, ms),
     clear: (id) => window.clearTimeout(id),
   };
-  const final = o.steps[o.steps.length - 1] ?? '';
   const doc = o.editor.ownerDocument;
+  const finalOf = (index: number): string => {
+    const steps = o.cases[index]?.steps ?? [];
+    return steps[steps.length - 1] ?? '';
+  };
+  let index = 0;
+  let isPaused = false;
   let timer: number | undefined;
-  let drawn: string | undefined;
+  /** 타이머가 부를 일과 그 기다림. 멈추면 타이머만 지우고 이것은 남겨 둔다 */
+  let pending: { fn: () => void; ms: number } | undefined;
+  let drawnKey: string | undefined;
   let text = '';
 
   const later = (fn: () => void, ms: number): void => {
+    pending = { fn, ms };
     timer = timers.set(() => {
       timer = undefined;
+      pending = undefined;
       fn();
     }, ms);
   };
-  const cancel = (): void => {
+  const halt = (): void => {
     if (timer !== undefined) timers.clear(timer);
     timer = undefined;
   };
-  const redraw = (source: string): void => {
-    if (drawn === source) return;
-    drawn = source;
-    o.draw(source);
+  const cancel = (): void => {
+    halt();
+    pending = undefined;
+  };
+  const redraw = (source: string, final: boolean): void => {
+    const key = `${final ? 1 : 0}${source}`;
+    if (drawnKey === key) return;
+    drawnKey = key;
+    o.draw(source, final);
   };
 
   /** 편집기에 글을 놓는다. caret 이 있으면 그 자리에 커서를 두고, 커서 줄이 보이게 편집기 칸만 스크롤한다 */
-  function show(caret: number | null): void {
+  function put(caret: number | null): void {
     if (caret === null) {
       o.editor.replaceChildren(doc.createTextNode(text));
       return;
@@ -108,48 +163,82 @@ export function startHero(o: HeroOptions): HeroPlayer {
     if (box) box.scrollTop = Math.max(0, mark.offsetTop - box.clientHeight / 2);
   }
 
-  function end(): void {
+  function showFinal(at: number): void {
     cancel();
-    text = final;
-    show(null);
-    redraw(final);
-    o.replay.hidden = o.reduced;
+    index = at;
+    o.onCase?.(at);
+    text = finalOf(at);
+    put(null);
+    redraw(text, true);
   }
 
-  function step(index: number): void {
-    const target = o.steps[index];
-    if (target === undefined) return end();
-    const { at, remove, insert } = diffSteps(text, target);
-    text = text.slice(0, at) + text.slice(at + remove);
-    let caret = at;
-    const pieces = chunks(insert);
-    const done = (): void => {
-      redraw(target);
-      if (index + 1 < o.steps.length) later(() => step(index + 1), pauseMs);
-      else end();
+  /** 사례 하나를 빈 편집기에서 친다. 다 치면 holdMs 뒤 다음 사례(마지막 다음은 처음) */
+  function begin(at: number): void {
+    cancel();
+    index = at;
+    o.onCase?.(at);
+    const steps = o.cases[at]?.steps ?? [];
+    const gap = Math.min(charMs, Math.max(minCharMs, caseMs / Math.max(1, pieceCount(steps))));
+    const every = Math.max(1, Math.ceil(drawMs / gap));
+    text = '';
+    put(0);
+    redraw('', true);
+
+    const step = (s: number): void => {
+      const target = steps[s];
+      if (target === undefined) return;
+      const { at: from, remove, insert } = diffSteps(text, target);
+      text = text.slice(0, from) + text.slice(from + remove);
+      let caret = from;
+      const pieces = chunks(insert);
+      const done = (): void => {
+        redraw(target, true);
+        if (s + 1 < steps.length) return later(() => step(s + 1), pauseMs);
+        put(null);
+        later(() => begin((at + 1) % o.cases.length), holdMs);
+      };
+      const type = (k: number): void => {
+        const piece = pieces[k];
+        if (piece === undefined) return done();
+        text = text.slice(0, caret) + piece + text.slice(caret);
+        caret += piece.length;
+        put(caret);
+        if (k + 1 >= pieces.length) return done();
+        if ((k + 1) % every === 0) redraw(text, false);
+        later(() => type(k + 1), gap);
+      };
+      put(caret);
+      if (pieces.length === 0) return done();
+      later(() => type(0), gap);
     };
-    const type = (i: number): void => {
-      const piece = pieces[i];
-      if (piece === undefined) return done();
-      text = text.slice(0, caret) + piece + text.slice(caret);
-      caret += piece.length;
-      show(caret);
-      if (i + 1 < pieces.length) later(() => type(i + 1), charMs);
-      else done();
-    };
-    show(caret);
-    later(() => type(0), charMs);
+    step(0);
+  }
+
+  function play(at = index): void {
+    isPaused = false;
+    if (o.reduced || o.cases.length === 0) return showFinal(at);
+    begin(at);
   }
 
   return {
-    play(): void {
-      cancel();
-      if (o.reduced || o.steps.length === 0) return end();
-      o.replay.hidden = true;
-      text = '';
-      redraw('');
-      step(0);
+    play,
+    show: showFinal,
+    pause(): void {
+      isPaused = true;
+      halt();
     },
-    stop: end,
+    resume(): void {
+      isPaused = false;
+      const next = pending;
+      if (!next) return play();
+      halt();
+      later(next.fn, next.ms);
+    },
+    stop(): void {
+      showFinal(index);
+    },
+    current: () => index,
+    paused: () => isPaused,
+    final: () => finalOf(index),
   };
 }
