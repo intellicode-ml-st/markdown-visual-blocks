@@ -247,16 +247,23 @@ it('감시가 끝나고 화면에 남은 영역의 설정은 바깥에 적용되
   const stop = watch(document, inner);
   stops.push(watch(document), stop);
   await frame();
-  const added = block(inner, 'box 안쪽', '', 'b6');
+  const old = block(inner, 'box 이전', '', 'b5');
+  await frame();
+  const view = old.querySelector('.mdv-view');
+  expect(view).not.toBeNull();
   stop();
+  old.dataset.mdvSource = 'box 갱신';
+  const added = block(inner, 'box 안쪽', '', 'b6');
   await frame();
   const later = block(outer, 'box 추가', '', 'b9');
   await frame();
   expect(resultOf(box)?.block.svg).not.toContain('#d9534f');
   expect(resultOf(later)?.block.svg).not.toContain('#d9534f');
+  expect(old.querySelector('.mdv-view')).toBe(view);
   expect(resultOf(added)).toBeUndefined();
   stops.push(watch(document, inner));
   await frame();
+  expect(resultOf(old)?.block.svg).toContain('갱신');
   expect(resultOf(added)?.block.svg).toContain('#d9534f');
 });
 
@@ -347,4 +354,107 @@ it('첫 갱신 전에 개별 감시를 해제해도 이미 분리된 설정은 �
   await frame();
   expect(resultOf(box)?.block.svg).not.toContain('#d9534f');
   expect(resultOf(config)).toBeUndefined();
+});
+
+it.each([
+  { name: '복원', first: 0, shared: false, next: 2, calls: 1 },
+  { name: '다른 영역이 먼저 읽음', first: 0, shared: true, next: 2, calls: 1 },
+  { name: '같은 주소에서 비율 변경', first: 2, shared: false, next: 4, calls: 1 },
+  { name: '같은 비율 재사용', first: 2, shared: false, next: 2, calls: 0 },
+])(
+  '다시 넣은 표의 그림은 측정할 때와 비율이 같아야 배치를 재사용한다 ($name)',
+  async ({ first, shared, next, calls }) => {
+    let ratio = first;
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(() => !!ratio);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(() => ratio * 100);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = parseFloat(this.style.width);
+      const aspect = parseFloat(this.querySelector('img')?.style.aspectRatio ?? '');
+      return new DOMRect(0, 0, width, aspect ? width / aspect : 0);
+    });
+    const path = './table-' + [first, shared, next].join('-') + '.png';
+    const table = (root: HTMLElement) => {
+      const el = block(root, 'table\n  | 그림 | $그림 |\n  그림: image ' + path, '<img src="' + path + '">');
+      el.querySelector<HTMLElement>('[data-mdv-slot]')!.dataset.mdvKind = 'image';
+      return el;
+    };
+    const root = area(40);
+    const original = table(root);
+    if (shared) block(root, 'box 나머지', '', 'b4');
+    stops.push(watch(document, root));
+    await frame();
+    expect(height(original)).toBe(first ? 360 / first : 0);
+    original.remove();
+    await frame();
+    ratio = next;
+    if (shared) {
+      const other = area(60);
+      const copy = table(other);
+      draw(other);
+      expect(height(copy)).toBe(360 / next);
+      releaseRoot(other);
+      other.remove();
+    }
+    const before = stats.engineCalls;
+    const restored = table(root);
+    await frame();
+    await frame();
+    expect(height(restored)).toBe(360 / next);
+    expect(stats.engineCalls - before).toBe(calls);
+  },
+);
+
+it('다른 감시 영역의 본문과 제목 ID가 겹치면 해당 칸의 사본과 링크만 바꾼다', async () => {
+  const a = area(30),
+    b = area(40),
+    outer = area(50);
+  const x = block(a, 'md 제목', '<h2 id="t">제목</h2><a href="#t" data-href="#t">링크</a>');
+  const y = block(b);
+  stops.push(watch(document), watch(document, a), watch(document, b));
+  await frame();
+  const untouched = y.querySelector('.mdv-view');
+  const before = stats.engineCalls;
+  const title = document.createElement('h1');
+  const id = (title.id = x.querySelector('.mdv-view h2')!.id);
+  outer.append(title);
+  await frame();
+  await frame();
+  const next = x.querySelector('.mdv-view h2')!.id;
+  expect(next).not.toBe(id);
+  expect(document.getElementById(id)).toBe(title);
+  const link = x.querySelector('.mdv-view a')!;
+  expect(link.getAttribute('href')).toBe('#' + next);
+  expect(link.getAttribute('data-href')).toBe('#' + next);
+  expect(stats.engineCalls).toBe(before);
+  expect(y.querySelector('.mdv-view')).toBe(untouched);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('양식의 이미지 비율이 달라져도 같은 묶음의 글 칸 높이를 잃지 않는다', () => {
+  const root = area(60);
+  block(root, 'define 글\nmd 내용', '', 'b0');
+  block(root, 'define 그림\nimage ./part.png', '', 'b1');
+  const text = () => block(root, 'use 글', '내용', 'b2');
+  const picture = () => {
+    const el = block(root, 'use 그림', '<img src="./part.png">', 'b3');
+    el.querySelector<HTMLElement>('[data-mdv-slot]')!.dataset.mdvKind = 'image';
+    return el;
+  };
+  const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(200);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(100);
+  const first = text();
+  const pic = picture();
+  draw(root);
+  expect(height(first)).toBe(60);
+  complete.mockReturnValue(true);
+  pic.replaceWith(picture());
+  draw(root);
+  const before = stats.engineCalls;
+  const copy = text();
+  first.replaceWith(copy);
+  draw(root);
+  expect(height(copy)).toBe(60);
+  expect(stats.engineCalls).toBe(before);
 });

@@ -243,7 +243,10 @@ function scopeFor(doc: Document, root: ParentNode): Scope {
   return scope;
 }
 
-/** 직접 그린 영역은 호스트가 정리한다. 감시 중이면 마지막 구독자가 정리한다. */
+/**
+ * 직접 그린 영역은 호스트가 정리한다. 감시 중이면 마지막 구독자가 정리한다.
+ * 화면에 남은 영역은 마지막 그림을 유지한다. 갱신하려면 같은 영역에 mountAll이나 watch를 다시 호출한다.
+ */
 export function releaseRoot(root: ParentNode): void {
   const scope = scopes.get(root);
   if (!scope || scope.subscribers) return;
@@ -272,7 +275,13 @@ export function watch(doc: Document, root: ParentNode = doc): () => void {
   };
 }
 
-function prepareImages(scope: Scope, slot: HTMLElement, wrapper: HTMLElement, slotId: string): void {
+function prepareImages(
+  scope: Scope,
+  slot: HTMLElement,
+  wrapper: HTMLElement,
+  slotId: string,
+  ratios: string[],
+): void {
   const { imageRatios, sharedRatios, failedImages } = scope;
   const signal = scope.drawings.get(wrapper)!.signal;
   slot.querySelectorAll<HTMLElement>('p').forEach((p) => {
@@ -300,6 +309,7 @@ function prepareImages(scope: Scope, slot: HTMLElement, wrapper: HTMLElement, sl
     };
     if (img.complete) learn(false);
     else img.addEventListener('load', () => learn(true), { once: true, signal });
+    ratios.push(img.style.aspectRatio);
     img.addEventListener(
       'error',
       () => {
@@ -343,7 +353,7 @@ export function configure(next: MountOptions): void {
 export const stats = { engineCalls: 0, blocksRendered: 0, mounts: 0 };
 
 /** 블록 자리마다 마지막으로 그린 입력. 호스트가 자리를 새로 만들면 항목이 없으므로 다시 그린다 */
-const drawn = new WeakMap<Element, string>();
+const drawn = new WeakMap<Element, { key: string; ratios: string[] }>();
 /** 블록 자리마다 마지막으로 그린 결과와 칸. 이미지로 저장할 때 쓴다 */
 const rendered = new WeakMap<Element, { block: BlockResult; slots: Map<string, HTMLElement> }>();
 export function resultOf(
@@ -379,7 +389,7 @@ function prepareFragments(wrapper: HTMLElement): string {
 }
 
 // 첫 표시 뒤 같은 ID의 본문 제목이 들어온 경우만 사본을 다시 만든다.
-function conflictingHeadings(doc: Document): Set<Element> {
+function conflictingHeadings(doc: Document): Set<HTMLElement> {
   const seen = new Set<string>();
   const duplicates = new Set<string>();
   const nodes = doc.querySelectorAll('[id^="mdv-heading-"]');
@@ -387,10 +397,10 @@ function conflictingHeadings(doc: Document): Set<Element> {
     if (seen.has(node.id)) duplicates.add(node.id);
     seen.add(node.id);
   }
-  const conflicts = new Set<Element>();
+  const conflicts = new Set<HTMLElement>();
   for (const node of nodes) {
     if (!duplicates.has(node.id) || !node.matches(headings)) continue;
-    const wrapper = node.closest('.mdv-view')?.closest(BLOCK_SELECTOR);
+    const wrapper = node.closest('.mdv-view')?.closest<HTMLElement>(BLOCK_SELECTOR);
     if (wrapper) conflicts.add(wrapper);
   }
   return conflicts;
@@ -425,6 +435,13 @@ export function mountAll(
       prior.schedule();
     }
   }
+  // 본문 제목이 들어온 범위에 블록이 없어도 다른 범위의 사본과 겹칠 수 있다.
+  // 소유 범위가 충돌을 다시 확인하게 하되 배치까지 강제로 다시 재지는 않는다.
+  const conflicts = root.querySelector('[id^="mdv-heading-"]') ? conflictingHeadings(doc) : undefined;
+  conflicts?.forEach((wrapper) => {
+    const owner = owners.get(wrapper);
+    if (owner && owner !== scope) owner.schedule();
+  });
   if (!wrappers.length) return;
 
   const inputs: ReuseInput[] = wrappers.map((wrapper) => ({
@@ -456,30 +473,35 @@ export function mountAll(
     .keysOf(inputs)
     .map((key, i) => `${key}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}`);
 
-  // 정의와 사용 블록은 한 묶음이다. 하나를 다시 배치하면 묶음 전체를 다시 그린다
-  const forced = new Set(force);
-  if (wrappers.some((w, i) => forced.has(w) && usesReference(inputs[i]!.source))) {
-    wrappers.forEach((w, i) => {
-      if (usesReference(inputs[i]!.source)) forced.add(w);
-    });
-  }
-  const conflicts =
-    scope.drawings.size && root.querySelector('.mdv-view [id^="mdv-heading-"]')
-      ? conflictingHeadings(doc)
-      : undefined;
   const dirty = wrappers.map(
-    (w, i) => forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w) || conflicts?.has(w),
+    (w, i) => force.has(w) || drawn.get(w)?.key !== keys[i] || !hasOutput(w) || !!conflicts?.has(w),
   );
   if (!dirty.includes(true)) return;
+
+  // 정의와 사용 블록은 한 묶음이다. 강제 측정이나 새 이미지 사본의 비율로
+  // 묶음 전체를 다시 잴 수 있으므로 나머지 칸도 측정할 수 있게 준비한다.
+  if (
+    wrappers.some(
+      (w, i) =>
+        dirty[i] &&
+        usesReference(inputs[i]!.source) &&
+        (force.has(w) || w.querySelector('.mdv-fragments [data-mdv-kind="image"]')),
+    )
+  ) {
+    inputs.forEach((input, i) => {
+      if (usesReference(input.source)) dirty[i] = true;
+    });
+  }
 
   stats.mounts += 1;
 
   const slotElements = new Map<string, HTMLElement>();
   const views = new Map<HTMLElement, HTMLElement>();
+  const ratios = wrappers.map((w, i) => (dirty[i] ? [] : drawn.get(w)!.ratios));
 
   wrappers.forEach((wrapper, index) => {
     if (!dirty[index]) return;
-    if (drawn.get(wrapper) !== keys[index]) reflows.delete(wrapper);
+    if (drawn.get(wrapper)?.key !== keys[index]) reflows.delete(wrapper);
     scope.drawings.get(wrapper)?.abort();
     scope.drawings.set(wrapper, new (scope.host.AbortController ?? AbortController)());
     owners.set(wrapper, scope);
@@ -523,7 +545,7 @@ export function mountAll(
       slot.appendChild(body);
       if (fragment.dataset.mdvKind === 'image') {
         slot.dataset.mdvKind = 'image';
-        prepareImages(scope, slot, wrapper, fragment.dataset.mdvSlot ?? '');
+        prepareImages(scope, slot, wrapper, fragment.dataset.mdvSlot ?? '', ratios[index]!);
       }
       canvas.appendChild(slot);
       slotElements.set(fragment.dataset.mdvSlot ?? '', slot);
@@ -531,6 +553,11 @@ export function mountAll(
     wrapper.appendChild(view);
   });
 
+  // 같은 주소라도 지난 측정 때는 비율을 몰랐거나 파일이 달랐을 수 있다.
+  // 화면을 그대로 둔 블록은 다른 영역에서 배운 값이 아닌 그때의 측정값을 쓴다.
+  inputs.forEach((input, i) => {
+    if (ratios[i]!.length) input.fragments += SEP + JSON.stringify(ratios[i]);
+  });
   const results = reuse.run(
     inputs,
     (blocks) => {
@@ -544,7 +571,7 @@ export function mountAll(
         ...(failedSlots.size > 0 ? { images: missing } : {}),
       }).blocks;
     },
-    new Set(wrappers.flatMap((w, i) => (forced.has(w) ? [inputs[i]!.id] : []))),
+    new Set(wrappers.flatMap((w, i) => (force.has(w) ? [inputs[i]!.id] : []))),
   );
 
   wrappers.forEach((wrapper, index) => {
@@ -553,7 +580,7 @@ export function mountAll(
     const view = views.get(wrapper);
     const source = wrapper.querySelector<HTMLElement>('.mdv-source');
     if (!block || !view) return;
-    drawn.set(wrapper, keys[index]!);
+    drawn.set(wrapper, { key: keys[index]!, ratios: ratios[index]! });
     rendered.set(wrapper, {
       block,
       slots: new Map(
