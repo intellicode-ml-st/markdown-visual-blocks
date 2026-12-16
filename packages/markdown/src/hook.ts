@@ -58,7 +58,10 @@ function fragmentEnv(host: unknown, hook: HookOptions): Record<string, unknown> 
   return env;
 }
 
+const registered = new WeakSet<MarkdownItLike>();
+
 export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOptions = {}): T {
+  if (registered.has(md)) return md;
   const clean = hook.cleanFragment ?? ((html: string): string => html);
   const original = md.renderer.rules.fence;
   if (!original) return md;
@@ -102,5 +105,6 @@ export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOpti
       return fallback;
     }
   };
+  registered.add(md);
   return md;
 }
