@@ -1,12 +1,89 @@
 # Markdown Visual Blocks
 
-글로 적으면, 그림은 도구가 그립니다.
+도식도, Markdown 문서 안에서 끝냅니다.
 
-Markdown 문서의 코드 블록 하나에 상자와 화살표, 화면 배치, 표를 몇 줄로 적습니다. 좌표와 크기는 적지 않습니다.
+상자와 화살표, 화면 배치, 표까지 코드 몇 줄이면 됩니다. 쉽고 보다 직관적인 쓰기 방법을 통해 AI와 함께 씁니다.
 
 ## 첫 그림
 
-- **한 장 요약** 12. 종합 예제: 한 장 요약
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {height: 64}
+  circle #db DB
+```
+
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {height: 64}
+  circle #db DB
+web -> api : 요청
+api -> db : 기록
+```
+
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {height: 64}
+  rows
+    circle #db DB
+    box #mq 알림 큐 {border: dashed}
+web -> api : 요청
+api -> db : 기록
+```
+
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {height: 64}
+  rows
+    circle #db DB
+    box #mq 알림 큐 {border: dashed}
+web -> api : 요청
+api -> db : 기록
+api -> mq : 알림
+```
+
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {fill: lightblue, height: 64}
+  rows
+    circle #db DB
+    box #mq 알림 큐 {border: dashed}
+web -> api : 요청
+api -> db : 기록
+api -> mq : 알림
+```
+
+```mdv
+title: 결제 흐름
+ratio: 16:9
+cols {gap: 36}
+  round #web 웹 {height: 56}
+  box #api 결제 API {fill: lightblue, height: 64}
+  rows
+    circle #db DB
+    box #mq 알림 큐 {border: dashed}
+  md @34% {padding: 6 14, fill: lightyellow}
+    ### 정한 것
+    - 결제는 **API 하나**로 받는다
+    - 알림은 큐로 넘기고 바로 답한다
+web -> api : 요청
+api -> db : 기록
+api -> mq : 알림
+```
 
 ## 무엇을 그릴 수 있나
 
@@ -19,17 +96,17 @@ Markdown 문서의 코드 블록 하나에 상자와 화살표, 화면 배치, �
 
 ## 전과 후
 
-칸을 합친 표를 HTML 없이, 보이는 모양 그대로 적습니다.
+칸을 합친 표도, 보이는 모양 그대로 씁니다.
 
 ## 원칙
 
-- **문서가 깨지지 않습니다.** 도구가 없는 곳(GitHub, 다른 편집기)에서는 평범한 코드 블록으로 보입니다.
-- **좌표를 적지 않습니다.** 배치와 줄바꿈은 도구가 계산합니다. 같은 글은 어디서 열어도 같은 그림이 됩니다.
-- **쓰던 미리보기에 그립니다.** 따로 만든 뷰어가 아니라 VS Code와 Obsidian의 기본 미리보기에 그립니다.
+- **코드 몇 줄이면 됩니다.** 들여쓰기로 칸을 나누고, 이름으로 도형을 잇습니다. 좌표와 크기는 도구가 정합니다.
+- **AI가 쓴 것도 바로 고칩니다.** 결과가 짧은 원문으로 남아, 읽고 고치기 쉽습니다.
+- **어디서 열어도 같은 그림.** 문서가 정한 구조와 색 그대로 그립니다. 도구가 없으면 원문이 코드 블록으로 남습니다.
 
 ## 쓰는 곳
 
-편집기 확장이나 명령줄 도구로 씁니다. 설치 없이 써 보려면 이 페이지의 플레이그라운드를 여십시오.
+쓰던 편집기에서 그대로 씁니다. 설치 없이 이 페이지의 플레이그라운드에서도 써 볼 수 있습니다.
 
 ## 끝
 
