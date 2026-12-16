@@ -30,6 +30,7 @@ const PARTS: PageParts = {
   syntax: { body: `<h2 id="h-2">가</h2>${BLOCK}`, headings: [{ level: 2, text: '가', id: 'h-2' }] },
   usage: { body: '<h2 id="h-1">쓰기</h2>', headings: [{ level: 2, text: '쓰기', id: 'h-1' }] },
   examples: [{ label: '첫 예제', source: 'box 첫' }],
+  heroSteps: [],
   script: '',
   licenseText: '',
   noticeText: '',

@@ -15,6 +15,8 @@ export interface LandingOptions {
   install: string;
   /** 그 판 README 전체의 주소 */
   readme: string;
+  /** 첫 그림을 타이핑 틀(왼쪽 편집기, 오른쪽 미리보기)로. 단계 목록은 compose 가 따로 싣고 app 이 재생한다 */
+  typing?: boolean;
 }
 
 const esc = (s: string): string =>
@@ -188,13 +190,31 @@ function makeHero(
     const source = sourceOf(lead.block);
     const title = /^title:\s*(.+)$/m.exec(source)?.[1]?.trim();
     const about = `${title ? `${esc(title)} · ` : ''}원문 ${lineCount(source)}줄`;
-    const fig = figure(doc, `<span><b>FIG. 01</b></span>\n<span>${about}</span>`, [lead.block]);
-    fig.insertAdjacentHTML(
-      'beforeend',
-      `<div class="fig-actions"><button type="button" data-act="${ACT.source}" aria-expanded="false">원문 보기</button>` +
-        `<button type="button" data-act="${ACT.open}">직접 고쳐 보기</button></div>`,
-    );
-    hero.appendChild(fig);
+    const caption = `<span><b>FIG. 01</b></span>\n<span>${about}</span>`;
+    const open = `<button type="button" data-act="${ACT.open}">직접 고쳐 보기</button>`;
+    if (options.typing) {
+      // 스크립트 없이도, 움직임을 줄여도 끝 그림과 끝 원문이 보이게 미리 채운다. 편집기는 미리보기 블록과 같은
+      // 원문이라 읽는 프로그램에는 숨긴다
+      const fig = figure(doc, caption, []);
+      fig.classList.add('typing');
+      const body = fig.querySelector('.fig-body') as Element;
+      body.innerHTML =
+        `<div class="stage"><div class="editor" aria-hidden="true"><pre><code>${esc(source.replace(/\n+$/, ''))}</code></pre></div>` +
+        '<div class="preview"></div></div>';
+      body.querySelector('.preview')?.appendChild(lead.block);
+      fig.insertAdjacentHTML(
+        'beforeend',
+        `<div class="fig-actions"><button type="button" data-act="${ACT.replay}" hidden>다시 보기</button>${open}</div>`,
+      );
+      hero.appendChild(fig);
+    } else {
+      const fig = figure(doc, caption, [lead.block]);
+      fig.insertAdjacentHTML(
+        'beforeend',
+        `<div class="fig-actions"><button type="button" data-act="${ACT.source}" aria-expanded="false">원문 보기</button>${open}</div>`,
+      );
+      hero.appendChild(fig);
+    }
   }
   // 구역 이름과 캡션 제목은 지운다. 틀로 옮긴 블록은 남긴다
   if (first) for (const el of [first.head, ...first.body]) if (!el.closest('figure')) el.remove();
@@ -333,6 +353,25 @@ export const LANDING_CSS = `
 .doc.landing .hero .fig:not(.show-source) .mdv-block .mdv-source { display: none !important; }
 /* 원문을 펼치면 틀이 길어진다. 가운데 맞춤이면 왼쪽 글이 따라 내려가 화면 밖으로 나간다 */
 .landing .hero:has(.fig.show-source) { align-items: start; }
+/* 타이핑 틀: 글은 위, 편집기와 미리보기는 아래 전체 폭. 편집기 칸은 제 높이가 없고 미리보기(16:9)가 줄 높이를 정한다 */
+.landing .hero:has(.fig.typing) { grid-template-columns: minmax(0, 1fr); }
+.landing .fig.typing .fig-body { padding: 0; }
+.landing .fig.typing .stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.landing .fig.typing .editor { position: relative; border-right: 1px solid var(--rule); background: var(--sheet); }
+.doc.landing .fig.typing .editor pre {
+  position: absolute; inset: 0; margin: 0; padding: 18px; overflow: auto; border: 0; border-radius: 0; background: none;
+  font: 13px/1.7 var(--mono); color: var(--ink); white-space: pre;
+}
+.doc.landing .fig.typing .editor code { font: inherit; background: none; padding: 0; }
+.landing .fig.typing .preview { padding: 18px; min-width: 0; }
+.landing .caret {
+  display: inline-block; width: 2px; height: 1.15em; margin: 0 -1px; vertical-align: text-bottom;
+  background: var(--warm); animation: mdv-caret 1s steps(1) infinite;
+}
+@keyframes mdv-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .landing .caret { animation: none; }
+}
 .landing .fig-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--rule); }
 .landing .fig button {
   font: 500 12px/1 var(--mono); letter-spacing: 0.04em; color: var(--ink); background: none; cursor: pointer;
@@ -380,5 +419,7 @@ export const LANDING_CSS = `
   .landing .specs { flex-direction: column; justify-self: stretch; }
   .landing .specs > div { border-right: 0; border-bottom: 1px solid var(--rule); }
   .landing .specs > div:last-child { border-bottom: 0; }
+  .landing .fig.typing .stage { grid-template-columns: minmax(0, 1fr); }
+  .landing .fig.typing .editor { height: 14em; border-right: 0; border-bottom: 1px solid var(--rule); }
 }
 `;

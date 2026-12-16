@@ -177,6 +177,35 @@ describe('문구나 README 모양이 달라졌을 때', () => {
   });
 });
 
+describe('첫 그림 타이핑 틀', () => {
+  const typed = read(landing(COPY, README, { ...OPTIONS, typing: true }));
+  const fig = typed.querySelector('.hero figure.fig.typing');
+
+  it('typing 이면 편집기와 미리보기를 나란히 두고 끝 원문을 미리 채운다', () => {
+    expect(fig).not.toBeNull();
+    const editor = fig?.querySelector('.stage > .editor');
+    expect(editor?.getAttribute('aria-hidden')).toBe('true');
+    expect(editor?.querySelector('pre > code')?.textContent).toBe(
+      'title: 주문 서비스 한 장 요약\nrows\n  box 가\n  box 나',
+    );
+    expect(fig?.querySelectorAll('.stage > .preview > .mdv-block')).toHaveLength(1);
+    expect(text(fig?.querySelector('figcaption'))).toBe('FIG. 01 주문 서비스 한 장 요약 · 원문 4줄');
+  });
+
+  it('typing 틀에는 원문 보기가 없고 다시 보기는 숨어 있다', () => {
+    expect(fig?.querySelector('[data-act="source"]')).toBeNull();
+    const replay = fig?.querySelector('button[data-act="replay"]');
+    expect(text(replay)).toBe('다시 보기');
+    expect(replay?.hasAttribute('hidden')).toBe(true);
+    expect(text(fig?.querySelector('button[data-act="open"]'))).toBe('직접 고쳐 보기');
+  });
+
+  it('typing 이 아니면 지금처럼 원문 보기가 있다', () => {
+    expect(out.querySelector('.fig.typing')).toBeNull();
+    expect(out.querySelector('.hero [data-act="source"]')).not.toBeNull();
+  });
+});
+
 describe('소개 쪽 모양', () => {
   const rule = (selector: string): string => {
     const at = LANDING_CSS.indexOf(`${selector} {`);
@@ -215,6 +244,29 @@ describe('소개 쪽 모양', () => {
 
   it('좁은 화면에서 라벨 띠는 세로로 쌓는다 (옆으로 접히면 칸 사이 세로줄이 엉뚱한 데 남는다)', () => {
     expect(narrow).toMatch(/\.landing \.specs \{[^}]*flex-direction: column/);
+  });
+
+  it('타이핑 틀이 있으면 첫 화면은 한 단: 글 위, 틀 아래', () => {
+    expect(rule('.landing .hero:has(.fig.typing)')).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
+  });
+
+  it('편집기와 미리보기는 2:3, 편집기 높이는 미리보기가 정한다 (글이 길어도 틀이 늘지 않게)', () => {
+    expect(rule('.landing .fig.typing .stage')).toMatch(
+      /grid-template-columns: minmax\(0, 2fr\) minmax\(0, 3fr\)/,
+    );
+    expect(rule('.landing .fig.typing .editor')).toMatch(/position: relative/);
+    expect(rule('.doc.landing .fig.typing .editor pre')).toMatch(/position: absolute[^}]*overflow: auto/);
+  });
+
+  it('좁은 화면에서 편집기와 미리보기를 위아래로', () => {
+    expect(narrow).toMatch(/\.landing \.fig\.typing \.stage \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(narrow).toMatch(/\.landing \.fig\.typing \.editor \{[^}]*height: 14em/);
+  });
+
+  it('움직임 줄이기에서 커서가 깜빡이지 않는다', () => {
+    expect(LANDING_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.landing \.caret \{ animation: none; \}/,
+    );
   });
 
   it('한국어 글은 낱말 단위로 줄을 바꾼다', () => {

@@ -42,6 +42,8 @@ export interface PageParts {
   usage: GuidePart;
   /** 플레이그라운드의 예제 목록 */
   examples: Example[];
+  /** 소개 첫 그림의 타이핑 단계 (intro.mts 의 introMarkdown 이 판의 엔진으로 검사한 것). 둘 이상일 때만 재생한다 */
+  heroSteps: string[];
   /** 판이 들지 않은 나머지 스크립트: GPL 전문 주석, 묶은 코드, 외부 코드 고지 */
   script: string;
   /** 바닥에 보일 라이선스 전문 */
@@ -184,6 +186,7 @@ function introSection(parts: PageParts): string {
     tag: parts.tag,
     install: `#${install?.id ?? 'usage'}`,
     readme: `${REPO_URL}/blob/${parts.tag}/README.md`,
+    typing: parts.heroSteps.length > 1,
   })}</main>
 </section>`;
 }
@@ -193,6 +196,7 @@ function render(parts: PageParts, mark: string): string {
   const source = `${REPO_URL}/tree/${parts.tag}`;
   const tabs = PAGES.map((page) => `<a class="tab" href="#${page}">${PAGE_TITLES[page]}</a>`).join('');
   const examples = JSON.stringify(parts.examples).replace(/</g, '\\u003c');
+  const heroSteps = JSON.stringify(parts.heroSteps).replace(/</g, '\\u003c');
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -232,6 +236,7 @@ ${guideSection('usage', parts.usage)}
 <details><summary>함께 묶은 외부 코드의 고지</summary><pre>${esc(parts.noticeText)}</pre></details>
 </footer>
 <script type="application/json" id="${IDS.examples}">${examples}</script>
+<script type="application/json" id="${IDS.heroSteps}">${heroSteps}</script>
 <script>${inlineScript(`${parts.banner}\n${parts.script}`)}</script>
 </body>
 </html>
