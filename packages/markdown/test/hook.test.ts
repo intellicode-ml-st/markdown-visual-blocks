@@ -106,8 +106,8 @@ describe('칸과 본문의 상태 분리', () => {
   function numbered() {
     const md = new MarkdownIt();
     md.renderer.rules.heading_open = (tokens, i, options, env, self) => {
-      const n = env.count ?? 0;
-      env.count = n + 1;
+      const n = Number(env?.count ?? 0);
+      env!.count = n + 1;
       tokens[i]!.attrSet('id', n ? 'same-' + n : 'same');
       return self.renderToken(tokens, i, options);
     };
@@ -151,8 +151,8 @@ describe('칸과 본문의 상태 분리', () => {
     const host = { references: { A: { href: '/host', title: '' } } };
     const seen: string[] = [];
     md.renderer.rules.heading_open = (_t, _i, _o, env) => {
-      seen.push(env.references.A.href);
-      env.references.A.href = '/changed';
+      seen.push(env!.references!.A!.href);
+      env!.references!.A!.href = '/changed';
       return '<h1>';
     };
     extendMarkdownIt(md).render(
@@ -190,7 +190,7 @@ describe('처리기 등록', () => {
 
   it('원래 처리기가 없을 때는 나중에 다시 등록할 수 있다', () => {
     const md = new MarkdownIt();
-    const original = md.renderer.rules.fence;
+    const original = md.renderer.rules.fence!;
     delete md.renderer.rules.fence;
     extendMarkdownIt(md);
     md.renderer.rules.fence = original;

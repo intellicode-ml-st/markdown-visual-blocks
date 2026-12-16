@@ -97,6 +97,12 @@ it('본문과 숨은 원본, 표시 사본, 다른 칸의 제목 ID를 분리하
   expect(body.querySelector('a')!.getAttribute('data-href')).toBe('#' + id);
   expect(body.querySelector('a:last-of-type')!.getAttribute('href')).toBe('#outer');
   expect(body.querySelector('use')!.getAttribute('href')).toBe('#math');
+  // 호스트가 같은 내용의 숨은 조각만 갱신해도 본문 앵커를 가리지 않는다.
+  x.querySelector('.mdv-fragments h2')!.id = 'same';
+  const count = stats.engineCalls;
+  draw(root);
+  expect(root.querySelectorAll('[id="same"]')).toHaveLength(1);
+  expect(stats.engineCalls).toBe(count);
   mountAll(document, new Set([x]), root);
   expect(x.querySelector('.mdv-view h2')!.id).toBe(id);
 });
@@ -172,4 +178,40 @@ it('같은 양식 이름과 다른 설정을 문서별로 해석한다', () => {
     expect(resultOf(use)?.block.svg).toContain(label);
     expect(resultOf(use)?.block.svg).toContain(color === 'red' ? '#d9534f' : '#337ab7');
   }
+});
+
+it('감시를 종료한 뒤의 이미지 오류나 예약된 크기 알림은 다른 감시를 깨우지 않는다', async () => {
+  const a = area(30),
+    b = area(60);
+  const x = block(a, 'image ./a.png', '<img>'),
+    y = block(a, 'md 글', '글', 'b2');
+  const z = block(b);
+  const stop = watch(document, a);
+  stops.push(stop, watch(document, b));
+  await frame();
+  const img = image(x);
+  const notify = late.get(y.querySelector('.mdv-slot-body')!)!;
+  notify();
+  stop();
+  const calls = stats.engineCalls;
+  img.dispatchEvent(new Event('error'));
+  notify();
+  await frame();
+  expect(stats.engineCalls).toBe(calls);
+  expect(resultOf(x)).toBeUndefined();
+  expect(height(z)).toBe(60);
+  z.replaceChildren();
+  await frame();
+  expect(z.querySelector('.mdv-view')).not.toBeNull();
+});
+
+it('영역 사이를 이동한 블록은 새 범위의 크기로 잰다', () => {
+  const a = area(30),
+    b = area(70);
+  const x = block(a);
+  draw(a);
+  b.appendChild(x);
+  draw(b);
+  draw(a);
+  expect(height(x)).toBe(70);
 });

@@ -132,41 +132,134 @@ export function refitAll(doc: Document): void {
   doc.querySelectorAll<HTMLElement>('.mdv-view').forEach(fit);
 }
 
-/** 한 번이라도 불러온 이미지의 가로세로 비 (폭/높이). 다시 그릴 때 불러오기를 기다리지 않고 자리를 잡는다 */
-const imageRatios = new Map<string, number>();
+/** 표시 범위는 블록 번호나 경로가 아니라 호스트가 지정한 DOM 노드로 나눈다. */
+const scopes = new WeakMap<ParentNode, Scope>();
+const owners = new WeakMap<HTMLElement, Scope>();
+const MAX_REFLOWS = 8;
 
-/** 다시 배치해야 하는 블록 자리. 다음 화면 갱신 때 한꺼번에 처리한다 */
-const pending = new Set<HTMLElement>();
-/** 블록 자리가 그려진 범위. 문서 전체가 아닌 범위에서 그린 것만 적힌다 */
-const roots = new WeakMap<HTMLElement, ParentNode>();
-let pendingScheduled = false;
-function requestReflow(doc: Document, wrapper: HTMLElement): void {
-  pending.add(wrapper);
-  if (pendingScheduled) return;
-  pendingScheduled = true;
-  (doc.defaultView ?? window).requestAnimationFrame(() => {
-    pendingScheduled = false;
-    const force = new Set(pending);
-    pending.clear();
-    // 블록 자리마다 자신이 그려진 범위에서 다시 그린다
-    const byRoot = new Map<ParentNode, Set<HTMLElement>>();
-    for (const wrapper of force) {
-      const root = roots.get(wrapper) ?? wrapper.ownerDocument;
-      byRoot.set(root, (byRoot.get(root) ?? new Set()).add(wrapper));
+class Scope {
+  readonly host;
+  readonly imageRatios = new Map<string, number>();
+  readonly failedImages = new WeakMap<Element, { input: string; slots: Set<string> }>();
+  readonly reflows = new WeakMap<Element, number>();
+  readonly reuses = new Map<string, ReturnType<typeof createReuse>>();
+  readonly drawings = new Map<HTMLElement, AbortController>();
+  readonly pending = new Set<HTMLElement>();
+  readonly measurements = new WeakMap<Element, { wrapper: HTMLElement; height: number }>();
+  readonly resize?: ResizeObserver;
+  override?: MountOptions;
+  observer?: MutationObserver;
+  subscribers = 0;
+  frame?: number;
+
+  constructor(
+    readonly doc: Document,
+    readonly root: ParentNode,
+  ) {
+    this.host = doc.defaultView ?? window;
+    if (this.host.ResizeObserver) {
+      this.resize = new this.host.ResizeObserver((entries) => {
+        for (const { target, contentRect } of entries) {
+          const measurement = this.measurements.get(target);
+          if (!measurement || !target.isConnected) continue;
+          const { wrapper, height } = measurement;
+          if (!wrapper.contains(target) || !this.owns(wrapper)) continue;
+          if (target.classList.contains('mdv-view')) {
+            fit(target as HTMLElement);
+            continue;
+          }
+          const count = this.reflows.get(wrapper) ?? 0;
+          if (Math.abs(contentRect.height - height) <= 1 || count >= MAX_REFLOWS) continue;
+          this.reflows.set(wrapper, count + 1);
+          this.schedule(wrapper);
+        }
+      });
     }
-    for (const [root, wrappers] of byRoot)
-      mountAll(wrappers.values().next().value!.ownerDocument, wrappers, root);
-  });
+  }
+
+  // 새로 들어온 자리도 가장 가까운 등록 영역에서만 다룬다.
+  owns(node: Node): boolean {
+    for (let parent: Node | null = node; parent; parent = parent.parentNode) {
+      const scope = scopes.get(parent as ParentNode);
+      if (scope) return scope === this;
+    }
+    return false;
+  }
+
+  schedule(wrapper?: HTMLElement): void {
+    if (scopes.get(this.root) !== this) return;
+    if (wrapper) this.pending.add(wrapper);
+    if (this.frame !== undefined) return;
+    this.frame = this.host.requestAnimationFrame(() => {
+      this.frame = undefined;
+      if (scopes.get(this.root) !== this) return;
+      const force = new Set(this.pending);
+      this.pending.clear();
+      mountAll(this.doc, force, this.root);
+    });
+  }
+
+  observe(wrapper: HTMLElement, element: HTMLElement): void {
+    if (!this.resize) return;
+    this.measurements.set(element, { wrapper, height: element.offsetHeight });
+    this.resize.observe(element);
+    this.drawings.get(wrapper)!.signal.addEventListener('abort', () => {
+      this.measurements.delete(element);
+      this.resize?.unobserve?.(element);
+    });
+  }
+
+  forget(wrapper: HTMLElement): void {
+    this.drawings.get(wrapper)?.abort();
+    this.drawings.delete(wrapper);
+    this.pending.delete(wrapper);
+    if (owners.get(wrapper) !== this) return;
+    owners.delete(wrapper);
+    drawn.delete(wrapper);
+    rendered.delete(wrapper);
+    this.failedImages.delete(wrapper);
+    this.reflows.delete(wrapper);
+  }
 }
 
-/**
- * 이미지 빈자리를 준비한다. 자리의 폭을 채우고 높이는 이미지의 비를 따르게 해 둔다.
- * 아직 불러오지 못한 이미지는 다 불러왔을 때 그 블록을 한 번 다시 배치한다.
- */
-/** 블록 자리마다, 호스트가 불러오지 못한 이미지의 빈자리. 엔진에 알려 경고로 올린다 */
-const failedImages = new WeakMap<Element, { input: string; slots: Set<string> }>();
+function scopeFor(doc: Document, root: ParentNode): Scope {
+  let scope = scopes.get(root);
+  if (!scope) scopes.set(root, (scope = new Scope(doc, root)));
+  return scope;
+}
 
-function prepareImages(doc: Document, slot: HTMLElement, wrapper: HTMLElement, slotId: string): void {
+/** 직접 그린 영역은 호스트가 정리한다. 감시 중이면 마지막 구독자가 정리한다. */
+export function releaseRoot(root: ParentNode): void {
+  const scope = scopes.get(root);
+  if (!scope || scope.subscribers) return;
+  scopes.delete(root);
+  scope.observer?.disconnect();
+  if (scope.frame !== undefined) scope.host.cancelAnimationFrame(scope.frame);
+  for (const wrapper of scope.drawings.keys()) scope.forget(wrapper);
+  scope.resize?.disconnect();
+}
+
+export function watch(doc: Document, root: ParentNode = doc): () => void {
+  const scope = scopeFor(doc, root);
+  if (!scope.observer) {
+    scope.observer = new scope.host.MutationObserver((records) => {
+      if (records.some((record) => scope.owns(record.target))) scope.schedule();
+    });
+    scope.observer.observe(root, { childList: true, subtree: true });
+    scope.schedule();
+  }
+  scope.subscribers++;
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    if (--scope.subscribers === 0) releaseRoot(root);
+  };
+}
+
+function prepareImages(scope: Scope, slot: HTMLElement, wrapper: HTMLElement, slotId: string): void {
+  const { imageRatios, failedImages } = scope;
+  const signal = scope.drawings.get(wrapper)!.signal;
   slot.querySelectorAll<HTMLElement>('p').forEach((p) => {
     p.style.margin = '0';
   });
@@ -178,15 +271,16 @@ function prepareImages(doc: Document, slot: HTMLElement, wrapper: HTMLElement, s
     const known = imageRatios.get(img.src);
     if (known !== undefined) {
       img.style.aspectRatio = String(known);
-      return;
     }
     const learn = (): void => {
       if (img.naturalWidth === 0 || img.naturalHeight === 0) return;
       imageRatios.set(img.src, img.naturalWidth / img.naturalHeight);
-      requestReflow(doc, wrapper);
+      scope.schedule(wrapper);
     };
-    if (img.complete) learn();
-    else img.addEventListener('load', learn, { once: true });
+    if (known === undefined) {
+      if (img.complete) learn();
+      else img.addEventListener('load', learn, { once: true, signal });
+    }
     img.addEventListener(
       'error',
       () => {
@@ -194,9 +288,9 @@ function prepareImages(doc: Document, slot: HTMLElement, wrapper: HTMLElement, s
         // 이미 알린 자리는 다시 알리지 않는다. 다시 그릴 때마다 새 복사본이 같은 실패를 알려 온다
         if (!failed || failed.slots.has(slotId)) return;
         failed.slots.add(slotId);
-        requestReflow(doc, wrapper);
+        scope.schedule(wrapper);
       },
-      { once: true },
+      { once: true, signal },
     );
   });
 }
@@ -226,19 +320,9 @@ let options: MountOptions = {};
 export function configure(next: MountOptions): void {
   options = next;
 }
-/** 범위마다 따로 준 설정. 문서 변환처럼 한 범위만 다른 색으로 그릴 때 쓴다. 전체 설정은 건드리지 않는다 */
-const rootOptions = new WeakMap<ParentNode, MountOptions>();
-
 /** 진단용 집계. 엔진을 부른 횟수와 그때 넘긴 블록 수 */
 export const stats = { engineCalls: 0, blocksRendered: 0, mounts: 0 };
 
-/** 결과 재사용의 기억. 색의 기준이 다르면 그림이 다르므로 기준마다 따로 둔다 */
-const reuses = new Map<string, ReturnType<typeof createReuse>>();
-function reuseFor(scheme: string): ReturnType<typeof createReuse> {
-  let found = reuses.get(scheme);
-  if (!found) reuses.set(scheme, (found = createReuse()));
-  return found;
-}
 /** 블록 자리마다 마지막으로 그린 입력. 호스트가 자리를 새로 만들면 항목이 없으므로 다시 그린다 */
 const drawn = new WeakMap<Element, string>();
 /** 블록 자리마다 마지막으로 그린 결과와 칸. 이미지로 저장할 때 쓴다 */
@@ -248,10 +332,6 @@ export function resultOf(
 ): { block: BlockResult; slots: Map<string, HTMLElement> } | undefined {
   return rendered.get(wrapper);
 }
-/** 같은 입력에서 크기 변화로 다시 배치한 횟수. 끝없이 되풀이하지 않게 막는다 */
-const reflows = new WeakMap<Element, number>();
-const MAX_REFLOWS = 8;
-
 const hasOutputElement = (wrapper: HTMLElement): boolean =>
   Array.from(wrapper.children).some((c) => OUTPUTS.some((name) => c.classList.contains(name)));
 
@@ -263,67 +343,30 @@ const hasOutput = (wrapper: HTMLElement): boolean =>
   bare.has(wrapper) ||
   Array.from(wrapper.children).some((c) => OUTPUTS.some((name) => c.classList.contains(name)));
 
-/** 조각의 내용 높이가 배치할 때와 달라졌는지 지켜본다 (늦게 그려지는 수식, 도식, 글꼴) */
-const bodyHeights = new WeakMap<Element, number>();
-const bodyOwners = new WeakMap<Element, HTMLElement>();
-let bodyObserver: ResizeObserver | undefined;
-let viewObserver: ResizeObserver | undefined;
-function observers(doc: Document): { body?: ResizeObserver; view?: ResizeObserver } {
-  if (typeof ResizeObserver === 'undefined') return {};
-  bodyObserver ??= new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      // 다시 그리면서 떼어 낸 지난 조각도 "크기가 0이 됐다"고 알려 온다. 그것은 변화가 아니다
-      if (!entry.target.isConnected) {
-        bodyObserver?.unobserve(entry.target);
-        continue;
-      }
-      const before = bodyHeights.get(entry.target);
-      const wrapper = bodyOwners.get(entry.target);
-      if (before === undefined || !wrapper || !wrapper.isConnected) continue;
-      if (Math.abs(entry.contentRect.height - before) <= 1) continue;
-      const count = reflows.get(wrapper) ?? 0;
-      if (count >= MAX_REFLOWS) continue;
-      reflows.set(wrapper, count + 1);
-      requestReflow(doc, wrapper);
-    }
-  });
-  viewObserver ??= new ResizeObserver((entries) => {
-    for (const entry of entries) fit(entry.target as HTMLElement);
-  });
-  return { body: bodyObserver, view: viewObserver };
-}
-
-/**
- * 화면의 내용 변화를 지켜보다가, 아직 그리지 않았거나 호스트가 되돌려 놓은 블록 자리가 있으면 그린다.
- * 호스트가 내용을 채우는 시점과 스크립트가 도는 시점이 엇갈려도 그림이 빠지지 않는다 (가정 A1-6 의 대안).
- * 바뀐 것이 없으면 mountAll 은 엔진도 화면도 건드리지 않는다.
- */
-export function watch(doc: Document): void {
-  let scheduled = false;
-  const schedule = (): void => {
-    if (scheduled) return;
-    scheduled = true;
-    (doc.defaultView ?? window).requestAnimationFrame(() => {
-      scheduled = false;
-      mountAll(doc);
-    });
-  };
-  new MutationObserver(schedule).observe(doc.documentElement, { childList: true, subtree: true });
-  schedule();
-}
-
 // 숨은 원본의 제목은 문서 앵커로 등록하지 않는다. 재배치 때도 같은 칸은 같은 이름을 쓴다.
 const headingPrefixes = new WeakMap<Element, string>();
 let headingSequence = 0;
 
+const headings = 'h1,h2,h3,h4,h5,h6';
+
+// 호스트가 숨은 조각을 복원할 수 있으므로 재사용 여부를 판단하기 전에 처리한다.
+function prepareFragments(wrapper: HTMLElement): string {
+  const fragments = wrapper.querySelector<HTMLElement>('.mdv-fragments');
+  if (!fragments) return '';
+  const names: string[] = [];
+  fragments.querySelectorAll<HTMLElement>(headings).forEach((heading) => {
+    if (heading.id) {
+      heading.dataset.mdvHeading = heading.id;
+      heading.removeAttribute('id');
+    }
+    names.push(heading.dataset.mdvHeading ?? '');
+  });
+  const signature = fragmentSignature(fragments.innerHTML);
+  return names.length ? signature + SEP + JSON.stringify(names) : signature;
+}
+
 function cloneFragment(fragment: HTMLElement, body: HTMLElement): void {
   const ids = new Map<string, string>();
-  const headings = 'h1,h2,h3,h4,h5,h6';
-  fragment.querySelectorAll<HTMLElement>(headings).forEach((heading) => {
-    if (!heading.id) return;
-    heading.dataset.mdvHeading = heading.id;
-    heading.removeAttribute('id');
-  });
   for (const child of Array.from(fragment.childNodes)) body.appendChild(child.cloneNode(true));
   body.querySelectorAll<HTMLElement>(headings).forEach((heading, index) => {
     const original = heading.dataset.mdvHeading;
@@ -369,26 +412,30 @@ export function mountAll(
   root: ParentNode = doc,
   override?: MountOptions,
 ): void {
-  const wrappers = Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)).filter(
-    // 자신의 범위가 따로 있는 자리는 문서 전체를 그릴 때 건드리지 않는다 (재는 자리의 복사본 등)
-    (wrapper) => root !== doc || !roots.has(wrapper),
+  const scope = scopeFor(doc, root);
+  if (override) scope.override = override;
+  const opts = { ...options, ...scope.override };
+  const { failedImages, reflows, reuses } = scope;
+  const wrappers = Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)).filter((w) =>
+    scope.owns(w),
   );
-  if (wrappers.length === 0) return;
-  if (root !== doc) {
-    wrappers.forEach((wrapper) => roots.set(wrapper, root));
-    if (override) rootOptions.set(root, override);
+  const current = new Set(wrappers);
+  for (const old of scope.drawings.keys()) if (!current.has(old)) scope.forget(old);
+  for (const wrapper of wrappers) {
+    const prior = owners.get(wrapper);
+    if (prior && prior !== scope) prior.forget(wrapper);
   }
-  const opts: MountOptions = { ...options, ...(rootOptions.get(root) ?? {}) };
+  if (!wrappers.length) return;
 
   const inputs: ReuseInput[] = wrappers.map((wrapper) => ({
     id: wrapper.dataset.mdvId ?? '',
     source: wrapper.dataset.mdvSource ?? '',
     startLine: Number(wrapper.dataset.mdvLine ?? 0),
-    fragments: fragmentSignature(wrapper.querySelector('.mdv-fragments')?.innerHTML ?? ''),
+    fragments: prepareFragments(wrapper),
   }));
   // 블록의 내용이 바뀌면 지난 실패는 잊는다. 경로를 고쳤을 수 있다
   wrappers.forEach((wrapper, i) => {
-    const input = `${inputs[i]!.id}${SEP}${inputs[i]!.source}`;
+    const input = `${inputs[i]!.id}${SEP}${inputs[i]!.source}${SEP}${inputs[i]!.fragments}`;
     if (failedImages.get(wrapper)?.input !== input) failedImages.set(wrapper, { input, slots: new Set() });
   });
   const failedSlots = new Set(wrappers.flatMap((wrapper) => [...failedImages.get(wrapper)!.slots]));
@@ -398,13 +445,16 @@ export function mountAll(
     for (const slot of findSlots(inputs))
       if (failedSlots.has(slot.slotId)) missing[slot.source.trim()] = null;
   }
-  const reuse = reuseFor(opts.colors ?? 'host');
+  const scheme = opts.colors ?? 'host';
+  let reuse = reuses.get(scheme);
+  if (!reuse) reuses.set(scheme, (reuse = createReuse()));
+  // 실패한 이미지의 결과를 같은 원문의 정상 블록이 재사용하지 않게 한다.
+  inputs.forEach((input, i) => {
+    input.fragments += SEP + [...failedImages.get(wrappers[i]!)!.slots].join(',');
+  });
   const keys = reuse
     .keysOf(inputs)
-    .map(
-      (key, i) =>
-        `${key}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}${SEP}${[...failedImages.get(wrappers[i]!)!.slots].join(',')}`,
-    );
+    .map((key, i) => `${key}${SEP}${inputs[i]!.id}${SEP}${inputs[i]!.startLine}${SEP}${opts.colors ?? ''}`);
 
   // 정의와 사용 블록은 한 묶음이다. 하나를 다시 배치하면 묶음 전체를 다시 그린다
   const forced = new Set(force);
@@ -417,13 +467,16 @@ export function mountAll(
   if (!dirty.includes(true)) return;
 
   stats.mounts += 1;
-  const watching = observers(doc);
+
   const slotElements = new Map<string, HTMLElement>();
   const views = new Map<HTMLElement, HTMLElement>();
 
   wrappers.forEach((wrapper, index) => {
     if (!dirty[index]) return;
     if (drawn.get(wrapper) !== keys[index]) reflows.delete(wrapper);
+    scope.drawings.get(wrapper)?.abort();
+    scope.drawings.set(wrapper, new (scope.host.AbortController ?? AbortController)());
+    owners.set(wrapper, scope);
     // 지난 실행의 흔적을 지우고 처음 상태에서 다시 시작한다
     Array.from(wrapper.children)
       .filter((c) => OUTPUTS.some((name) => c.classList.contains(name)))
@@ -463,7 +516,7 @@ export function mountAll(
       slot.appendChild(body);
       if (fragment.dataset.mdvKind === 'image') {
         slot.dataset.mdvKind = 'image';
-        prepareImages(doc, slot, wrapper, fragment.dataset.mdvSlot ?? '');
+        prepareImages(scope, slot, wrapper, fragment.dataset.mdvSlot ?? '');
       }
       canvas.appendChild(slot);
       slotElements.set(fragment.dataset.mdvSlot ?? '', slot);
@@ -550,15 +603,13 @@ export function mountAll(
         } else {
           const body = slot.firstElementChild;
           if (body) {
-            bodyHeights.set(body, (body as HTMLElement).offsetHeight);
-            bodyOwners.set(body, wrapper);
-            watching.body?.observe(body);
+            scope.observe(wrapper, body as HTMLElement);
           }
         }
       }
       if (source) source.style.display = 'none';
       fit(view);
-      watching.view?.observe(view);
+      scope.observe(wrapper, view);
       view.style.visibility = 'visible';
     }
     if (block.warnings.length > 0) wrapper.appendChild(warningList(doc, block.warnings));

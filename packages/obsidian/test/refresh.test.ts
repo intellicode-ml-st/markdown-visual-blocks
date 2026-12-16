@@ -253,7 +253,9 @@ describe('사전 정의 변경', () => {
     app.modify(path, next);
     await wait();
     expect(renderer).toHaveBeenCalledTimes(1);
+    expect(document.body.children).toHaveLength(2);
     child.unload();
+    expect(document.body.children).toHaveLength(1);
     finish();
     await wait();
     expect(own(el)).toBe(before);
@@ -600,4 +602,19 @@ describe('사전 정의 변경', () => {
     expect(svg(b.el)).not.toContain('font-size="21"');
     expect(vi.getTimerCount()).toBe(0);
   });
+});
+
+it('호스트가 연결된 칸에서 그린 도식을 표시하고 임시 자리를 남기지 않는다', async () => {
+  const source = 'md\n  ```mermaid\n  graph TD\n  A-->B\n  ```';
+  app.open(path, doc(source));
+  const connected: boolean[] = [];
+  vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (_app, _md, el) => {
+    connected.push(el.isConnected);
+    if (el.isConnected) el.innerHTML = '<div class="mermaid"><svg id="chart"></svg></div>';
+  });
+  const a = await draw(source);
+  await wait();
+  expect(connected).toEqual([true]);
+  expect(a.el.querySelector('.mdv-view .mermaid svg')?.id).toBe('chart');
+  expect(document.body.children).toHaveLength(1);
 });
