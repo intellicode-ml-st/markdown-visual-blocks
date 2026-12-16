@@ -74,7 +74,6 @@ export class BlockView {
       if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
         mountAll(root.ownerDocument, new Set([own]), root);
       }
-      this.syncMarker(root, own);
       this.move();
     } catch (error) {
       this.fail(error);
@@ -93,33 +92,43 @@ export class BlockView {
       this.clearMarker();
       return;
     }
+    // 같은 정의나 설정이 여럿이면 여는 줄로 구별할 수 있을 때만 위치를 보인다.
     if (
-      this.marker ||
+      this.positions.some(({ current }) => current !== this.own && current.source === this.own.source) &&
+      this.line() !== this.own.open
+    ) {
+      this.clearMarker();
+      return;
+    }
+    if (this.marker) {
+      this.marker.update();
+      return;
+    }
+    // 다시 그리기 전에는 같은 원문의 이전 결과에도 표시를 붙이지 않는다.
+    if (
+      this.dirty ||
+      this.pending ||
       !this.hidden ||
       this.own.id === UNMATCHED_ID ||
       !this.el.closest('.markdown-source-view') ||
       this.el.closest('.markdown-preview-view, .markdown-embed')
     )
       return;
-    // 같은 정의나 설정이 여럿이면 여는 줄로 구별할 수 있을 때만 위치를 보인다.
-    if (
-      this.line() !== this.own.open &&
-      this.positions.some(({ current }) => current !== this.own && current.source === this.own.source)
-    )
-      return;
     this.marker = this.hidden.display.attach(root, declaration, this, this.hidden.path);
   }
 
-  // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
+  // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 숨김 표시와 진단만 갱신한다.
   move(pairs?: ReadonlyMap<SourceBlock, SourceBlock>, prior?: SourceBlock): void {
     if (pairs) {
-      this.marker?.update();
       for (const pos of this.positions) {
         pos.current = pos.current === prior ? this.own : (pairs.get(pos.current) ?? pos.current);
       }
     }
-    const wrapper = this.shown?.containerEl.querySelector<HTMLElement>('.mdv-block[data-own]');
+    const root = this.shown?.containerEl;
+    if (!root) return;
+    const wrapper = root.querySelector<HTMLElement>('.mdv-block[data-own]');
     if (!wrapper) return;
+    this.syncMarker(root, wrapper);
     const warnings = resultOf(wrapper)?.block.warnings;
     if (!warnings?.length) return;
     wrapper.querySelectorAll('.mdv-warnings > li').forEach((li, i) => {

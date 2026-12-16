@@ -275,11 +275,10 @@ class DocumentViews {
     const definitions = changed(old?.definitions ?? [], next.definitions);
     for (const view of this.views) {
       const prior = view.own;
-      // 마지막 입력으로 이미 그린 자리는 이전 문서에 대응하는 블록이 없다.
-      if (prepared.has(prior)) continue;
       const line = view.line();
       const atLine = line === undefined ? undefined : byLine.get(line);
-      const current = pairs.get(prior);
+      // 입력 대기 중 새로 그린 자리도 그 뒤에 여는 줄이 확인될 수 있다.
+      const current = prepared.has(prior) ? prior : pairs.get(prior);
       if (current) view.own = atLine?.source === prior.source ? atLine : current;
       else if (prior.id === UNMATCHED_ID) this.locate(view, next);
       else {
@@ -293,10 +292,19 @@ class DocumentViews {
         view.dirty = true;
       }
       const own = view.own;
-      if (prior.source !== own.source) view.clearMarker();
+      if (current === prior && own === prior) {
+        view.move();
+        continue;
+      }
+      // 같은 원문이어도 여는 줄로 확인한 블록이 다르면 중복 경고 여부가 달라진다.
+      const replaced = prior.source !== own.source || (current !== undefined && own !== current);
+      if (replaced) {
+        view.cancel();
+        view.clearMarker();
+      }
       if (
         config ||
-        prior.source !== own.source ||
+        replaced ||
         (definitions && (next.traits.get(own.source) ?? describeBlock(own.source)).refers)
       ) {
         view.dirty = true;
