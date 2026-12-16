@@ -162,10 +162,10 @@ export interface Style {
   gap: number;
   align: Align;
   overflow: Overflow;
-  /** 가로 자동 칸 안에서 grow는 높이만 늘릴 수 있다. */
-  clipWidth?: boolean;
-  /** 줄인 세로 자동 칸 안에서는 안쪽 도형도 주어진 높이에 맞춘다. */
-  fitHeight?: boolean;
+  /** 자동 칸의 폭이 내용 폭인지, 고유 폭이 없어 나눠 받은 몫인지 구별한다. */
+  autoWidth?: 'natural' | 'shared';
+  /** 고정 화면의 자동 행은 내용에 필요한 높이를 구한 뒤, 자리가 모자라면 안쪽까지 줄인다. */
+  autoHeight?: 'natural' | 'fit';
   /** 자식들 사이에 긋는 경계선. 안쪽의 영역들도 물려받는다 */
   divider: Border;
   /** 이 오브젝트의 안쪽 여백 */

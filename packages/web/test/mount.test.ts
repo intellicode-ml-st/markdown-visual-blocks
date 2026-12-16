@@ -279,3 +279,22 @@ it.each([
     );
   },
 );
+
+it('같은 원문이 밀릴 때 남아 있는 요소의 가이드도 새 순서에 맞춰 연결한다', () => {
+  document.body.innerHTML = '';
+  mountAll(document);
+  const old = place('b0', 2, 'box X');
+  const kept = place('b4', 6, 'box X');
+  const toggle = (w: HTMLElement) => w.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!;
+  mountAll(document);
+  toggle(kept).click();
+  old.remove();
+  const last = place('b8', 10, 'box X');
+  mountAll(document);
+  const states = () => [kept, last].map((w) => toggle(w).getAttribute('aria-pressed'));
+  expect(states()).toEqual(['false', 'true']);
+  toggle(kept).click();
+  expect(states()).toEqual(['true', 'true']);
+  toggle(last).click();
+  expect(states()).toEqual(['true', 'false']);
+});

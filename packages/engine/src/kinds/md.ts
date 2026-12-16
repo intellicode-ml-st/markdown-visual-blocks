@@ -32,7 +32,7 @@ export const md: KindDefinition = {
     const visible = Math.max(1, Math.floor(height / wrapped.lineHeight + 1e-6));
     const lines = wrapped.lines.slice(0, visible);
     // 가로 자동 칸에 들어가지 않는 단어는 말줄임표 없이 보이는 부분만 남긴다.
-    if (ctx.style.clipWidth && !fitsText(wrapped.width, width)) {
+    if (ctx.style.autoWidth && !fitsText(wrapped.width, width)) {
       for (const [i, line] of lines.entries()) {
         if (fitsText(ctx.measurer.measureText(line, textStyle).width, width)) continue;
         const chars = Array.from(line);

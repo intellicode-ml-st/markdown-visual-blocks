@@ -245,6 +245,7 @@ function reuseFor(scheme: string): ReturnType<typeof createReuse> {
 }
 /** 블록 자리마다 마지막으로 그린 입력. 호스트가 자리를 새로 만들면 항목이 없으므로 다시 그린다 */
 const drawn = new WeakMap<Element, string>();
+const attachedGuides = new WeakMap<Element, GuideState>();
 /** 블록 자리마다 마지막으로 그린 결과와 칸. 이미지로 저장할 때 쓴다 */
 const rendered = new WeakMap<Element, { block: BlockResult; slots: Map<string, HTMLElement> }>();
 export function resultOf(
@@ -378,13 +379,17 @@ export function mountAll(
       if (usesReference(inputs[i]!.source)) forced.add(w);
     });
   }
-  const dirty = wrappers.map((w, i) => forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w));
-  if (!dirty.includes(true)) return;
-
   const states =
     opts.guides === undefined
       ? guideStates(root, inputs)
-      : wrappers.map((w) => opts.guides && opts.guides(w));
+      : wrappers.map((w) => (opts.guides ? opts.guides(w) : undefined));
+  // 일부 요소만 교체되면 같은 위치와 원문에도 다른 블록의 가이드가 연결될 수 있다.
+  const dirty = wrappers.map(
+    (w, i) =>
+      forced.has(w) || drawn.get(w) !== keys[i] || !hasOutput(w) || attachedGuides.get(w) !== states[i],
+  );
+  if (!dirty.includes(true)) return;
+
   stats.mounts += 1;
   const watching = observers(doc);
   const slotElements = new Map<string, HTMLElement>();
@@ -464,6 +469,9 @@ export function mountAll(
     const source = wrapper.querySelector<HTMLElement>('.mdv-source');
     if (!block || !view) return;
     drawn.set(wrapper, keys[index]!);
+    const state = states[index];
+    if (state) attachedGuides.set(wrapper, state);
+    else attachedGuides.delete(wrapper);
     rendered.set(wrapper, {
       block,
       slots: new Map(
@@ -527,7 +535,6 @@ export function mountAll(
         }
       }
       if (source) source.style.display = 'none';
-      const state = states[index];
       if (state) installGuides(view, block, state, contentKeys[index]!);
       fit(view);
       watching.view?.observe(view);

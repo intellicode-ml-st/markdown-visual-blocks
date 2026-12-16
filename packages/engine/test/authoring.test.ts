@@ -243,7 +243,9 @@ describe('내용 크기', () => {
     expect(widths[2]).toBeCloseTo((68 * 64) / 98);
     expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
     const tall = 'ratio: 16:9\nrows\n  text A @380\n  text B @auto';
-    expect(layout(tall).height).toBe(450);
+    // 남은 14보다 한 줄 높이 20을 우선한다. 20 이상이면 화면 비율을 지킨다.
+    expect(layout(tall).height).toBe(456);
+    expect(layout(tall.replace('@380', '@374')).height).toBe(450);
     expect(layout(tall + ' {overflow: grow}').height).toBe(480);
     expect(layout(tall + ' {overflow: grow}').warnings.map((w) => w.code)).toEqual(['ratio-broken']);
   });
@@ -308,14 +310,15 @@ describe('자동 칸의 경계', () => {
     expect(b.svg).not.toContain(long);
     expect(b.svg).not.toContain('…');
   });
-  it.each([330, 331])('고정 행이 %i일 때 자동 행의 최종 높이로 비율을 나눈다', (last) => {
+  it.each([250, 330, 331])('고정 행이 %i일 때 자동 행의 최종 높이로 비율을 나눈다', (last) => {
     const b = draw(
       `ratio: 16:9\nrows {gap: 0}\n  rows @auto\n    box 제목 @30%\n    box 내용 @70%\n  box 끝 @${last}`,
     );
     const row = b.layout![0]!.children[0]!;
     expect(row.children[0]!.frame.height).toBeCloseTo(row.frame.height * 0.3);
     expect(row.children[1]!.frame.height).toBeCloseTo(row.frame.height * 0.7);
-    expect(b.warnings.map((w) => w.code)).toEqual(last === 330 ? [] : ['auto-shrunk']);
+    expect(row.frame.height).toBeCloseTo(Math.min(43.6 / 0.3, 418 - last));
+    expect(b.warnings.map((w) => w.code)).toEqual(last === 250 ? [] : ['auto-shrunk']);
   });
   it('비율을 생략한 자동 행은 각 자식의 고유 높이를 유지한다', () => {
     const b = draw('ratio: 16:9\nrows\n  rows @auto\n    md 본문\n    text 제목\n  box 끝');
@@ -355,4 +358,121 @@ describe('자동 칸의 경계', () => {
     );
     expect(b.slots.map((s) => s.height)).toEqual([expect.closeTo(59.2), expect.closeTo(59.2)]);
   });
+});
+
+describe('중첩된 자동 칸과 공간 부족', () => {
+  const long = '가나다 라마바 사아자 차카타 파하'.repeat(4);
+  it.each([0, 150])('비율 칸에 긴 글자가 들어갈 높이를 먼저 구한다 (마지막 행 %i)', (last) => {
+    const b = draw(`ratio: 16:9
+rows {gap: 0}
+  rows @auto
+    cols @30%
+      box ${long} @200
+      text 옆
+    box 짧음 @70%
+  box 끝 @${last}`);
+    const row = b.layout![0]!.children[0]!;
+    expect(row.frame.height).toBeCloseTo(Math.min(122 / 0.3, 418 - last));
+    expect(row.children[0]!.frame.height).toBeCloseTo(row.frame.height * 0.3);
+    expect(b.warnings.map((w) => w.code)).toEqual(last ? ['auto-shrunk'] : []);
+    if (!last) expect(b.svg).not.toContain('…');
+  });
+  it('본문 높이와 남은 몫, 안쪽 여백과 간격을 함께 반영한다', () => {
+    const b = draw(
+      'ratio: 16:9\nrows\n  rows @auto {padding: 5, gap: 8}\n    md 본문 @50%\n    box 끝 @100\n  box 아래',
+    );
+    expect(b.layout![0]!.children[0]!.frame.height).toBeCloseTo(218);
+    expect(b.slots[0]!.height).toBeCloseTo(100);
+    expect(b.warnings).toEqual([]);
+  });
+  it.each(['cols', 'rows', 'cols {arrange: split}'])('%s 안의 폭 감소를 중복 적용하지 않는다', (kind) => {
+    const b = draw(`cols\n  ${kind} @auto\n    box 가나다라마 {width: -50}\n  text 끝`);
+    const group = b.layout![0]!.children[0]!;
+    expect(group.frame.width).toBeCloseTo(41.62);
+    expect(group.children[0]!.box.width).toBeCloseTo(41.62);
+    expect(b.svg).not.toContain('…');
+    expect(b.warnings).toEqual([]);
+  });
+  it.each(['md 본문', 'image a.png'])('%s의 폭을 늘려도 고정 칸은 남긴다', (kind) => {
+    const b = draw(`cols {gap: 0}\n  ${kind} @auto {width: +80}\n  box 끝 @50`);
+    expect(b.layout![0]!.children.map((c) => c.frame.width)).toEqual([718, 50]);
+    expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
+  });
+  it('자동 칸의 폭 증가를 다른 칸에서 가져올 수 있으면 줄이지 않는다', () => {
+    const b = draw('cols {gap: 0}\n  md 본문 @auto {width: +80}\n  box 옆\n  box 끝 @50');
+    expect(b.layout![0]!.children.map((c) => c.frame.width)).toEqual([439, 279, 50]);
+    expect(b.warnings).toEqual([]);
+  });
+  it.each([400, 418])('반복한 자동 행도 한 줄 높이를 남긴다 (마지막 행 %i)', (last) => {
+    const b = draw(`ratio: 16:9
+define 카드
+  box $내용
+rows {gap: 0}
+  repeat 카드 @auto
+    | 내용 |
+    | A |
+    | B |
+  text 끝 @${last}`);
+    const [a, second] = b.layout![0]!.children;
+    expect(a!.box.height).toBeCloseTo(19.6);
+    expect(second!.box.y - a!.box.y).toBeCloseTo(19.6);
+    expect(b.warnings.map((w) => w.code)).toEqual(['ratio-broken', 'auto-shrunk']);
+  });
+  it.each(['cols', 'rows'])('%s 자동 행 아래 한 단계 안쪽에서도 세로 비율을 지킨다', (kind) => {
+    for (const last of [200, 330, 331]) {
+      const b = draw(
+        `ratio: 16:9\nrows {gap: 0}\n  ${kind} @auto\n    rows\n      box 제목 @30%\n      box 내용 @70%\n  box 끝 @${last}`,
+      );
+      const group = b.layout![0]!.children[0]!.children[0]!;
+      expect(group.children[0]!.frame.height).toBeCloseTo(group.frame.height * 0.3);
+      expect(group.children[1]!.frame.height).toBeCloseTo(group.frame.height * 0.7);
+      expect(b.warnings.map((w) => w.code)).toEqual(last === 200 ? [] : ['auto-shrunk']);
+    }
+  });
+  it.each([100, 200])('비율 행에서 높이를 %i 줄여도 경고 없이 겹치지 않는다', (delta) => {
+    const b = draw(
+      `ratio: 16:9\nrows {gap: 0}\n  rows @auto {height: -${delta}}\n    box 제목 @30%\n    box 내용 @70%\n  box 끝 @330`,
+    );
+    const [a, second] = b.layout![0]!.children[0]!.children;
+    expect(second!.box.y - a!.box.y).toBeGreaterThanOrEqual(19.59);
+    expect(b.warnings.length).toBeGreaterThan(0);
+    expect(b.warnings.filter((w) => w.code === 'negative-size').map((w) => w.line)).toEqual(
+      delta === 200 ? [3] : [],
+    );
+  });
+  it('좁은 도형의 여백은 도형 안에, 선택 범위는 배정한 칸에 둔다', () => {
+    const b = draw('cols\n  box #a 내용 @300 {width: 100, padding: 10}\n  text 끝');
+    const item = b.layout![0]!.children[0]!;
+    expect(item.frame).toMatchObject({ x: 16, width: 300 });
+    expect(item.box).toMatchObject({ x: 116, width: 100 });
+    expect(item.paddingBoxes.map((p) => [p.x, p.width])).toEqual([
+      [116, 100],
+      [116, 100],
+      [116, 10],
+      [206, 10],
+    ]);
+  });
+});
+
+it('비율로 구한 높이가 소수 오차만큼 작아도 마지막 줄을 자르지 않는다', () => {
+  const b = draw(`ratio: 16:9
+rows {gap: 0}
+  rows @auto
+    cols @42%
+      box ${'가'.repeat(81)} @200
+      text 옆
+    box 짧음 @58%
+  box 끝 @5`);
+  expect(b.warnings).toEqual([]);
+  expect(b.svg).not.toContain('…');
+});
+
+it('고유 폭을 알 수 없는 형제의 순서가 바뀌어도 나눈 폭에서 한 번만 뺀다', () => {
+  for (const reverse of [false, true]) {
+    const children = ['    box 가나다라마 {width: -50}', '    md 본문'];
+    if (reverse) children.reverse();
+    const b = draw('cols\n  cols @auto\n' + children.join('\n') + '\n  text 끝');
+    const child = b.layout![0]!.children[0]!.children[reverse ? 1 : 0]!;
+    expect(child.box.width).toBeCloseTo(child.frame.width - 50);
+  }
 });

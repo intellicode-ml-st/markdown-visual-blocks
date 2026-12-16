@@ -21,7 +21,7 @@ export function measureLabel(text: string, request: SizeRequest, ctx: LayoutCont
   const lineHeight = wrapped.lineHeight;
   let lines = wrapped.lines;
   let contentWidth = wrapped.width;
-  if (!fitsText(contentWidth, inner) && (!grow || style.clipWidth)) {
+  if (!fitsText(contentWidth, inner) && (!grow || style.autoWidth)) {
     // 나눌 수 없는 긴 조각이 폭을 넘었다
     lines = lines.map((line) =>
       !fitsText(measurer.measureText(line, textStyle).width, inner)
@@ -35,7 +35,7 @@ export function measureLabel(text: string, request: SizeRequest, ctx: LayoutCont
   const natural = lines.length * lineHeight + padH;
   const limit = request.height ?? request.maxHeight;
   let height = request.height ?? natural;
-  if (limit !== undefined && natural > limit) {
+  if (limit !== undefined && (style.autoHeight ? !fitsText(natural, limit) : natural > limit)) {
     if (grow) {
       height = natural;
     } else {
