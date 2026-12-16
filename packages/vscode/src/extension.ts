@@ -10,7 +10,7 @@ import {
 import { extendMarkdownIt, type MarkdownItLike } from '@mdv/markdown';
 import { registerCompletions } from './completion';
 import { startDiagnostics } from './diagnostics';
-import { cleanFragment } from './fragment';
+import { cleanFragment, createFragmentEnv } from './fragment';
 
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
@@ -25,7 +25,7 @@ export function activate(context: vscode.ExtensionContext) {
   );
   startDiagnostics(context);
   return {
-    extendMarkdownIt: (md: MarkdownItLike) => extendMarkdownIt(md, { cleanFragment }),
+    extendMarkdownIt: (md: MarkdownItLike) => extendMarkdownIt(md, { cleanFragment, createFragmentEnv }),
   };
 }
 

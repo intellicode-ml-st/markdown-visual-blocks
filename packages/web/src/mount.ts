@@ -312,6 +312,51 @@ export function watch(doc: Document): void {
   schedule();
 }
 
+// 숨은 원본의 제목은 문서 앵커로 등록하지 않는다. 재배치 때도 같은 칸은 같은 이름을 쓴다.
+const headingPrefixes = new WeakMap<Element, string>();
+let headingSequence = 0;
+
+function cloneFragment(fragment: HTMLElement, body: HTMLElement): void {
+  const ids = new Map<string, string>();
+  const headings = 'h1,h2,h3,h4,h5,h6';
+  fragment.querySelectorAll<HTMLElement>(headings).forEach((heading) => {
+    if (!heading.id) return;
+    heading.dataset.mdvHeading = heading.id;
+    heading.removeAttribute('id');
+  });
+  for (const child of Array.from(fragment.childNodes)) body.appendChild(child.cloneNode(true));
+  body.querySelectorAll<HTMLElement>(headings).forEach((heading, index) => {
+    const original = heading.dataset.mdvHeading;
+    if (!original) return;
+    delete heading.dataset.mdvHeading;
+    let prefix = headingPrefixes.get(fragment);
+    if (!prefix) {
+      prefix = 'mdv-heading-' + ++headingSequence;
+      headingPrefixes.set(fragment, prefix);
+    }
+    let id = prefix + '-' + index;
+    while (body.ownerDocument.getElementById(id)) id += '-';
+    heading.id = id;
+    if (!ids.has(original)) ids.set(original, id);
+  });
+  if (!ids.size) return;
+  body.querySelectorAll('a').forEach((link) => {
+    if (link.closest('svg,math')) return;
+    for (const name of ['href', 'data-href']) {
+      const href = link.getAttribute(name);
+      if (!href?.startsWith('#')) continue;
+      let key = href.slice(1);
+      try {
+        key = decodeURIComponent(key);
+      } catch {
+        /* 잘못된 이스케이프는 원문으로 비교한다. */
+      }
+      const id = ids.get(key);
+      if (id) link.setAttribute(name, '#' + id);
+    }
+  });
+}
+
 const SEP = '\u0000';
 
 /**
@@ -410,7 +455,7 @@ export function mountAll(
       const body = doc.createElement('div');
       body.className = 'mdv-slot-body';
       body.style.display = 'flow-root';
-      for (const child of Array.from(fragment.childNodes)) body.appendChild(child.cloneNode(true));
+      cloneFragment(fragment, body);
       opts.prepareClone?.(body);
       // 칸의 맨 위와 맨 아래에는 문단 여백을 두지 않는다. 내용이 칸의 가운데에 온다
       if (body.firstElementChild) (body.firstElementChild as HTMLElement).style.marginTop = '0';
