@@ -62,6 +62,8 @@ export interface BlockResult {
    * source: 그림이 없는 블록(설정). 원문을 코드 블록 그대로 보인다. help: /help 블록
    */
   status: 'drawn' | 'failed' | 'hidden' | 'source' | 'help';
+  /** 숨긴 설정·정의의 선언 위치. 블록이 이동해도 쓸 수 있게 내용 첫 줄부터의 거리를 담는다. */
+  hiddenDeclaration?: { role: 'config'; offset: number } | { role: 'define'; name: string; offset: number };
   help?: HelpContent;
   svg?: string;
   width: number;
@@ -180,9 +182,21 @@ export function render(input: RenderInput): RenderResult {
   const palette = PALETTES[input.colors ?? (input.mode === 'embedded' ? 'host' : 'fixed')];
   const parsed = prepare(input.blocks, registry);
 
-  const blocks = parsed.map((block): BlockResult => {
+  const blocks = parsed.map((block, index): BlockResult => {
     const dependsOn = block.dependsOn ?? [];
     const fail = (warnings: Warning[]): BlockResult => ({ ...failed(block.id, warnings), dependsOn });
+    const hideBlock = (): BlockResult => {
+      const offset = block.line - Math.max(1, input.blocks[index]!.startLine);
+      return {
+        ...failed(block.id, []),
+        status: 'hidden',
+        hiddenDeclaration:
+          block.role === 'config'
+            ? { role: 'config', offset }
+            : { role: 'define', name: block.refName!, offset },
+        dependsOn,
+      };
+    };
     try {
       // 단독 파일에는 문서가 없어 참조할 정의가 없다. "정의가 없다"보다 이 안내가 먼저다
       if (block.role === 'use' && input.mode === 'standalone' && !input.document) {
@@ -214,7 +228,7 @@ export function render(input: RenderInput): RenderResult {
       // 설정 블록은 그림이 없다. 원문을 코드 블록 그대로 보인다
       if (block.role === 'config') {
         if (block.warnings.length > 0) return fail(block.warnings);
-        return { ...failed(block.id, []), status: hidden ? 'hidden' : 'source', dependsOn };
+        return hidden ? hideBlock() : { ...failed(block.id, []), status: 'source', dependsOn };
       }
       if (block.roots.length === 0) {
         return fail([...block.warnings, makeWarning('empty', block.line, '', 'fatal')]);
@@ -263,7 +277,7 @@ export function render(input: RenderInput): RenderResult {
       warnings = warnings.sort((a, b) => a.line - b.line);
       // 경고가 하나라도 있으면 숨기지 않고 그려서 알린다
       if (hidden && warnings.length === 0) {
-        return { ...failed(block.id, []), status: 'hidden', dependsOn };
+        return hideBlock();
       }
       return {
         id: block.id,
