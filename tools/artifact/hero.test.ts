@@ -212,6 +212,42 @@ describe('타이핑 재생', () => {
     expect(drawn()).toContainEqual(['ratio: 16:9\naXb2cY', true]);
   });
 
+  it('바뀐 글자는 뒤에서부터 한 글자씩 지운 뒤 새 글자를 친다', () => {
+    hero(one('fill: blue}', 'fill: green}'), { holdMs: 1e9 }).play();
+    // 첫 단계 11글자(110ms)와 pauseMs(100) 뒤에 둘째 단계가 시작한다. 시작할 때는 아직 지우지 않았다
+    vi.advanceTimersByTime(110 + 100);
+    expect(editor.textContent).toBe('fill: blue}');
+    vi.advanceTimersByTime(10);
+    expect(editor.querySelector('.caret')?.previousSibling?.textContent).toBe('fill: blu');
+    const seen = [editor.textContent];
+    for (let k = 0; k < 8; k++) {
+      vi.advanceTimersByTime(10);
+      seen.push(editor.textContent);
+    }
+    expect(seen).toEqual([
+      'fill: blu}',
+      'fill: bl}',
+      'fill: b}',
+      'fill: }',
+      'fill: g}',
+      'fill: gr}',
+      'fill: gre}',
+      'fill: gree}',
+      'fill: green}',
+    ]);
+    expect(drawn()).toContainEqual(['fill: green}', true]);
+  });
+
+  it('지우는 글자도 사례 시간 안에 센다', () => {
+    // 친 글자 셋(a, b, c)과 지운 글자 둘(b, a): 다섯 조각에 caseMs 50 이면 조각당 10ms
+    hero(one('ab', 'c'), { charMs: 30, caseMs: 50, holdMs: 1e9 }).play();
+    vi.advanceTimersByTime(20);
+    expect(editor.textContent).toBe('ab');
+    vi.advanceTimersByTime(100 + 30);
+    expect(editor.textContent).toBe('c');
+    expect(drawn()).toContainEqual(['c', true]);
+  });
+
   it('줄바꿈 뒤 들여쓰기는 한 번에 넣는다', () => {
     hero(one('rows\n    box A')).play();
     // 글자 14개지만 줄바꿈과 공백 넷이 한 번이라 10번에 끝난다

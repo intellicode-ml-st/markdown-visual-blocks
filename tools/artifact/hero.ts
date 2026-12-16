@@ -88,12 +88,13 @@ export interface HeroPlayer {
   final(): string;
 }
 
-/** 사례 하나에서 칠 조각 수. 앞 단계와의 차이만 치므로 차이의 조각을 더한다 */
+/** 사례 하나에서 지우고 칠 조각 수. 앞 단계와의 차이만 다루므로 지울 조각과 칠 조각을 더한다 */
 function pieceCount(steps: string[]): number {
   let prev = '';
   let count = 0;
   for (const step of steps) {
-    count += chunks(diffSteps(prev, step).insert).length;
+    const { at, remove, insert } = diffSteps(prev, step);
+    count += chunks(prev.slice(at, at + remove)).length + chunks(insert).length;
     prev = step;
   }
   return count;
@@ -188,28 +189,35 @@ export function startHero(o: HeroOptions): HeroPlayer {
       const target = steps[s];
       if (target === undefined) return;
       const { at: from, remove, insert } = diffSteps(text, target);
-      text = text.slice(0, from) + text.slice(from + remove);
-      let caret = from;
-      const pieces = chunks(insert);
+      // 바뀐 부분은 뒤에서부터 한 조각씩 지운 뒤 새 조각을 친다. 지우기와 치기는 같은 간격, 같은 그리기 주기
+      const erased = chunks(text.slice(from, from + remove)).reverse();
+      const typed = chunks(insert);
+      const total = erased.length + typed.length;
+      let caret = from + remove;
       const done = (): void => {
         redraw(target, true);
         if (s + 1 < steps.length) return later(() => step(s + 1), pauseMs);
         put(null);
         later(() => begin((at + 1) % o.cases.length), holdMs);
       };
-      const type = (k: number): void => {
-        const piece = pieces[k];
-        if (piece === undefined) return done();
-        text = text.slice(0, caret) + piece + text.slice(caret);
-        caret += piece.length;
+      const act = (k: number): void => {
+        if (k < erased.length) {
+          const piece = erased[k]!;
+          caret -= piece.length;
+          text = text.slice(0, caret) + text.slice(caret + piece.length);
+        } else {
+          const piece = typed[k - erased.length]!;
+          text = text.slice(0, caret) + piece + text.slice(caret);
+          caret += piece.length;
+        }
         put(caret);
-        if (k + 1 >= pieces.length) return done();
+        if (k + 1 >= total) return done();
         if ((k + 1) % every === 0) redraw(text, false);
-        later(() => type(k + 1), gap);
+        later(() => act(k + 1), gap);
       };
       put(caret);
-      if (pieces.length === 0) return done();
-      later(() => type(0), gap);
+      if (total === 0) return done();
+      later(() => act(0), gap);
     };
     step(0);
   }

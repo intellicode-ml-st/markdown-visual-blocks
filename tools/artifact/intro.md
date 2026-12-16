@@ -6,6 +6,8 @@
 
 ## 첫 그림
 
+### 결제 흐름
+
 ```mdv
 title: 결제 흐름
 ratio: 16:9
@@ -84,6 +86,66 @@ web -> api : 요청
 api -> db : 기록
 api -> mq : 알림
 ```
+
+- 01-flow 2
+
+### 도형과 색
+
+```mdv
+style done
+style todo
+cols
+  round .done 설계
+  round .done 구현
+  round .todo 검증
+  round .todo 배포
+```
+
+```mdv
+style done {fill: lightblue}
+style todo
+cols
+  round .done 설계
+  round .done 구현
+  round .todo 검증
+  round .todo 배포
+```
+
+```mdv
+style done {fill: lightblue}
+style todo {fill: lightyellow}
+cols
+  round .done 설계
+  round .done 구현
+  round .todo 검증
+  round .todo 배포
+```
+
+```mdv
+style done {fill: lightgreen}
+style todo {fill: lightyellow}
+cols
+  round .done 설계
+  round .done 구현
+  round .todo 검증
+  round .todo 배포
+```
+
+```mdv
+style done {fill: lightgreen}
+style todo {fill: lightyellow, border: dashed}
+cols
+  round .done 설계
+  round .done 구현
+  round .todo 검증
+  round .todo 배포
+```
+
+- 03-layout 3
+- 05-table 2
+- 06-table-rich 2
+- 08-parts 1
+- 10-summary 1
 
 ## 무엇을 그릴 수 있나
 

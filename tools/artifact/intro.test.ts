@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
 import { absoluteLinks, introMarkdown, introSource } from './intro.mts';
@@ -252,19 +252,59 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
 
 describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
   const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+  /** 지금 저장소의 examples/ (빌드는 판의 것을 읽는다) */
+  const exampleFiles = Object.fromEntries(
+    readdirSync(new URL('../../examples/', import.meta.url))
+      .filter((name) => /^\d\d-.+\.md$/.test(name))
+      .map((name) => [name.replace(/\.md$/, ''), read(`../../examples/${name}`)]),
+  );
 
   it('정해진 구역만 쓰고, 예시 이름은 지금의 문법 가이드에, 전/후 짝은 지금의 README 에 있다', () => {
     const { warnings } = introMarkdown(read('./intro.md'), {
       examples: examplesOf(read('../../docs/guide/syntax.md')),
       readme: introSource(read('../../README.md')).text,
+      exampleFiles,
     });
     expect(warnings).toEqual([]);
+  });
+
+  it('첫 그림은 결제 흐름(6단계), 흐름도, 손으로 적은 도형과 색(5단계), 그다음 예제 5개', () => {
+    const { cases } = introMarkdown(read('./intro.md'), {
+      examples: examplesOf(read('../../docs/guide/syntax.md')),
+      readme: introSource(read('../../README.md')).text,
+      exampleFiles,
+    });
+    expect(cases.map((c) => c.name)).toEqual([
+      '결제 흐름',
+      '흐름도',
+      '도형과 색',
+      '화면 나누기',
+      '표',
+      '표 안에 그림과 목록 넣기',
+      '조각 되풀이',
+      '한 장 요약',
+    ]);
+    expect(cases.map((c) => c.steps.length)).toEqual([6, 1, 5, 1, 1, 1, 1, 1]);
+  });
+
+  it('도형과 색은 스타일 이름만 정해 묶은 뒤 모양을 바꿔 가다가 판의 예제(02-shapes 3번)와 같은 끝에 닿는다', () => {
+    const { cases } = introMarkdown(read('./intro.md'), {
+      examples: examplesOf(read('../../docs/guide/syntax.md')),
+      readme: introSource(read('../../README.md')).text,
+      exampleFiles,
+    });
+    const steps = cases[2]?.steps ?? [];
+    expect(steps[0]).toMatch(/^style done\nstyle todo\ncols\n/);
+    expect(steps[0]).not.toContain('{');
+    const blocks = [...(exampleFiles['02-shapes'] ?? '').matchAll(/```mdv\n([\s\S]*?)\n```/g)];
+    expect(steps.at(-1)?.replace(/\n+$/, '')).toBe(blocks[2]?.[1]);
   });
 
   it('첫 그림 단계가 있으면 앞뒤 단계가 서로 다르다', () => {
     const { cases } = introMarkdown(read('./intro.md'), {
       examples: examplesOf(read('../../docs/guide/syntax.md')),
       readme: introSource(read('../../README.md')).text,
+      exampleFiles,
     });
     const steps = cases[0]?.steps ?? [];
     steps.forEach((step, i) => {
