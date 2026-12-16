@@ -151,6 +151,7 @@ export function startApp(doc: Document): () => void {
   const heroPause = heroFig?.querySelector<HTMLElement>(`[data-act="${ACT.pause}"]`);
   const heroChips = heroFig?.querySelector<HTMLElement>('.cases');
   const heroAbout = heroFig?.querySelector<HTMLElement>('.fig-about');
+  const heroTag = heroFig?.querySelector<HTMLElement>('.fig-tag');
   const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   /** 그린 것이 칸보다 크면 칸에 맞춰 줄이고, 줄인 만큼 자리도 줄여 칸 가운데에 놓이게 한다 */
@@ -169,9 +170,9 @@ export function startApp(doc: Document): () => void {
   }
 
   /**
-   * 미리보기를 이 원문으로 그린다. 비교하려고 두 길을 둔다: 가(기본)는 쓰다 만 순간에 경고가 나면 직전 그림으로
-   * 되돌리고(화면에 그려지기 전이라 깜빡이지 않는다), 나(틀에 data-warnings="show")는 경고까지 그대로 보인다.
-   * 단계·사례 끝(final)의 그림은 어느 쪽이든 그대로 둔다.
+   * 미리보기를 이 원문으로 그린다. 쓰다 만 순간에 경고가 나면 직전 그림으로 되돌린다(화면에 그려지기 전이라
+   * 깜빡이지 않는다). 경고 칸을 보이지 않으려는 것이고, 그 사실은 미리보기 칸 구석의 꼬리표(.fig-tag)로 알린다.
+   * 단계·사례 끝(final)의 그림은 경고가 있어도 그대로 둔다.
    */
   function drawHero(box: HTMLElement, source: string, final: boolean): void {
     if (source === '') {
@@ -181,7 +182,7 @@ export function startApp(doc: Document): () => void {
     const before = [...box.childNodes];
     box.innerHTML = `<div class="fit">${md.render(asDocument(source))}</div>`;
     mountAll(doc, new Set(), box);
-    if (!final && heroFig?.dataset.warnings !== 'show' && box.querySelector('.mdv-warnings')) {
+    if (!final && box.querySelector('.mdv-warnings')) {
       box.replaceChildren(...before);
       return;
     }
@@ -223,6 +224,8 @@ export function startApp(doc: Document): () => void {
       }),
     );
     if (heroPause) heroPause.hidden = reduced;
+    // 치지 않으면 숨기는 경고도 없다
+    if (heroTag) heroTag.hidden = reduced;
     heroCaseChanged(0);
   }
   function heroPaused(on: boolean): void {

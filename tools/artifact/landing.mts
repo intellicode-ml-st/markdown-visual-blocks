@@ -200,7 +200,7 @@ function makeHero(
       const body = fig.querySelector('.fig-body') as Element;
       body.innerHTML =
         `<div class="stage"><div class="editor" aria-hidden="true"><pre><code>${esc(source.replace(/\n+$/, ''))}</code></pre></div>` +
-        '<div class="preview"></div></div>';
+        '<div class="preview"></div><span class="fig-tag" hidden>타이핑 과정에서 발생하는 경고는 숨김</span></div>';
       body.querySelector('.preview')?.appendChild(lead.block);
       fig.insertAdjacentHTML(
         'beforeend',
@@ -366,9 +366,14 @@ export const LANDING_CSS = `
 }
 .doc.landing .fig.typing .editor code { font: inherit; background: none; padding: 0; }
 .landing .fig.typing .preview {
-  padding: 18px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center;
+  grid-area: 1 / 2; padding: 18px; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center;
 }
 .landing .fig.typing .preview > .fit { width: 100%; transform-origin: top center; }
+/* 미리보기와 같은 칸에 겹쳐 오른쪽 위에. display 를 정하면 hidden 이 먹지 않는다 */
+.landing .fig.typing .fig-tag {
+  grid-area: 1 / 2; align-self: start; justify-self: end; margin: 8px 10px; padding: 2px 8px;
+  font: 11px/1.5 var(--mono); color: var(--dim); background: var(--paper); border: 1px solid var(--rule);
+}
 .landing .caret {
   display: inline-block; width: 2px; height: 1.15em; margin: 0 -1px; vertical-align: text-bottom;
   background: var(--warm); animation: mdv-caret 1s steps(1) infinite;
@@ -431,5 +436,6 @@ export const LANDING_CSS = `
   .landing .fig.typing .stage { height: auto; }
   .landing .fig.typing .editor { height: 14em; border-right: 0; border-bottom: 1px solid var(--rule); }
   .landing .fig.typing .preview { height: 300px; }
+  .landing .fig.typing .preview, .landing .fig.typing .fig-tag { grid-area: 2 / 1; }
 }
 `;

@@ -207,6 +207,12 @@ describe('첫 그림 타이핑 틀', () => {
     expect(text(fig?.querySelector('button[data-act="open"]'))).toBe('직접 고쳐 보기');
   });
 
+  it('미리보기 칸 구석에 경고를 숨긴다는 꼬리표를 숨겨 둔다 (치기 시작할 때 app 이 보인다)', () => {
+    const tag = fig?.querySelector('.stage > .fig-tag');
+    expect(text(tag)).toBe('타이핑 과정에서 발생하는 경고는 숨김');
+    expect(tag?.hasAttribute('hidden')).toBe(true);
+  });
+
   it('typing 이 아니면 지금처럼 원문 보기가 있다', () => {
     expect(out.querySelector('.fig.typing')).toBeNull();
     expect(out.querySelector('.hero [data-act="source"]')).not.toBeNull();
@@ -265,6 +271,17 @@ describe('소개 쪽 모양', () => {
     expect(rule('.landing .fig.typing .preview')).toMatch(/overflow: hidden/);
     expect(rule('.landing .fig.typing .editor')).toMatch(/position: relative/);
     expect(rule('.doc.landing .fig.typing .editor pre')).toMatch(/position: absolute[^}]*overflow: auto/);
+  });
+
+  it('꼬리표는 미리보기와 같은 칸의 오른쪽 위에 겹친다. display 를 정하지 않아 hidden 이 먹는다', () => {
+    expect(rule('.landing .fig.typing .preview')).toMatch(/grid-area: 1 \/ 2/);
+    expect(rule('.landing .fig.typing .fig-tag')).toMatch(
+      /grid-area: 1 \/ 2[^}]*align-self: start[^}]*justify-self: end/,
+    );
+    expect(rule('.landing .fig.typing .fig-tag')).not.toMatch(/display/);
+    expect(narrow).toMatch(
+      /\.landing \.fig\.typing \.preview, \.landing \.fig\.typing \.fig-tag \{ grid-area: 2 \/ 1; \}/,
+    );
   });
 
   it('좁은 화면에서 편집기와 미리보기를 위아래로', () => {

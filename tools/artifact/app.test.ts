@@ -215,6 +215,7 @@ describe('첫 그림 되풀이', () => {
     expect(chips().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
     expect(about()).toBe('첫째 · 원문 3줄');
     expect(button('pause').hidden).toBe(false);
+    expect(fig().querySelector<HTMLElement>('.fig-tag')?.hidden).toBe(false);
   });
 
   it('단계 끝 전에도 미리보기가 바뀐다 (글자마다 그리기)', () => {
@@ -225,17 +226,17 @@ describe('첫 그림 되풀이', () => {
     expect(drawn()).not.toBe(long);
   });
 
-  it('가: 치는 동안 경고 칸이 보이지 않는다. 나(data-warnings="show"): 보인다', () => {
-    const broken: HeroCase[] = [{ name: '속성', steps: ['box 가 {fill: lightblue}'] }];
-    startTyping(broken);
+  it('쓰다 만 순간의 경고 칸은 보이지 않는다 (같은 글이 플레이그라운드에서는 경고가 난다)', () => {
+    startTyping([{ name: '속성', steps: ['box 가 {fill: lightblue}'] }]);
     expect(sawWarnings(900)).toBe(false);
-    stop?.();
-    startTyping(broken);
-    fig().dataset.warnings = 'show';
-    expect(sawWarnings(900)).toBe(true);
+    // 이 시험이 헛돌지 않게: 치는 도중의 글은 실제로 경고가 난다
+    go('playground');
+    type('box 가 {fill: l');
+    vi.advanceTimersByTime(200);
+    expect($(IDS.output).querySelector('.mdv-warnings')).not.toBeNull();
   });
 
-  it('가: 끝 원문에 경고가 있어도 사례 끝에서는 그 그림을 둔다', () => {
+  it('끝 원문에 경고가 있으면 사례 끝에서는 그 그림을 둔다', () => {
     // 첫 사례(경고 없음)로 미리 채운 그림과 구별되게, 둘째 사례 끝에서 경고 난 끝 그림이 그려지는지 본다
     startTyping([
       { name: '보통', steps: ['box 가'] },
@@ -340,6 +341,8 @@ describe('첫 그림 되풀이', () => {
     startTyping();
     expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
     expect(button('pause').hidden).toBe(true);
+    // 치지 않으니 숨기는 경고도 없다
+    expect(fig().querySelector<HTMLElement>('.fig-tag')?.hidden).toBe(true);
     (chips()[1] as HTMLButtonElement).click();
     expect(editor()).toBe('box 다');
     vi.advanceTimersByTime(5000);
