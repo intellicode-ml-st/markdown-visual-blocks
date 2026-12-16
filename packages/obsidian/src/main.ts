@@ -9,6 +9,7 @@ import MarkdownIt from 'markdown-it';
 import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import { convertedPath, extendMarkdownIt, LANGUAGE, linkBlockImages, readImageInfo } from '@mdv/markdown';
 import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
+import { HiddenBlocks } from './hidden';
 import { MdvSuggest } from './completion';
 import { folderOf, Refresh } from './refresh';
 export { UNMATCHED_ID } from './view';
@@ -23,7 +24,7 @@ export default class MdvPlugin extends Plugin {
 
   override onload(): void {
     this.registerEditorSuggest(new MdvSuggest(this.app));
-    const refresh = new Refresh(this.app, (path, saved) => this.textOf(path, saved));
+    const refresh = new Refresh(this.app, (path, saved) => this.textOf(path, saved), new HiddenBlocks(this));
     this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => refresh.add(source, el, ctx));
     this.registerEvent(
       this.app.workspace.on('editor-change', (editor, info) => {

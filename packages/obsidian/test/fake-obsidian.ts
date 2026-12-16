@@ -27,7 +27,14 @@ export const normalizePath = (path: string): string =>
     .filter((p) => p !== '' && p !== '.')
     .join('/');
 
+export const Platform = { isMobile: false };
+
+export function setIcon(el: HTMLElement, name: string): void {
+  el.dataset.icon = name;
+}
+
 export class MarkdownView {
+  readonly containerEl = document.createElement('div');
   constructor(
     readonly file: TFile,
     readonly editor: { getValue(): string },
@@ -76,6 +83,7 @@ export const MarkdownRenderer = {
 interface Command {
   id: string;
   name: string;
+  callback?: () => void;
   checkCallback?: (checking: boolean) => boolean | void;
 }
 type CodeBlockProcessor = (source: string, el: HTMLElement, ctx: unknown) => unknown;
@@ -96,6 +104,12 @@ export class Plugin extends Component {
     super();
   }
   onload(): void {}
+  addStatusBarItem(): HTMLElement {
+    const bar = document.createElement('div');
+    document.body.appendChild(bar);
+    this.register(() => bar.remove());
+    return bar;
+  }
   addCommand(command: Command): Command {
     this.commands.push(command);
     return command;
@@ -109,6 +123,10 @@ export class Plugin extends Component {
   /** 검사용: 명령 팔레트에서 실행하듯 부른다. 실행할 수 없는 상태면 false */
   runCommand(id: string): boolean {
     const command = this.commands.find((c) => c.id === id);
+    if (command?.callback) {
+      command.callback();
+      return true;
+    }
     if (!command?.checkCallback || command.checkCallback(true) === false) return false;
     command.checkCallback(false);
     return true;
@@ -128,8 +146,11 @@ export function fakeApp() {
   let active: TFile | null = null;
   const missing = (path: string): Error => new Error(`파일 없음: ${path}`);
 
+  const storage = new Map<string, unknown>();
   const app = {
     files,
+    loadLocalStorage: (key: string) => storage.get(key),
+    saveLocalStorage: (key: string, value: unknown) => storage.set(key, value),
     vault: {
       adapter: {
         exists: async (path: string) => files.has(path),

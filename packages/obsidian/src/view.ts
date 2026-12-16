@@ -1,12 +1,13 @@
 import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
 import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
 import { mountAll, resultOf } from '@mdv/web';
+import type { HiddenBlocks } from './hidden';
 
 export const UNMATCHED_ID = 'unmatched';
 
 /** 같은 원문이라도 분할 화면마다 수명과 그리는 시점이 다르다. */
 export class BlockView {
-  own: SourceBlock;
+  own: SourceBlock & { open?: number };
   visible = true;
   dirty = true;
   hasSlots = false;
@@ -17,6 +18,7 @@ export class BlockView {
   private intersection?: IntersectionObserver;
   private disposed = false;
   private newline: string;
+  private marker?: ReturnType<HiddenBlocks['attach']>;
   private positions: { start: number; current: SourceBlock }[] = [];
 
   get host(): Window {
@@ -30,6 +32,7 @@ export class BlockView {
     private ctx: MarkdownPostProcessorContext,
     wake: (() => void) | undefined,
     private unregister: () => void,
+    private hidden?: { display: HiddenBlocks; path: () => string },
   ) {
     this.newline = source.endsWith('\n') ? '\n' : '';
     this.own = { id: UNMATCHED_ID, source: source.replace(/\n$/, ''), startLine: 1 };
@@ -77,15 +80,55 @@ export class BlockView {
     }
   }
 
-  // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
+  clearMarker(): void {
+    this.marker?.dispose();
+    this.marker = undefined;
+  }
+
+  private syncMarker(root: HTMLElement, wrapper: HTMLElement): void {
+    const declaration = resultOf(wrapper)?.block.hiddenDeclaration;
+    // 이미지 오류로 경고가 생기거나 새 원문을 그리는 동안에는 옛 표시를 쓰지 않는다.
+    if (!declaration || wrapper.dataset.mdvSource !== this.own.source) {
+      this.clearMarker();
+      return;
+    }
+    // 같은 정의나 설정이 여럿이면 여는 줄로 구별할 수 있을 때만 위치를 보인다.
+    if (
+      this.positions.some(({ current }) => current !== this.own && current.source === this.own.source) &&
+      this.line() !== this.own.open
+    ) {
+      this.clearMarker();
+      return;
+    }
+    if (this.marker) {
+      this.marker.update();
+      return;
+    }
+    // 다시 그리기 전에는 같은 원문의 이전 결과에도 표시를 붙이지 않는다.
+    if (
+      this.dirty ||
+      this.pending ||
+      !this.hidden ||
+      this.own.id === UNMATCHED_ID ||
+      !this.el.closest('.markdown-source-view') ||
+      this.el.closest('.markdown-preview-view, .markdown-embed')
+    )
+      return;
+    this.marker = this.hidden.display.attach(root, declaration, this, this.hidden.path);
+  }
+
+  // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 숨김 표시와 진단만 갱신한다.
   move(pairs?: ReadonlyMap<SourceBlock, SourceBlock>, prior?: SourceBlock): void {
     if (pairs) {
       for (const pos of this.positions) {
         pos.current = pos.current === prior ? this.own : (pairs.get(pos.current) ?? pos.current);
       }
     }
-    const wrapper = this.shown?.containerEl.querySelector<HTMLElement>('.mdv-block[data-own]');
+    const root = this.shown?.containerEl;
+    if (!root) return;
+    const wrapper = root.querySelector<HTMLElement>('.mdv-block[data-own]');
     if (!wrapper) return;
+    this.syncMarker(root, wrapper);
     const warnings = resultOf(wrapper)?.block.warnings;
     if (!warnings?.length) return;
     wrapper.querySelectorAll('.mdv-warnings > li').forEach((li, i) => {
@@ -142,6 +185,7 @@ export class BlockView {
         this.pending = undefined;
         if (this.shown) this.release(this.shown);
         this.shown = child;
+        child.register(() => this.clearMarker());
         this.positions = blocks.map((current) => ({ start: current.startLine, current })).reverse();
         this.el.replaceChildren(root);
         this.mount();
