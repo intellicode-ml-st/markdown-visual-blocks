@@ -272,11 +272,27 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
 
   // ── 오브젝트 하나 ──────────────────────────────────────
 
+  interface CellRequest extends SizeRequest {
+    /** 세로 칸에 @숫자로 적은 높이. 가로 칸의 @숫자는 폭이다. */
+    explicitHeight?: boolean;
+  }
+
+  interface HeightMeasurement {
+    height: number;
+    beforeDelta?: number;
+  }
+
   /**
    * 오브젝트를 (0, 0) 에 놓은 결과를 만든다. 자리는 부르는 쪽이 옮겨 준다.
    * owned: 부르는 쪽이 이미 칸의 크기로 반영한 축. 그 축의 속성은 다시 적용하지 않는다.
    */
-  function build(node: AstNode, request: SizeRequest, inherited: Style, owned?: Axis): PlacedNode {
+  function build(
+    node: AstNode,
+    request: CellRequest,
+    inherited: Style,
+    owned?: Axis,
+    measurement?: HeightMeasurement,
+  ): PlacedNode {
     const def = registry.get(node.kind);
     if (!def) throw new Error(`등록되지 않은 종류: ${node.kind}`);
     const style = styleOf(
@@ -291,7 +307,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     else if (inherited.autoWidth) style.autoWidth = inherited.autoWidth;
     if (owned === 'height' && node.size === 'auto') style.autoHeight = 'fit';
     else if (inherited.autoHeight) style.autoHeight = inherited.autoHeight;
-    const req: SizeRequest = { ...request };
+    const req: CellRequest = { ...request };
     const make = (): PlacedNode => produce(node, def, req, style);
 
     // 고유 폭이 없는 자식을 담은 도형은 나눈 몫을 받은 뒤에야 증감의 기준이 생긴다.
@@ -317,16 +333,14 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       placed = make();
     }
     if (height?.delta) {
-      const value = placed.box.height + height.value;
-      if (value < 0)
-        warn('negative-size', node.attrs['height']!.line, `height: ${node.attrs['height']!.value}`);
-      req.height = Math.max(0, value);
+      if (measurement) measurement.beforeDelta = placed.box.height;
+      req.height = applied(node.attrs, 'height', placed.box.height);
       placed = make();
     }
     return placed;
   }
 
-  function produce(node: AstNode, def: KindDefinition, request: SizeRequest, style: Style): PlacedNode {
+  function produce(node: AstNode, def: KindDefinition, request: CellRequest, style: Style): PlacedNode {
     const ctx: LayoutContext = { measurer, mode, defaults, style, warn };
     if (images) ctx.images = images;
     // 자식을 놓는 종류. 크기 재는 법도 가진 종류는 자식이 있을 때만 자식을 놓는다
@@ -384,9 +398,11 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     if (padW + padH > 0) {
       placed.content = { x: pad.left, y: pad.top, width: measured.width, height: measured.height };
     }
-    // 높이가 0이어도 글자 그리기는 한 줄을 남긴다. 나누기에서도 그 한 줄을 확보한다.
-    if (style.autoHeight && def.shape && measured.lines?.some(Boolean))
-      placed.box.height = Math.max(placed.box.height, measured.lineHeight ?? 0);
+    // 자동으로 줄인 도형에만 한 줄을 확보한다. 직접 적은 절대 높이는 그대로 둔다.
+    if (style.autoHeight && !request.explicitHeight && def.shape && measured.lines?.some(Boolean)) {
+      const height = amountOf(node.attrs, 'height');
+      if (!height || height.delta) placed.box.height = Math.max(placed.box.height, measured.lineHeight ?? 0);
+    }
     if (measured.lines) placed.lines = measured.lines;
     if (measured.lineHeight !== undefined) placed.lineHeight = measured.lineHeight;
     if (measured.slot) placed.slot = true;
@@ -402,15 +418,18 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     dir: 'row' | 'column',
     cellWidth: number,
     cellHeight: number | undefined,
-  ): SizeRequest {
+  ): CellRequest {
+    const req: CellRequest = { maxWidth: cellWidth };
+    if (dir === 'column' && cellHeight !== undefined && kid.size && parseSize(kid.size)?.percent === false)
+      req.explicitHeight = true;
     // 모양을 지키는 도형은 칸 안에서 내용 크기대로 가운데에 놓인다
     if (def.keepsShape) {
-      const req: SizeRequest = { maxWidth: cellWidth, maxHeight: cellHeight };
+      req.maxHeight = cellHeight;
       if (dir === 'row' && kid.size === 'auto' && kid.attrs['width']) req.width = cellWidth;
       return req;
     }
     // 나누기에서는 도형도 영역도 칸의 폭을 채운다
-    const req: SizeRequest = { maxWidth: cellWidth, width: cellWidth };
+    req.width = cellWidth;
     if (cellHeight !== undefined) {
       // 높이가 정해진 칸: 도형과 자식을 놓는 영역은 채우고, 내용 영역(md, image)은 스스로 정한다
       const fills = def.shape || def.flow !== undefined || (dir === 'column' && kid.size !== undefined);
@@ -430,7 +449,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
   }
 
   const widthsByNode = new Map<AstNode, number | undefined>();
-  const heightsByNode = new Map<AstNode, Map<number, number>>();
+  const heightsByNode = new Map<AstNode, Map<number, HeightMeasurement>>();
 
   // 내용 폭을 구할 때는 줄을 접지 않는다. 자식의 방향과 제목, 여백을 합산한다.
   function naturalWidth(node: AstNode, inherited: Style): number | undefined {
@@ -511,15 +530,26 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       let heights = heightsByNode.get(node);
       if (!heights) heightsByNode.set(node, (heights = new Map()));
       const cached = heights.get(width);
-      if (cached !== undefined) return cached;
+      if (cached) return cached.height;
       const req = cellRequest(node, def, 'column', width, undefined);
       // 자동 행은 도형과 영역 모두 높이 속성까지 적용한 결과를 잰다.
-      const height = build(node, req, { ...style, autoHeight: 'natural' }).box.height;
-      heights.set(width, height);
-      return height;
+      const measurement: HeightMeasurement = { height: 0 };
+      measurement.height = build(
+        node,
+        req,
+        { ...style, autoHeight: 'natural' },
+        undefined,
+        measurement,
+      ).box.height;
+      heights.set(width, measurement);
+      return measurement.height;
     } finally {
       probing = previous;
     }
+  }
+
+  function usesContentHeight(kid: AstNode): boolean {
+    return kid.size === 'auto' || (!kid.size && !!amountOf(kid.attrs, 'height')?.delta);
   }
 
   /** 비율 칸의 내용과 나머지 칸이 모두 들어가는 최소 높이. 여백과 간격은 flow가 더한다. */
@@ -544,7 +574,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       if (size?.percent) {
         fraction += size.value / 100;
         if (size.value > 0) minimum = Math.max(minimum, (needed * 100) / size.value);
-      } else if (kid.size === 'auto' || (!defs[i]!.shape && kid.attrs['height'])) {
+      } else if (usesContentHeight(kid) || (!defs[i]!.shape && amountOf(kid.attrs, 'height'))) {
         fixed += needed;
       } else {
         flexible++;
@@ -571,8 +601,11 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     const fixed: (number | undefined)[] = [];
     const autos: { index: number; size: number; grow: boolean }[] = [];
     const deltas: (number | undefined)[] = [];
+    const measuredWidths = new Map<number, number>();
     kids.forEach((kid, i) => {
-      if (kid.size === 'auto') {
+      // 자동 행 안에서는 비율을 역산할 때와 마찬가지로 내용 높이에 증감을 적용한다.
+      const byContent = axis === 'height' && style.autoHeight ? usesContentHeight(kid) : kid.size === 'auto';
+      if (byContent) {
         const needed = naturalSize(kid, defs[i]!, axis, innerWidth, style);
         if (needed !== undefined) {
           autos.push({
@@ -592,7 +625,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       // 영역의 폭과 높이 속성은 칸의 크기다. 도형의 것은 도형 자신의 크기라 여기서 보지 않는다
       const amount = defs[i]!.shape ? undefined : amountOf(kid.attrs, axis);
       const base = axis === 'width' && style.autoWidth === 'natural' ? widthsByNode.get(kid) : undefined;
-      if (amount?.delta && base !== undefined) fixed[i] = applied(kid.attrs, axis, base);
+      if (amount?.delta && base !== undefined) measuredWidths.set(i, applied(kid.attrs, axis, base));
       else if (amount?.delta) deltas[i] = amount.value;
       else if (amount) fixed[i] = amount.value;
     });
@@ -608,6 +641,27 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         const size = item.size * (item.grow ? 1 : factor);
         fixed[item.index] = size;
         fixedTotal += size;
+      }
+    }
+    if (measuredWidths.size) {
+      // 부모가 줄면 안쪽 증감 영역도 형제와 폭을 나눈다. 크기를 생략한 칸들에
+      // 가장 넓은 내용 폭까지 같은 몫을 남기고, 증감 영역은 좁은 것부터 배정한다.
+      let widest = 0,
+        count = 0;
+      kids.forEach((kid, i) => {
+        if (fixed[i] !== undefined || measuredWidths.has(i)) return;
+        widest = Math.max(widest, naturalWidth(kid, style) ?? 0);
+        count++;
+      });
+      let space = Math.max(0, available - fixedTotal);
+      let left = measuredWidths.size;
+      space -= count * Math.min(widest, space / (count + left));
+      for (const [i, needed] of [...measuredWidths].sort((a, b) => a[1] - b[1])) {
+        const size = Math.min(needed, space / left);
+        fixed[i] = size;
+        fixedTotal += size;
+        space -= size;
+        left--;
       }
     }
     const shareCount = kids.filter((_, i) => fixed[i] === undefined).length;
@@ -796,14 +850,18 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         const def = defs[i]!;
         // 자연 높이가 들어가면 높이를 강제하지 않는다. 중첩된 행의 서로 다른 높이를 유지한다.
         const height = heights[i];
+        const measured = heightsByNode.get(kid)?.get(innerWidth);
+        const adjusted = style.autoHeight && measured?.beforeDelta !== undefined;
         const useNatural =
-          kid.size === 'auto' && height !== undefined && height === heightsByNode.get(kid)?.get(innerWidth);
+          (kid.size === 'auto' || (adjusted && !kid.size)) &&
+          height !== undefined &&
+          height === measured?.height;
         const owned =
-          available !== undefined && !useNatural && (!def.shape || kid.size === 'auto')
+          available !== undefined && !useNatural && (!def.shape || kid.size === 'auto' || adjusted)
             ? 'height'
             : undefined;
-        // 측정 중에는 경고를 남기지 않으므로, 배정 높이를 쓸 때도 잘못 쓴 속성을 알린다.
-        if (owned && kid.size === 'auto') amountOf(kid.attrs, 'height');
+        // 측정 중에는 경고를 남기지 않으므로 배정 높이를 쓸 때도 속성 오류를 알린다.
+        if (owned && measured) applied(kid.attrs, 'height', measured.beforeDelta ?? 0);
         const item = build(
           kid,
           cellRequest(kid, def, dir, innerWidth, useNatural ? undefined : height),

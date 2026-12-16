@@ -29,7 +29,7 @@ export const md: KindDefinition = {
     const textStyle = { fontSize: ctx.style.fontSize, bold: false };
     const wrapped = wrapText(node.body ?? '', width, textStyle, ctx.measurer);
     const height = fit(wrapped.lines.length * wrapped.lineHeight);
-    const visible = Math.max(1, Math.floor(height / wrapped.lineHeight + 1e-6));
+    const visible = Math.floor(height / wrapped.lineHeight + 1e-6);
     const lines = wrapped.lines.slice(0, visible);
     // 가로 자동 칸에 들어가지 않는 단어는 말줄임표 없이 보이는 부분만 남긴다.
     if (ctx.style.autoWidth && !fitsText(wrapped.width, width)) {
