@@ -58,6 +58,51 @@ const KNOWN: readonly string[] = Object.values(SECTIONS);
 /** 예시 목록의 항목: - **캡션** 예시 이름 */
 const FIGURE_ITEM = /^- \*\*(.+?)\*\*\s+(.+?)\s*$/;
 
+/** 구역 안의 ```mdv 울타리 내용들 (끝 줄바꿈 없이). 닫히지 않은 울타리는 버린다 */
+function fencesOf(part: string): string[] {
+  const lines = part.split('\n');
+  const found: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^```mdv\s*$/.test(lines[i] ?? '')) continue;
+    const end = lines.findIndex((line, j) => j > i && /^```\s*$/.test(line));
+    if (end < 0) break;
+    found.push(lines.slice(i + 1, end).join('\n'));
+    i = end;
+  }
+  return found;
+}
+
+/**
+ * 첫 그림 구역의 울타리들(단계 스냅숏). 판의 엔진으로 검사해(check) 경고 난 단계는 빼고,
+ * 끝 단계에 경고가 나면 구역을 통째로 뺀다. 구역에는 끝 단계 하나만 평범한 블록으로 남긴다
+ * (스크립트 없이도, 움직임을 줄여도 끝 그림이 보이게). 단계가 하나만 남으면 재생할 것이 없다.
+ */
+function heroSteps(
+  part: string,
+  fences: string[],
+  check: ((source: string) => string[]) | undefined,
+  warnings: string[],
+): { text: string; steps: string[] } {
+  const problems = fences.map((source) => check?.(source) ?? []);
+  const last = problems.length - 1;
+  problems.forEach((found, i) => {
+    if (found.length === 0) return;
+    warnings.push(
+      i === last
+        ? `소개 첫 그림의 끝 단계에 경고가 있어 첫 그림을 뺐다: ${found[0]}`
+        : `소개 첫 그림의 ${i + 1}번째 단계에 경고가 있어 뺐다: ${found[0]}`,
+    );
+  });
+  if ((problems[last] ?? []).length > 0) return { text: '', steps: [] };
+  const kept = fences.filter((_, i) => (problems[i] ?? []).length === 0);
+  const head = part.split('\n')[0] ?? '';
+  const final = kept[kept.length - 1] ?? '';
+  return {
+    text: `${head}\n\n### ${SECTIONS.hero}\n\n\`\`\`mdv\n${final}\n\`\`\`\n\n`,
+    steps: kept.length > 1 ? kept : [],
+  };
+}
+
 /** README 의 **전**: … 과 그 예시, **후**: … 와 그 예시. 없으면 null */
 function pairOf(readme: string): string | null {
   const lines = readme.split('\n');
@@ -78,13 +123,20 @@ function pairOf(readme: string): string | null {
 /**
  * 소개 전용 문구에 판의 그림을 채운다. 문구 파일에는 글과 예시 이름만 있고, 그림은 전부 판(태그)에서 온다:
  * 첫 그림과 무엇을 그릴 수 있나의 항목은 문법 가이드의 예시로, 전과 후는 README 의 짝으로.
+ * 단, 첫 그림에 mdv 울타리를 적으면 그것이 타이핑 애니메이션의 단계가 된다(판의 엔진으로 검사, steps 로 돌려준다).
  * 블록 id 는 그릴 때마다 1부터 매기므로, 따로 그려 붙이지 않고 Markdown 하나로 합쳐 한 번에 그리게 한다.
  */
 export function introMarkdown(
   copy: string,
-  from: { examples: readonly { label: string; source: string }[]; readme: string },
-): { text: string; warnings: string[] } {
+  from: {
+    examples: readonly { label: string; source: string }[];
+    readme: string;
+    /** 첫 그림 단계 하나를 판의 엔진으로 검사한 경고들. 없으면 검사하지 않는다 */
+    check?: (source: string) => string[];
+  },
+): { text: string; warnings: string[]; steps: string[] } {
   const warnings: string[] = [];
+  let steps: string[] = [];
   const out: string[] = [];
   const parts = copy.split(/^(?=## )/m);
   for (const part of parts) {
@@ -97,7 +149,12 @@ export function introMarkdown(
       warnings.push(
         `소개 문구의 구역 이름이 정해진 것(${KNOWN.join(', ')})이 아니라 평범한 구역으로 둔다: ${name}`,
       );
-    if (name === SECTIONS.hero || name === SECTIONS.gallery) {
+    const fences = name === SECTIONS.hero ? fencesOf(part) : [];
+    if (fences.length > 0) {
+      const hero = heroSteps(part, fences, from.check, warnings);
+      steps = hero.steps;
+      out.push(hero.text);
+    } else if (name === SECTIONS.hero || name === SECTIONS.gallery) {
       const lines = part.split('\n').flatMap((line) => {
         const item = FIGURE_ITEM.exec(line);
         if (!item) return [line];
@@ -115,5 +172,5 @@ export function introMarkdown(
       else warnings.push('README 에서 **전**/**후** 짝을 찾지 못해 소개의 전과 후 구역을 뺐다');
     } else out.push(part);
   }
-  return { text: out.join(''), warnings };
+  return { text: out.join(''), warnings, steps };
 }

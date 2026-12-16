@@ -149,6 +149,59 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
   });
 });
 
+describe('첫 그림 단계 (mdv 울타리 여러 개)', () => {
+  const fence = (body: string): string => `\`\`\`mdv\n${body}\n\`\`\`\n`;
+  const STEPS: [string, string, string] = [
+    'ratio: 16:9\nbox 가',
+    'ratio: 16:9\nbox 가\nbox 나',
+    'ratio: 16:9\nbox 가\nbox 나\n가 -> 나',
+  ];
+  const COPY = `# 이름\n\n제목\n\n## 첫 그림\n\n${STEPS.map(fence).join('\n')}\n## 끝\n\n마지막\n`;
+  const merge = (copy: string, check?: (source: string) => string[]) =>
+    introMarkdown(copy, { examples: [], readme: '# 이름\n', check });
+
+  it('울타리 여러 개는 단계가 되고 구역에는 끝 단계만 남는다', () => {
+    const { text, steps, warnings } = merge(COPY);
+    expect(steps).toEqual(STEPS);
+    expect(warnings).toEqual([]);
+    expect(text).toContain(`### 첫 그림\n\n${fence(STEPS[2])}`);
+    expect(text.match(/```mdv/g)).toHaveLength(1);
+    expect(text).toContain('## 끝');
+  });
+
+  it('경고 난 중간 단계는 빼고 알린다', () => {
+    const { steps, warnings } = merge(COPY, (s) => (s === STEPS[1] ? ['3줄: 모르는 종류'] : []));
+    expect(steps).toEqual([STEPS[0], STEPS[2]]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('2번째 단계');
+    expect(warnings[0]).toContain('모르는 종류');
+  });
+
+  it('끝 단계에 경고가 나면 첫 그림을 뺀다', () => {
+    const { text, steps, warnings } = merge(COPY, (s) => (s === STEPS[2] ? ['2줄: 이름 없음'] : []));
+    expect(steps).toEqual([]);
+    expect(text).not.toContain('```mdv');
+    expect(text).not.toContain('## 첫 그림');
+    expect(warnings.join('\n')).toContain('끝 단계');
+    expect(warnings.join('\n')).toContain('이름 없음');
+  });
+
+  it('남은 단계가 하나면 단계 목록은 비우고 그 그림만 정적으로 둔다', () => {
+    const { text, steps } = merge(COPY, (s) => (s === STEPS[2] ? [] : ['1줄: 틀림']));
+    expect(steps).toEqual([]);
+    expect(text).toContain(fence(STEPS[2]));
+  });
+
+  it('울타리가 없으면 예시 이름 방식 그대로', () => {
+    const { text, steps } = introMarkdown('## 첫 그림\n\n- **흐름** 9. 연결선\n', {
+      examples: [{ label: '9. 연결선', source: 'a -> b' }],
+      readme: '# 이름\n',
+    });
+    expect(steps).toEqual([]);
+    expect(text).toContain('### 흐름\n\n```mdv\na -> b\n```');
+  });
+});
+
 describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
   const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -158,5 +211,15 @@ describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
       readme: introSource(read('../../README.md')).text,
     });
     expect(warnings).toEqual([]);
+  });
+
+  it('첫 그림 단계가 있으면 앞뒤 단계가 서로 다르다', () => {
+    const { steps } = introMarkdown(read('./intro.md'), {
+      examples: examplesOf(read('../../docs/guide/syntax.md')),
+      readme: introSource(read('../../README.md')).text,
+    });
+    steps.forEach((step, i) => {
+      if (i > 0) expect(step).not.toBe(steps[i - 1]);
+    });
   });
 });
