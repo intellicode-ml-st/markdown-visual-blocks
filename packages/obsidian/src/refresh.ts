@@ -293,6 +293,7 @@ class DocumentViews {
         view.dirty = true;
       }
       const own = view.own;
+      if (prior.source !== own.source) view.clearMarker();
       if (
         config ||
         prior.source !== own.source ||

@@ -179,6 +179,8 @@ export interface BlockResult {
   id: string;
   status: 'drawn' | 'failed' | 'hidden' | 'source' | 'help';
                                     // failed: 구조를 알 수 없는 오류. hidden: hide: yes. source: 원문을 코드 블록으로 (설정). help: /help
+  // 숨긴 블록의 선언 위치. offset은 내용 첫 줄에서 선언까지의 줄 수다.
+  hiddenDeclaration?: { role: 'config'; offset: number } | { role: 'define'; name: string; offset: number };
   help?: HelpContent;               // status가 help일 때
   svg?: string;                     // 좌표가 확정된 그림
   width: number;                    // 기준 폭 기준의 크기

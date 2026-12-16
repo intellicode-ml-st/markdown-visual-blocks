@@ -7,7 +7,7 @@ export const UNMATCHED_ID = 'unmatched';
 
 /** 같은 원문이라도 분할 화면마다 수명과 그리는 시점이 다르다. */
 export class BlockView {
-  own: SourceBlock;
+  own: SourceBlock & { open?: number };
   visible = true;
   dirty = true;
   hasSlots = false;
@@ -74,26 +74,40 @@ export class BlockView {
       if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
         mountAll(root.ownerDocument, new Set([own]), root);
       }
-      const declaration = resultOf(own)?.block.hiddenDeclaration;
-      if (
-        initial &&
-        declaration &&
-        this.hidden &&
-        this.own.id !== UNMATCHED_ID &&
-        this.el.closest('.markdown-source-view') &&
-        !this.el.closest('.markdown-preview-view, .markdown-embed')
-      ) {
-        const marker = this.hidden.display.attach(root, declaration, () => this.own, this.hidden.path);
-        this.marker = marker;
-        this.shown!.register(() => {
-          marker.dispose();
-          this.marker = undefined;
-        });
-      }
+      this.syncMarker(root, own);
       this.move();
     } catch (error) {
       this.fail(error);
     }
+  }
+
+  clearMarker(): void {
+    this.marker?.dispose();
+    this.marker = undefined;
+  }
+
+  private syncMarker(root: HTMLElement, wrapper: HTMLElement): void {
+    const declaration = resultOf(wrapper)?.block.hiddenDeclaration;
+    // 이미지 오류로 경고가 생기거나 새 원문을 그리는 동안에는 옛 표시를 쓰지 않는다.
+    if (!declaration || wrapper.dataset.mdvSource !== this.own.source) {
+      this.clearMarker();
+      return;
+    }
+    if (
+      this.marker ||
+      !this.hidden ||
+      this.own.id === UNMATCHED_ID ||
+      !this.el.closest('.markdown-source-view') ||
+      this.el.closest('.markdown-preview-view, .markdown-embed')
+    )
+      return;
+    // 같은 정의나 설정이 여럿이면 여는 줄로 구별할 수 있을 때만 위치를 보인다.
+    if (
+      this.line() !== this.own.open &&
+      this.positions.some(({ current }) => current !== this.own && current.source === this.own.source)
+    )
+      return;
+    this.marker = this.hidden.display.attach(root, declaration, this, this.hidden.path);
   }
 
   // 줄만 옮겨졌을 때는 그림과 칸의 id를 유지하고 이미 표시한 진단만 옮긴다.
@@ -162,6 +176,7 @@ export class BlockView {
         this.pending = undefined;
         if (this.shown) this.release(this.shown);
         this.shown = child;
+        child.register(() => this.clearMarker());
         this.positions = blocks.map((current) => ({ start: current.startLine, current })).reverse();
         this.el.replaceChildren(root);
         this.mount();

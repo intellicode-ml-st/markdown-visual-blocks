@@ -2,6 +2,7 @@ import { MarkdownView, Platform, setIcon, type Plugin } from 'obsidian';
 import { findBlocks } from '@mdv/markdown';
 import type { BlockResult, SourceBlock } from '@mdv/engine';
 
+// 처음 비교한 시안의 번호를 유지한다. 채택한 다섯 방식에 3번은 없다.
 const MODES = {
   hidden: '0 Hidden',
   hover: '1 Hover',
@@ -81,34 +82,29 @@ export class HiddenBlocks {
     if (picker) picker.value = this.mode;
   }
 
-  /** 같은 노트를 두 번 열어도 누른 자리가 속한 편집기로만 이동한다. */
-  private reveal(el: HTMLElement, path: string, source: SourceBlock, offset: number): void {
+  /** 같은 노트를 두 번 열어도 표시가 속한 편집기로만 이동한다. */
+  private editorOf(el: HTMLElement, path: string) {
     for (const { view } of this.plugin.app.workspace.getLeavesOfType('markdown')) {
-      if (!(view instanceof MarkdownView) || view.file?.path !== path || view.getMode() !== 'source')
-        continue;
-      if (!view.containerEl.contains(el)) continue;
-      const editor = view.editor;
-      // 갱신 대기 중에는 문서가 먼저 바뀌었을 수 있다. 삭제되거나 모호한 자리는 따라가지 않는다.
-      const matches = findBlocks(editor.getValue()).filter((b) => b.source === source.source);
-      const target =
-        matches.find((b) => b.startLine === source.startLine) ??
-        (matches.length === 1 ? matches[0] : undefined);
-      if (!target) return;
-      const pos = { line: target.startLine - 1 + offset, ch: 0 };
-      editor.focus();
-      editor.setCursor(pos);
-      editor.scrollIntoView({ from: pos, to: pos }, true);
-      return;
+      if (
+        view instanceof MarkdownView &&
+        view.file?.path === path &&
+        view.getMode() === 'source' &&
+        view.containerEl.contains(el)
+      )
+        return view.editor;
     }
+    return undefined;
   }
 
   /** 실제로 숨긴 블록의 화면 수명에 맞춰 구독하고, 줄만 옮겨져도 위치를 갱신한다. */
   attach(
     root: HTMLElement,
     declaration: NonNullable<BlockResult['hiddenDeclaration']>,
-    source: () => SourceBlock,
+    location: { readonly own: SourceBlock; line(): number | undefined },
     path: () => string,
   ) {
+    if (!this.editorOf(root, path())) return;
+    const drawn = location.own.source;
     const doc = root.ownerDocument;
     const config = declaration.role === 'config';
     const name = config ? 'config' : declaration.name;
@@ -134,7 +130,18 @@ export class HiddenBlocks {
     };
     button.onclick = (event) => {
       event.stopPropagation();
-      this.reveal(root, path(), source(), declaration.offset);
+      if (location.own.source !== drawn) return;
+      const editor = this.editorOf(root, path());
+      if (!editor) return;
+      // 갱신 대기 중에는 그릴 때의 줄 번호가 이미 다른 블록을 가리킬 수 있다.
+      const open = location.line();
+      const matches = findBlocks(editor.getValue()).filter((b) => b.source === drawn);
+      const target = matches.length === 1 ? matches[0] : matches.find((b) => b.open === open);
+      if (!target) return;
+      const pos = { line: target.startLine - 1 + declaration.offset, ch: 0 };
+      editor.focus();
+      editor.setCursor(pos);
+      editor.scrollIntoView({ from: pos, to: pos }, true);
     };
 
     const update = () => {
@@ -143,7 +150,7 @@ export class HiddenBlocks {
         return;
       }
       const look = this.mode === 'config' ? 'label' : this.mode;
-      const number = source().startLine + declaration.offset;
+      const number = location.own.startLine + declaration.offset;
       if (button.className !== look) {
         button.className = look;
         label.textContent = look === 'label' ? name : full;
@@ -164,6 +171,7 @@ export class HiddenBlocks {
       update,
       dispose: () => {
         this.updates.delete(update);
+        button.onclick = null;
         host.remove();
       },
     };
