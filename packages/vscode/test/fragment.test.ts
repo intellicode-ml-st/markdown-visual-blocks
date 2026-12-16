@@ -11,3 +11,26 @@ describe('VS Code 미리보기의 표식 지우기', () => {
     );
   });
 });
+
+import { createFragmentEnv } from '../src/fragment';
+import MarkdownIt from 'markdown-it';
+import { extendMarkdownIt } from '@mdv/markdown';
+
+it('조각의 이미지 경로와 추적은 유지하고 본문 제목 생성기는 넘기지 않는다', () => {
+  const host = {
+    currentDocument: { path: '/a/doc.md' },
+    resourceProvider: { base: 'preview' },
+    containingImages: new Set<string>(),
+    slugifier: {},
+    unrelated: {},
+  };
+  const md = new MarkdownIt();
+  md.renderer.rules.image = (tokens, i, _o, env) => {
+    env.containingImages.add(tokens[i]!.attrGet('src'));
+    return [env.resourceProvider.base, env.currentDocument.path, env.slugifier, env.unrelated].join('|');
+  };
+  expect(extendMarkdownIt(md, { createFragmentEnv }).render('```mdv\nimage ./a.png\n```', host)).toContain(
+    'preview|/a/doc.md||',
+  );
+  expect([...host.containingImages]).toEqual(['./a.png']);
+});
