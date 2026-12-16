@@ -6,7 +6,8 @@
  * - "주소 복사" 대신 "내용 복사", 내려받기 대신 결과 칸 + [복사]. 클립보드가 막히면 글을 선택해 두고 알린다.
  * - 숨긴 쪽의 블록은 잴 수 없으므로 그 쪽을 처음 보일 때 그린다. 그래서 문서 전체를 지켜보는 watch 는 쓰지 않는다.
  *
- * - 소개 쪽 첫 그림이 타이핑 틀이면, 틀이 화면에 들어올 때 단계를 한 번 쳐 보인다(hero.ts). 다른 쪽으로 가면 끝 상태로 둔다.
+ * - 소개 쪽 첫 그림이 타이핑 틀이면, 틀이 화면에 들어와 있는 동안 사례들을 되풀이해 쳐 보인다(hero.ts).
+ *   다른 쪽으로 가거나 화면 밖으로 나가거나 탭이 가려지면 멈추고, 돌아오면 지금 사례를 처음부터 친다.
  *
  * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
  */
@@ -19,7 +20,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
-import { startHero, type HeroPlayer } from './hero.ts';
+import { startHero, type HeroCase, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
 interface Example {
@@ -137,79 +138,164 @@ export function startApp(doc: Document): () => void {
     }
   }
 
-  /** 소개 첫 그림의 타이핑. 타이핑 틀과 단계(둘 이상)가 있을 때만 */
+  /** 소개 첫 그림의 되풀이. 타이핑 틀과 사례(하나 이상)가 있을 때만 */
   const heroFig = doc.querySelector<HTMLElement>('#intro figure.fig.typing');
-  let heroSteps: string[] = [];
+  let heroCases: HeroCase[] = [];
   try {
-    heroSteps = JSON.parse(doc.getElementById(IDS.heroSteps)?.textContent ?? '[]') as string[];
+    heroCases = JSON.parse(doc.getElementById(IDS.heroCases)?.textContent ?? '[]') as HeroCase[];
   } catch {
-    // 단계 목록이 깨졌으면 빌드가 넣어 둔 끝 그림만 둔다
+    // 사례 목록이 깨졌으면 빌드가 넣어 둔 첫 사례의 끝 그림만 둔다
   }
-  const heroFinal = heroSteps[heroSteps.length - 1];
   const preview = heroFig?.querySelector<HTMLElement>('.preview');
   const heroEditor = heroFig?.querySelector<HTMLElement>('.editor code');
-  const heroReplay = heroFig?.querySelector<HTMLElement>(`[data-act="${ACT.replay}"]`);
+  const heroPause = heroFig?.querySelector<HTMLElement>(`[data-act="${ACT.pause}"]`);
+  const heroChips = heroFig?.querySelector<HTMLElement>('.cases');
+  const heroAbout = heroFig?.querySelector<HTMLElement>('.fig-about');
+  const reduced = win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  /** 그린 것이 칸보다 크면 칸에 맞춰 줄이고, 줄인 만큼 자리도 줄여 칸 가운데에 놓이게 한다 */
+  function fitPreview(box: HTMLElement): void {
+    const fit = box.firstElementChild as HTMLElement | null;
+    if (!fit) return;
+    fit.style.transform = '';
+    fit.style.marginBottom = '';
+    const style = win.getComputedStyle(box);
+    const room =
+      box.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+    const height = fit.offsetHeight;
+    if (room <= 0 || height <= room) return;
+    fit.style.transform = `scale(${room / height})`;
+    fit.style.marginBottom = `${room - height}px`;
+  }
+
+  /**
+   * 미리보기를 이 원문으로 그린다. 비교하려고 두 길을 둔다: 가(기본)는 쓰다 만 순간에 경고가 나면 직전 그림으로
+   * 되돌리고(화면에 그려지기 전이라 깜빡이지 않는다), 나(틀에 data-warnings="show")는 경고까지 그대로 보인다.
+   * 단계·사례 끝(final)의 그림은 어느 쪽이든 그대로 둔다.
+   */
+  function drawHero(box: HTMLElement, source: string, final: boolean): void {
+    if (source === '') {
+      box.replaceChildren();
+      return;
+    }
+    const before = [...box.childNodes];
+    box.innerHTML = `<div class="fit">${md.render(asDocument(source))}</div>`;
+    mountAll(doc, new Set(), box);
+    if (!final && heroFig?.dataset.warnings !== 'show' && box.querySelector('.mdv-warnings')) {
+      box.replaceChildren(...before);
+      return;
+    }
+    fitPreview(box);
+  }
+
+  function heroCaseChanged(index: number): void {
+    const chosen = heroCases[index];
+    if (!chosen) return;
+    const final = chosen.steps[chosen.steps.length - 1] ?? '';
+    if (heroAbout)
+      heroAbout.textContent = `${chosen.name} · 원문 ${final.replace(/\n+$/, '').split('\n').length}줄`;
+    heroChips
+      ?.querySelectorAll('button')
+      .forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
+  }
+
   const hero: HeroPlayer | undefined =
-    preview && heroEditor && heroReplay && heroSteps.length > 1
+    preview && heroEditor && heroCases.length > 0
       ? startHero({
-          steps: heroSteps,
+          cases: heroCases,
           editor: heroEditor,
-          replay: heroReplay,
-          reduced: win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+          reduced,
           timers: { set: (fn, ms) => win.setTimeout(fn, ms), clear: (id) => win.clearTimeout(id) },
-          draw: (source) => {
-            if (source === '') {
-              // 비어 있는 동안에도 틀의 높이를 지켜 페이지가 들썩이지 않게 한다
-              preview.style.minHeight = `${preview.offsetHeight}px`;
-              preview.replaceChildren();
-              return;
-            }
-            preview.innerHTML = md.render(asDocument(source));
-            mountAll(doc, new Set(), preview);
-            preview.style.minHeight = '';
-          },
+          draw: (source, final) => drawHero(preview, source, final),
+          onCase: heroCaseChanged,
         })
       : undefined;
-  /** 한 번 쳤는가. 친 뒤로는 쪽을 오가도 다시 치지 않고 끝 상태와 [다시 보기]를 둔다 */
-  let heroPlayed = false;
+  if (hero) {
+    heroChips?.replaceChildren(
+      ...heroCases.map((chosen, i) => {
+        const chip = doc.createElement('button');
+        chip.type = 'button';
+        chip.dataset.act = ACT.case;
+        chip.dataset.case = String(i);
+        chip.textContent = chosen.name;
+        chip.setAttribute('aria-pressed', String(i === 0));
+        return chip;
+      }),
+    );
+    if (heroPause) heroPause.hidden = reduced;
+    heroCaseChanged(0);
+  }
+  function heroPaused(on: boolean): void {
+    if (!heroPause) return;
+    heroPause.textContent = on ? '재생' : '일시 정지';
+    heroPause.setAttribute('aria-pressed', String(on));
+  }
+
+  /** 소개 쪽이 보이는 동안 틀이 화면에 들어와 있고 탭이 보이면 돈다. 사용자가 멈춰 두었으면 그대로 */
+  let heroOn = false;
+  let inView = false;
   let watcher: IntersectionObserver | undefined;
+  function heroGo(): void {
+    if (hero && inView && doc.visibilityState !== 'hidden' && !hero.paused()) hero.play();
+  }
+  function heroVisibility(): void {
+    if (doc.visibilityState === 'hidden') hero?.stop();
+    else heroGo();
+  }
   function heroShown(): void {
-    if (!hero || !heroFig || heroPlayed || watcher) return;
-    const begin = (): void => {
-      heroPlayed = true;
-      watcher?.disconnect();
-      watcher = undefined;
-      hero.play();
-    };
+    if (!hero || !heroFig || heroOn) return;
+    heroOn = true;
+    doc.addEventListener('visibilitychange', heroVisibility);
     const Observer = win.IntersectionObserver as typeof IntersectionObserver | undefined;
-    if (!Observer) return begin();
+    if (!Observer) {
+      inView = true;
+      return heroGo();
+    }
     watcher = new Observer(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) begin();
+        const now = entries.some((entry) => entry.isIntersecting);
+        if (now === inView) return;
+        inView = now;
+        if (now) heroGo();
+        else hero.stop();
       },
       { threshold: 0.3 },
     );
     watcher.observe(heroFig);
   }
   function heroHidden(): void {
+    if (!heroOn) return;
+    heroOn = false;
+    inView = false;
     watcher?.disconnect();
     watcher = undefined;
-    if (heroPlayed) hero?.stop();
+    doc.removeEventListener('visibilitychange', heroVisibility);
+    hero?.stop();
   }
 
   /**
    * 소개 쪽 틀의 단추: 예시를 플레이그라운드로 가져가거나(open), 첫 그림의 원문을 펼치고 접거나(source),
-   * 타이핑을 다시 친다(replay). 타이핑 틀의 open 은 치는 중이어도 끝 단계를 연다
+   * 첫 그림을 멈추거나 잇고(pause), 사례를 고른다(case). 타이핑 틀의 open 은 지금 사례의 끝 원문을 연다
    */
   function act(event: Event): void {
     const target = (event.target as Element | null)?.closest?.('[data-act]');
     const fig = target?.closest('figure');
     if (!target || !fig) return;
     const what = target.getAttribute('data-act');
-    if (what === ACT.replay) return hero?.play();
+    if (what === ACT.pause && hero) {
+      if (hero.paused()) hero.resume();
+      else hero.pause();
+      return heroPaused(hero.paused());
+    }
+    if (what === ACT.case && hero) {
+      const index = Number(target.getAttribute('data-case'));
+      if (reduced || hero.paused()) hero.show(index);
+      else hero.play(index);
+      return;
+    }
     const block = fig.querySelector<HTMLElement>(BLOCK_SELECTOR);
     if (what === ACT.open) {
-      const source = hero && fig === heroFig ? heroFinal : block?.dataset.mdvSource;
+      const source = hero && fig === heroFig ? hero.final() : block?.dataset.mdvSource;
       if (source === undefined) return;
       load(source);
       navigate('playground');
@@ -306,7 +392,10 @@ export function startApp(doc: Document): () => void {
       .catch((error: unknown) => say(`변환하지 못했습니다. ${String(error)}`));
   });
 
-  const refit = (): void => refitAll(doc);
+  const refit = (): void => {
+    refitAll(doc);
+    if (preview) fitPreview(preview);
+  };
   const intro = $('intro');
   win.addEventListener('hashchange', route);
   win.addEventListener('resize', refit);

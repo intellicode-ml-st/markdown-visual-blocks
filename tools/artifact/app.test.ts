@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app.ts';
 import { type PageParts, THEME_SCRIPT, composePage } from './compose.mts';
+import type { HeroCase } from './intro.mts';
 import { IDS, PAGES, STORE_KEY } from './ids.mts';
 
 /** 가이드 빌드가 만드는 블록 자리와 같은 꼴 */
@@ -30,7 +31,7 @@ const PARTS: PageParts = {
   syntax: { body: `<h2 id="h-2">가</h2>${BLOCK}`, headings: [{ level: 2, text: '가', id: 'h-2' }] },
   usage: { body: '<h2 id="h-1">쓰기</h2>', headings: [{ level: 2, text: '쓰기', id: 'h-1' }] },
   examples: [{ label: '첫 예제', source: 'box 첫' }],
-  heroSteps: [],
+  heroCases: [],
   script: '',
   licenseText: '',
   noticeText: '',
@@ -170,80 +171,183 @@ describe('그리기', () => {
   });
 });
 
-describe('첫 그림 타이핑', () => {
-  const STEPS = ['ratio: 16:9\nbox 가', 'ratio: 16:9\nbox 가\nbox 나'];
-  const TYPING: PageParts = {
+describe('첫 그림 되풀이', () => {
+  const CASES: HeroCase[] = [
+    { name: '첫째', steps: ['ratio: 16:9\nbox 가', 'ratio: 16:9\nbox 가\nbox 나'] },
+    { name: '둘째', steps: ['box 다'] },
+  ];
+  const finalOf = (c: HeroCase): string => c.steps[c.steps.length - 1] ?? '';
+  const parts = (cases: HeroCase[]): PageParts => ({
     ...PARTS,
-    heroSteps: STEPS,
+    heroCases: cases,
     intro: {
-      body: INTRO.replace(introBlock('i1', 'box 첫 그림'), introBlock('i1', STEPS[1] ?? '')),
+      body: INTRO.replace(introBlock('i1', 'box 첫 그림'), introBlock('i1', finalOf(cases[0] as HeroCase))),
       headings: [],
     },
-  };
+  });
   const fig = (): HTMLElement => $('intro').querySelector('.hero .fig.typing') as HTMLElement;
   const editor = (): string => fig().querySelector('.editor code')?.textContent ?? '';
   const drawn = (): string =>
     (fig().querySelector<HTMLElement>('.preview .mdv-block')?.dataset.mdvSource ?? '').replace(/\n$/, '');
-  const replay = (): HTMLElement => fig().querySelector('[data-act="replay"]') as HTMLElement;
+  const button = (act: string): HTMLButtonElement =>
+    fig().querySelector(`[data-act="${act}"]`) as HTMLButtonElement;
+  const chips = (): HTMLButtonElement[] => [...fig().querySelectorAll<HTMLButtonElement>('.cases button')];
+  const about = (): string => fig().querySelector('.fig-about')?.textContent ?? '';
   /** 화면 관찰이 없는 곳: 소개 쪽이 보이면 곧바로 친다 */
-  function startTyping(hash = ''): void {
+  function startTyping(cases: HeroCase[] = CASES, hash = ''): void {
     vi.useFakeTimers();
     vi.stubGlobal('IntersectionObserver', undefined);
-    start(hash, TYPING);
+    start(hash, parts(cases));
+  }
+  /** 사례 하나를 다 칠 만큼 30ms 씩 나아가며 미리보기에 경고 칸이 있었는지 본다 */
+  function sawWarnings(ms: number): boolean {
+    let seen = false;
+    for (let t = 0; t < ms; t += 30) {
+      vi.advanceTimersByTime(30);
+      if (fig().querySelector('.preview .mdv-warnings')) seen = true;
+    }
+    return seen;
   }
 
-  it('소개 쪽에서 첫 그림이 타이핑되고 끝 단계가 그려진다', () => {
+  it('사례 단추를 이름대로 채우고 첫 사례가 눌려 있으며, 캡션은 지금 사례', () => {
     startTyping();
-    expect(editor()).toBe('');
-    expect(replay().hidden).toBe(true);
-    vi.runAllTimers();
-    expect(editor()).toBe(STEPS[1]);
-    expect(drawn()).toBe(STEPS[1]);
-    expect(fig().querySelector('.preview .mdv-view')).not.toBeNull();
-    expect(replay().hidden).toBe(false);
+    expect(chips().map((b) => b.textContent)).toEqual(['첫째', '둘째']);
+    expect(chips().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(about()).toBe('첫째 · 원문 3줄');
+    expect(button('pause').hidden).toBe(false);
   });
 
-  it('재생 중 직접 고쳐 보기는 끝 단계를 연다', () => {
+  it('단계 끝 전에도 미리보기가 바뀐다 (글자마다 그리기)', () => {
+    const long = 'box 가나다라마바사아자차카타파하';
+    startTyping([{ name: '글자', steps: [long] }]);
+    vi.advanceTimersByTime(250);
+    expect(drawn()).toMatch(/^box 가/);
+    expect(drawn()).not.toBe(long);
+  });
+
+  it('가: 치는 동안 경고 칸이 보이지 않는다. 나(data-warnings="show"): 보인다', () => {
+    const broken: HeroCase[] = [{ name: '속성', steps: ['box 가 {fill: lightblue}'] }];
+    startTyping(broken);
+    expect(sawWarnings(900)).toBe(false);
+    stop?.();
+    startTyping(broken);
+    fig().dataset.warnings = 'show';
+    expect(sawWarnings(900)).toBe(true);
+  });
+
+  it('가: 끝 원문에 경고가 있어도 사례 끝에서는 그 그림을 둔다', () => {
+    // 첫 사례(경고 없음)로 미리 채운 그림과 구별되게, 둘째 사례 끝에서 경고 난 끝 그림이 그려지는지 본다
+    startTyping([
+      { name: '보통', steps: ['box 가'] },
+      { name: '모름', steps: ['zzz 가'] },
+    ]);
+    vi.advanceTimersByTime(150 + 3000 + 250);
+    expect(editor()).toBe('zzz 가');
+    expect(drawn()).toBe('zzz 가');
+    expect(fig().querySelector('.preview .mdv-warnings')).not.toBeNull();
+  });
+
+  it('일시 정지를 누르면 멈추고, 다시 누르면 잇는다', () => {
     startTyping();
-    vi.advanceTimersByTime(100);
-    (fig().querySelector('[data-act="open"]') as HTMLElement).click();
-    expect(input().value).toBe(STEPS[1]);
+    vi.advanceTimersByTime(90);
+    button('pause').click();
+    expect(button('pause').textContent).toBe('재생');
+    expect(button('pause').getAttribute('aria-pressed')).toBe('true');
+    const held = editor();
+    vi.advanceTimersByTime(1000);
+    expect(editor()).toBe(held);
+    button('pause').click();
+    expect(button('pause').textContent).toBe('일시 정지');
+    vi.advanceTimersByTime(3000);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+  });
+
+  it('치는 중 사례 단추를 누르면 그 사례를 빈 편집기에서 친다', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    (chips()[1] as HTMLButtonElement).click();
+    expect(editor()).toBe('');
+    expect(about()).toBe('둘째 · 원문 1줄');
+    expect(chips().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    vi.advanceTimersByTime(200);
+    expect(editor()).toBe('box 다');
+  });
+
+  it('멈춘 중 사례 단추를 누르면 그 사례의 끝 그림만 두고 멈춘 채로', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    button('pause').click();
+    (chips()[1] as HTMLButtonElement).click();
+    expect(editor()).toBe('box 다');
+    expect(drawn()).toBe('box 다');
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe('box 다');
+    expect(button('pause').textContent).toBe('재생');
+  });
+
+  it('치는 중 직접 고쳐 보기는 지금 사례의 끝 원문을 연다', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    (chips()[1] as HTMLButtonElement).click();
+    vi.advanceTimersByTime(30);
+    button('open').click();
+    expect(input().value).toBe('box 다');
     expect(visible()).toEqual(['playground']);
   });
 
-  it('다른 쪽에 갔다 오면 끝 상태이고 다시 치지 않는다', () => {
+  it('다른 쪽에 가면 멈추고, 돌아오면 지금 사례를 처음부터 친다', () => {
     startTyping();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(90);
     go('syntax');
-    expect(editor()).toBe(STEPS[1]);
-    go('intro');
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
     vi.advanceTimersByTime(5000);
-    expect(editor()).toBe(STEPS[1]);
-    expect(drawn()).toBe(STEPS[1]);
-    expect(replay().hidden).toBe(false);
-  });
-
-  it('다시 보기를 누르면 처음부터 다시 친다', () => {
-    startTyping();
-    vi.runAllTimers();
-    replay().click();
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    go('intro');
     expect(editor()).toBe('');
-    expect(replay().hidden).toBe(true);
-    vi.runAllTimers();
-    expect(editor()).toBe(STEPS[1]);
+    vi.advanceTimersByTime(90);
+    expect(editor()).not.toBe('');
   });
 
-  it('움직임 줄이기면 치지 않고 끝 그림 그대로', () => {
+  it('멈춰 둔 채 다른 쪽에 갔다 오면 저절로 다시 돌지 않는다', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    button('pause').click();
+    go('syntax');
+    go('intro');
+    const held = editor();
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(held);
+    expect(button('pause').textContent).toBe('재생');
+  });
+
+  it('브라우저 탭이 가려지면 멈추고, 다시 보이면 지금 사례를 처음부터 친다', () => {
+    startTyping();
+    vi.advanceTimersByTime(90);
+    const state = (value: string): void => {
+      Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    state('hidden');
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    state('visible');
+    expect(editor()).toBe('');
+  });
+
+  it('움직임 줄이기면 치지 않고, 사례 단추로 끝 그림끼리 바꾼다', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
     startTyping();
-    expect(editor()).toBe(STEPS[1]);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    expect(button('pause').hidden).toBe(true);
+    (chips()[1] as HTMLButtonElement).click();
+    expect(editor()).toBe('box 다');
     vi.advanceTimersByTime(5000);
-    expect(editor()).toBe(STEPS[1]);
-    expect(drawn()).toBe(STEPS[1]);
-    expect(replay().hidden).toBe(true);
+    expect(editor()).toBe('box 다');
+    expect(drawn()).toBe('box 다');
   });
 
-  it('화면 관찰이 되면 틀이 화면에 들어올 때 시작한다', () => {
+  it('화면 관찰이 되면 틀이 화면에 들어올 때 치고, 나가면 멈춘다', () => {
     let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -256,12 +360,27 @@ describe('첫 그림 타이핑', () => {
         disconnect(): void {}
       },
     );
-    start('', TYPING);
-    expect(editor()).toBe(STEPS[1]);
+    start('', parts(CASES));
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
     seen?.([{ isIntersecting: true }]);
     expect(editor()).toBe('');
-    vi.runAllTimers();
-    expect(editor()).toBe(STEPS[1]);
+    vi.advanceTimersByTime(90);
+    seen?.([{ isIntersecting: false }]);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+    vi.advanceTimersByTime(5000);
+    expect(editor()).toBe(finalOf(CASES[0] as HeroCase));
+  });
+
+  it('그림이 칸보다 크면 칸에 맞춰 줄인다', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('preview') ? 300 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('fit') ? 600 : 0;
+    });
+    startTyping();
+    vi.advanceTimersByTime(3000);
+    expect(fig().querySelector<HTMLElement>('.preview > .fit')?.style.transform).toMatch(/^scale\(0\.\d+\)$/);
   });
 });
 

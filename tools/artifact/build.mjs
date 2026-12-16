@@ -17,6 +17,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -122,7 +123,7 @@ try {
   });
   checkInputs(render, work, '가이드 그리기 코드');
   const { renderGuide } = await import(pathToFileURL(renderFile).href);
-  // 소개 첫 그림의 단계는 판의 엔진으로 검사한다. 판에 없는 문법을 소개가 보여 주지 않게
+  // 소개 첫 그림의 사례(손으로 적은 단계, 판의 예제)는 판의 엔진으로 검사한다. 판에 없는 문법을 소개가 보여 주지 않게
   const diagnoseFile = join(work, '.artifact-diagnose.mjs');
   const diagnosed = await build({
     entryPoints: [join(work, 'packages', 'markdown', 'src', 'diagnose.ts')],
@@ -152,11 +153,18 @@ try {
   }
   for (const src of intro.dropped) console.warn(`소개 쪽에서 artifact 가 열지 못하는 그림을 뺐다: ${src}`);
   const examples = examplesOf(syntax);
+  // 첫 그림의 예제 참조(- 01-flow 2)는 판의 examples/ 에서 원문을 꺼낸다
+  const exampleFiles = Object.fromEntries(
+    readdirSync(join(work, 'examples'))
+      .filter((name) => /^\d\d-.+\.md$/.test(name))
+      .map((name) => [name.replace(/\.md$/, ''), readFileSync(join(work, 'examples', name), 'utf8')]),
+  );
   // 소개 전용 문구는 dev 쪽(이 도구 옆)에 있다. 글과 예시 이름만 있고, 그림은 판의 예시와 README 짝으로 채운다
   const landing = introMarkdown(readFileSync(join(root, 'tools', 'artifact', 'intro.md'), 'utf8'), {
     examples,
     readme: intro.text,
     check,
+    exampleFiles,
   });
   for (const warning of landing.warnings) console.warn(warning);
   const parts = {
@@ -168,7 +176,7 @@ try {
     syntax: renderGuide(syntax),
     usage: renderGuide(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8')),
     examples,
-    heroSteps: landing.steps,
+    heroCases: landing.cases,
     script: `${own.licenseComment()}\n${notices.attachNotice(page.outputFiles[0].text, notice)}`,
     licenseText: readFileSync(join(work, 'LICENSE'), 'utf8'),
     noticeText: notice.replace(/^\/\*!\n/, '').replace(/\n\*\/$/, ''),
