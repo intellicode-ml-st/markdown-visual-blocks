@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, readFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,12 @@ describe('가이드 빌드', () => {
     const dir = guideWith('syntax.md', 'usage.md');
     const run = buildGuide(dir);
     expect(run.status, run.stderr).toBe(0);
+    const png = readFileSync(join(REPO, 'examples/assets/fig-a.png')).toString('base64');
+    for (const file of ['syntax.html', 'playground.html']) {
+      const html = readFileSync(join(dir, file), 'utf8');
+      expect(html.includes('data:image/png;base64,' + png)).toBe(true);
+      expect(html).toContain('image ../../examples/assets/fig-a.png');
+    }
     expect(readdirSync(dir).sort()).toEqual([
       'playground.html',
       'syntax.html',

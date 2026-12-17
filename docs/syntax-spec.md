@@ -33,10 +33,10 @@ ratio: 16:9
 rows
   text 3분기 실험 결과 @15%
   cols
-    image ./fig-a.png @50%
+    image ../examples/assets/fig-a.png @50%
     rows
-      image ./fig-b.png
-      image ./fig-c.png
+      image ../examples/assets/fig-b.png
+      image ../examples/assets/fig-c.png
 ```
 
 ## 2. 줄의 종류
@@ -49,7 +49,7 @@ rows
 | 속성 줄 | `키: 값` | `fill: lightblue` |
 | 연결 줄 | `.선 #이름 연결기호 #이름 {선 속성} : .글 라벨 {글 속성}` | `#order -> #db : 저장` |
 
-- 오브젝트 줄에서 종류만 필수이고 이름, 내용, 크기, 속성은 생략할 수 있다. 적는 순서는 고정이다.
+- 오브젝트 줄에서 종류만 필수다. 이름과 스타일은 종류 뒤에 순서와 관계없이 적는다. 이후에는 내용, 크기, 속성 순으로 적고 필요 없는 항목은 생략한다.
 - 줄의 첫 단어가 알려진 종류면 오브젝트 줄, `키:`로 시작하면 속성 줄, 연결기호가 있으면 연결 줄이다. 어느 것도 아니면 그 줄 번호로 경고한다.
 - 빈 줄은 무시한다.
 - `//`로 시작하는 줄은 주석이다. (제안)
@@ -109,7 +109,8 @@ group #server 서버 {fill: lightgray, border: dashed}
 
 | 속성 | 뜻 |
 |------|-----|
-| `width`, `height` | 오브젝트의 크기. `@크기`는 배치 방향의 크기에 대한 줄임 표기다 |
+| `size` | 부모 배치 방향의 칸 크기다. 아래 속성 줄, `{size:…}`, `@크기`, 부모 `widths` 순이다. 스타일 안에 적으면 MDV2005로 알린다 |
+| `width`, `height` | 도형은 칸 안에서 그리는 자체 폭과 높이, 영역은 배치 방향의 칸 크기다. 고정 또는 비율 크기가 있는 영역은 그 방향에서 `size`가 이긴다 |
 | `padding` | 가장자리와 글자 사이의 여백 |
 | `gap` | 자식 오브젝트 사이의 간격 |
 | `font-size` | 글자 크기 |
@@ -253,7 +254,7 @@ table {head: 1, widths: 30% * *}
 
 ```
 cols
-  image ./fig-a.png @40%
+  image ../examples/assets/fig-a.png @40%
   md
     ## 실험 조건
     - 온도 **25도**

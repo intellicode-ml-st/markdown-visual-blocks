@@ -283,6 +283,8 @@ export const HELP_SUMMARY = [
   '놓기      rows(위아래)  cols(좌우)   들여쓴 줄은 위 오브젝트의 자식',
   '          자식이 모두 도형이면 모으고, md/image 나 @크기가 있으면 칸으로 나눔',
   '크기      @120 고정 · @30% 비율 · @auto 또는 size: auto 내용 크기 · 생략하면 남은 공간을 나눔',
+  '          칸은 size 또는 @크기, 칸 안 도형은 width와 height로 조정. @40px 대신 @40',
+  '순서      아래 속성 줄 > {속성} > 오른쪽 스타일 > 왼쪽 스타일 > 부모 each',
   '도형      box  round  group  circle  diamond  text',
   '표        table {head: 1, widths: 30% * *} 아래에 | 칸 | 칸 |   합치기: < (왼쪽) ^ (위)',
   '내용      md(아래에 Markdown)   image 경로',

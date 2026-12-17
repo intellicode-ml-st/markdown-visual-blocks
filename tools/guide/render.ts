@@ -2,6 +2,7 @@
  * 가이드 원고(Markdown)를 HTML 본문으로 바꾼다.
  * 미리보기 연결부를 그대로 써서, 가이드의 예제가 실제 미리보기와 같은 경로로 그려지게 한다.
  */
+import { embedSample } from './sample-image';
 import MarkdownIt from 'markdown-it';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
 
@@ -22,5 +23,5 @@ export function renderGuide(source: string): { body: string; headings: Heading[]
     token.attrSet('id', id);
     headings.push({ level: Number(token.tag.slice(1)), text, id });
   });
-  return { body: md.renderer.render(tokens, md.options, {}), headings };
+  return { body: embedSample(md.renderer.render(tokens, md.options, {})), headings };
 }

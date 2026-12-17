@@ -98,3 +98,83 @@ describe('문법 명세의 예제', () => {
     }
   });
 });
+
+describe('가이드에서 설명하는 칸 크기와 속성 우선순위', () => {
+  const last = (...sources: string[]) =>
+    render({
+      mode: 'embedded',
+      includeLayout: true,
+      blocks: sources.map((source, i) => ({ source, id: String(i), startLine: 1 })),
+    }).blocks.at(-1)!;
+  it('모든 예제 문서의 그림과 로컬 이미지가 실제로 있다', () => {
+    const root = new URL('../../../', import.meta.url);
+    const file = (name: string) => readFileSync(new URL(name, root), 'utf8');
+    const guide = file('docs/guide/syntax.md');
+    const index = file('examples/README.md');
+    const paths = [...index.matchAll(/\]\((\d\d-[\w-]+\.md)\)/g)].map((m) => 'examples/' + m[1]);
+    expect(paths).toHaveLength(11);
+    expect(guide.match(/image \.\.\/\.\.\/examples\/assets\/fig-a\.png/g)).toHaveLength(2);
+    for (const path of [...paths, 'docs/guide/syntax.md', 'docs/guide/usage.md', 'docs/syntax-spec.md']) {
+      const doc = file(path);
+      const folder = new URL(path, root);
+      for (const match of doc.matchAll(/(?:^|\n)!\[[^\]]*\]\(([^)]+)\)|\bimage (\.[^\s`]+\.png)/g)) {
+        const url = new URL((match[1] ?? match[2])!, folder);
+        expect(readFileSync(url).length, url.pathname).toBeGreaterThan(0);
+      }
+      if (path.startsWith('examples/')) {
+        const { blocks } = blocksOf(path);
+        expect(blocks.length).toBeGreaterThan(0);
+        for (const result of render({ blocks, mode: 'embedded' }).blocks)
+          expect(result.warnings, path).toEqual([]);
+      }
+    }
+  });
+  it('40% 칸과 그 안에 그린 폭 40 도형, 별도 영역의 폭을 구별한다', () => {
+    const b = last(
+      'style 좁게 {fill:blue,width:40}\ncols {gap:0}\n  text .좁게 응답 시간 @40% {fill:red}\n  rows {width:120}\n    text 값\n  text 나머지',
+    );
+    expect(b.warnings).toEqual([]);
+    const [shape, region] = b.layout![0]!.children;
+    expect(shape!.frame.width).toBeCloseTo(307.2);
+    expect(shape!.box.width).toBe(40);
+    expect(shape!.box.x - shape!.frame.x).toBeCloseTo((307.2 - 40) / 2);
+    expect(region!.frame.width).toBe(120);
+    expect(b.svg).toContain('fill="#d9534f"');
+  });
+  it('size와 widths를 순서대로 비교하고 단위 오류와 스타일 속성 오류를 구별한다', () => {
+    const b = last(
+      'cols {widths:90 90 90 90,gap:0}\n  text A @40 {size:50}\n    size:60\n  text B @40 {size:50}\n  text C @40\n  text D\n  text E',
+    );
+    expect(b.warnings).toEqual([]);
+    expect(b.layout![0]!.children.map((n) => n.frame.width)).toEqual([60, 50, 40, 90, 528]);
+    expect(last('text 글자 @40px').warnings.map((w) => w.ref)).toEqual(['MDV2002']);
+    expect(last('style 잘못 {size:40}\ntext .잘못 글자').warnings.map((w) => w.ref)).toEqual(['MDV2005']);
+  });
+  it('글자 크기를 기본값에서 직접 속성까지 한 단계씩 덮어쓴다', () => {
+    for (let expected = 14; expected <= 22; expected++) {
+      const source = [
+        'style 기본 {font-size:18}',
+        'style 작게 {font-size:19}',
+        'style 크게 {font-size:20}',
+        expected >= 16 ? 'font-size:16' : '',
+        expected >= 17 ? 'rows {font-size:17}' : 'rows',
+        expected >= 18 ? '  rows {each:기본}' : '  rows',
+        [
+          '    text',
+          expected >= 19 ? '.작게' : '',
+          expected >= 20 ? '.크게' : '',
+          '글자',
+          expected >= 21 ? '{font-size:21}' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        expected >= 22 ? '      font-size:22' : '',
+      ].join('\n');
+      const b = expected >= 15 ? last('config\nfont-size:15', source) : last(source);
+      expect(b.warnings).toEqual([]);
+      const tag = /<text [^>]*>글자/.exec(b.svg!)![0];
+      const size = (s: string) => /font-size="(\d+)"/.exec(s)?.[1];
+      expect(Number(size(tag) ?? size(b.svg!))).toBe(expected);
+    }
+  });
+});
