@@ -1,31 +1,55 @@
+/*
+ * 가이드와 플레이그라운드의 모양. 소개 쪽 디자인(종이와 잉크, 격자 바탕, 명조 제목, 고정폭 라벨, 각진 단추,
+ * 강조 한 색)을 따른다. 아래 색과 글꼴 값은 artifact 의 tools/artifact/theme.mts 와 같아야 한다(시험이 대조한다).
+ * 그림 칸(.mdv-view)과 재는 자리(.mdv-fragments) 안의 글꼴은 바꾸지 않는다. 엔진이 잰 크기로 자리를 잡는다.
+ */
 :root {
-  --bg: #ffffff;
-  --fg: #24292f;
-  --muted: #57606a;
-  --line: #d8dee4;
-  --soft: #f6f8fa;
-  --accent: #0969da;
+  --paper: #f5f3ee;
+  --ink: #16181c;
+  --dim: #5c626b;
+  --rule: #d7d2c7;
+  --sheet: #eceae3;
+  --grid: rgba(22, 24, 28, 0.05);
+  --warm: #c2531c;
+  --on-warm: #fff;
+  --serif: 'Noto Serif KR', 'AppleMyungjo', 'Batang', serif;
+  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: light;
 }
 /* 화면 모드는 머리의 스크립트가 data-theme 으로 정한다: 저장해 둔 선택, 없으면 시스템 설정 */
 :root[data-theme='dark'] {
-  --bg: #0d1117;
-  --fg: #e6edf3;
-  --muted: #9da7b3;
-  --line: #30363d;
-  --soft: #161b22;
-  --accent: #58a6ff;
+  --paper: #0b0c0e;
+  --ink: #ebe8e1;
+  --dim: #8b9099;
+  --rule: #272a30;
+  --sheet: #121418;
+  --grid: rgba(255, 255, 255, 0.035);
+  --warm: #ec8a5c;
+  --on-warm: #14110f;
   color-scheme: dark;
 }
+/* 쓰임별 이름. 아래 규칙은 이 이름만 쓴다 */
+:root,
+:root[data-theme] {
+  --bg: var(--paper);
+  --fg: var(--ink);
+  --muted: var(--dim);
+  --line: var(--rule);
+  --soft: var(--sheet);
+  --accent: var(--warm);
+}
 .theme {
-  font: inherit;
-  font-size: 13px;
+  font: 500 12.5px/1.6 var(--mono);
+  letter-spacing: 0.04em;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 4px 10px;
   cursor: pointer;
+}
+.theme:hover {
+  border-color: var(--muted);
 }
 nav .theme {
   display: block;
@@ -40,7 +64,11 @@ html {
 }
 body {
   margin: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
   color: var(--fg);
   font:
     15px/1.65 system-ui,
@@ -56,22 +84,22 @@ nav {
   overflow-y: auto;
   padding: 20px 14px;
   border-right: 1px solid var(--line);
-  background: var(--soft);
+  background: var(--bg);
+  word-break: keep-all;
 }
 nav a {
   display: block;
   color: var(--fg);
   text-decoration: none;
-  border-radius: 6px;
-  padding: 3px 8px;
+  padding: 4px 8px;
 }
 nav a:hover {
-  background: var(--line);
+  color: var(--accent);
 }
 .brand {
-  font-weight: 700;
-  font-size: 16px;
-  padding: 0 8px 10px;
+  font: 500 16px/1 var(--serif);
+  letter-spacing: -0.01em;
+  padding: 0 8px 14px;
 }
 .pages {
   display: flex;
@@ -84,40 +112,50 @@ nav a:hover {
   flex: 1;
   text-align: center;
   border: 1px solid var(--line);
-  font-size: 13px;
+  font: 500 12.5px/1.6 var(--mono);
+  letter-spacing: 0.04em;
   padding: 5px 4px;
+}
+.pages a:hover {
+  border-color: var(--muted);
+  color: var(--fg);
 }
 .pages a.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-warm);
 }
 .toc a {
-  font-size: 13.5px;
+  font: 12.5px/1.5 var(--mono);
 }
 .toc a.l3 {
   padding-left: 22px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 main {
   margin-left: 250px;
   padding: 28px 40px 120px;
   max-width: 1180px;
 }
-h1 {
-  font-size: 28px;
-  margin: 0 0 8px;
+.doc {
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
-h2 {
-  font-size: 21px;
-  margin: 48px 0 12px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+.doc > h1 {
+  font: 400 clamp(30px, 3.4vw, 40px) / 1.2 var(--serif);
+  letter-spacing: -0.01em;
+  margin: 8px 0 14px;
 }
-h3 {
-  font-size: 16.5px;
-  margin: 28px 0 8px;
+.doc > h2 {
+  font: 400 26px/1.3 var(--serif);
+  margin: 56px 0 14px;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--line);
+}
+.doc > h3 {
+  font: 500 18px/1.4 var(--serif);
+  margin: 32px 0 10px;
 }
 p,
 ul,
@@ -136,15 +174,17 @@ code {
     monospace;
   background: var(--soft);
   border: 1px solid var(--line);
-  border-radius: 4px;
   padding: 1px 5px;
+}
+/* 본문의 코드는 고정폭 라벨과 같은 글꼴. 그림 칸과 재는 자리 안은 엔진이 잰 글꼴 그대로 둔다 */
+.doc code:not(.mdv-view *, .mdv-fragments *) {
+  font-family: var(--mono);
 }
 pre {
   margin: 0;
   padding: 12px 14px;
   background: var(--soft);
   border: 1px solid var(--line);
-  border-radius: 8px;
   overflow-x: auto;
 }
 pre code {
@@ -170,12 +210,23 @@ td {
 th {
   background: var(--soft);
 }
+/* 본문의 표는 가로줄만. 머리는 고정폭 라벨 */
+.doc > table :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 16px 9px 0;
+  background: none;
+}
+.doc > table th {
+  font: 500 11.5px/1.5 var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
 blockquote {
   margin: 12px 0;
   padding: 8px 14px;
-  border-left: 4px solid var(--accent);
+  border-left: 2px solid var(--accent);
   background: var(--soft);
-  border-radius: 0 6px 6px 0;
 }
 blockquote p {
   margin: 4px 0;
@@ -191,9 +242,8 @@ blockquote p {
   font-size: 13.5px;
   padding: 12px;
   border: 1px dashed var(--line);
-  border-radius: 8px;
 }
-/* 예제: 왼쪽에 적은 것, 오른쪽에 그려진 것 */
+/* 예제: 왼쪽에 적은 것, 오른쪽에 그려진 것. 긴 원문 줄이 열을 넓히지 않게 칸의 최소 폭을 0 으로 */
 .doc .mdv-block {
   display: grid;
   grid-template-columns: minmax(260px, 5fr) minmax(0, 7fr);
@@ -201,15 +251,22 @@ blockquote p {
   align-items: start;
   margin: 12px 0 20px;
 }
+.doc .mdv-block > * {
+  min-width: 0;
+}
 .doc .mdv-block .mdv-source {
   display: block !important;
   grid-column: 1;
   grid-row: 1 / span 2;
 }
+/* 그림 칸은 소개 쪽의 그림 틀처럼 실선, 격자 없는 종이 */
+.doc .mdv-block .mdv-view,
+.pg-out .mdv-view {
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
 .doc .mdv-block .mdv-view {
   grid-column: 2;
-  border: 1px dashed var(--line);
-  border-radius: 8px;
   margin-bottom: 0 !important;
 }
 .doc .mdv-block .mdv-warnings,
@@ -244,14 +301,20 @@ blockquote p {
     margin-left: 0;
     padding: 20px 16px 80px;
   }
+  /* 위의 열 지정(.doc .mdv-block .mdv-view 등)보다 강해야 그림 칸이 둘째 열에 남지 않는다 */
   .doc .mdv-block {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .doc .mdv-block .mdv-source,
-  .mdv-block .mdv-view,
-  .doc .mdv-block .mdv-warnings {
+  .doc .mdv-block > :is(.mdv-source, .mdv-view, .mdv-warnings, .mdv-help) {
     grid-column: 1;
     grid-row: auto;
+  }
+  .doc .mdv-block[data-mdv-hidden]::after {
+    grid-column: 1;
+  }
+  .doc > table {
+    display: block;
+    overflow-x: auto;
   }
 }
 /* 예제에서 플레이그라운드로 */
@@ -262,14 +325,19 @@ blockquote p {
   position: absolute;
   top: 6px;
   right: 8px;
-  font-size: 12px;
+  font: 500 11.5px/1.6 var(--mono);
+  letter-spacing: 0.04em;
   text-decoration: none;
   padding: 1px 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
   background: var(--bg);
+  color: var(--fg);
   opacity: 0;
   transition: opacity 0.15s;
+}
+.try:hover {
+  border-color: var(--muted);
+  color: var(--accent);
 }
 .mdv-source:hover .try,
 .try:focus {
@@ -288,7 +356,7 @@ body.pg {
   gap: 12px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--soft);
+  background: var(--bg);
   flex-wrap: wrap;
 }
 .pg-bar .brand {
@@ -304,25 +372,26 @@ body.pg {
   padding: 4px 12px;
   color: var(--fg);
   text-decoration: none;
-  border-radius: 6px;
 }
 .pg-bar select,
 .pg-bar button {
-  font: inherit;
-  font-size: 13px;
+  font: 500 12.5px/1.4 var(--mono);
+  letter-spacing: 0.04em;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 4px 10px;
+  border-radius: 0;
+  padding: 6px 12px;
   max-width: 260px;
-}
-.pg-bar button {
   cursor: pointer;
+}
+.pg-bar select:hover,
+.pg-bar button:hover {
+  border-color: var(--muted);
 }
 #pg-status {
   color: var(--muted);
-  font-size: 13px;
+  font: 12px/1.5 var(--mono);
 }
 .pg-panes {
   flex: 1;
@@ -338,12 +407,7 @@ body.pg {
   padding: 14px 16px;
   background: var(--soft);
   color: var(--fg);
-  font:
-    13.5px/1.6 ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Consolas,
-    monospace;
+  font: 13.5px/1.7 var(--mono);
   tab-size: 2;
   white-space: pre;
   overflow: auto;
@@ -351,10 +415,6 @@ body.pg {
 .pg-out {
   overflow: auto;
   padding: 18px 22px 60px;
-}
-.pg-out .mdv-view {
-  border: 1px dashed var(--line);
-  border-radius: 8px;
 }
 .pg-out .mdv-block {
   margin-bottom: 18px;
@@ -372,7 +432,6 @@ body.pg {
   font-size: 13px;
   padding: 8px 12px;
   border: 1px dashed var(--line);
-  border-radius: 8px;
 }
 @media (max-width: 900px) {
   body.pg {
@@ -380,7 +439,7 @@ body.pg {
     overflow: auto;
   }
   .pg-panes {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   #pg-input {
     min-height: 40vh;
