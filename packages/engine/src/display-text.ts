@@ -1,3 +1,4 @@
+import type { KindDefinition } from './kinds/registry';
 import type { TextPart } from './model';
 import type { MessageCode } from './tables';
 
@@ -6,7 +7,10 @@ export const ASSIGNMENT = new RegExp('^\\$(' + NAME.source + ')\\s*=\\s*(.*)$', 
 export const PLACEHOLDER = new RegExp('^\\$(' + NAME.source + ')$', 'u');
 
 /** 해석과 자동 완성이 같은 경계에서 속성과 크기를 찾도록 인용 부분의 길이만 남긴다. */
-export function scanLine(source: string) {
+export function scanLine(source: string, kind?: Pick<KindDefinition, 'shape' | 'slot'>, headLength = 0) {
+  // 도형의 내용이 시작하는 자리에서만 인용을 연다. 본문과 경로의 따옴표는 일반 글자다.
+  if (kind && (!kind.shape || kind.slot || !/^\s*(?:[.#]\S+\s+)*"/.test(source.slice(headLength))))
+    return { outside: source, inside: false };
   let inside = false;
   let outside = '';
   for (let i = 0; i < source.length; i++) {
@@ -64,7 +68,7 @@ export function readText(source: string, line: number, warn: Report): DisplayTex
       if (match) {
         if (literal) parts.push(literal);
         literal = '';
-        parts.push({ name: (match[1] ?? match[2])!, raw: match[0] });
+        parts.push({ name: (match[1] ?? match[2])!, raw: match[0], unbraced: !!match[1] });
         i += match[0].length - 1;
         continue;
       }

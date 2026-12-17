@@ -77,11 +77,11 @@ export function completeSyntax(
   const parent = scope.at(-1)?.head;
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
-  const { outside, inside } = scanLine(line);
+  const kind = line.split(/\s+/, 1)[0]!;
+  const { outside, inside } = scanLine(line, registry.get(kind), kind.length);
   if (inside) return [];
   const size = /\s@([a-z]*)$/i.exec(line);
   if (size && !outside.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
-    const kind = line.split(/\s+/, 1)[0]!;
     if (registry.get(kind) || kind === 'use' || kind === 'repeat')
       return [{ label: 'auto', insert: 'auto', example: '@auto · 내용 크기', kind: 'value' }];
   }

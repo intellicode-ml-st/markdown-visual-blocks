@@ -538,7 +538,7 @@ export function parse(
     };
 
     const inline: Record<string, SourceValue> = dict();
-    let { outside } = scanLine(rest);
+    let { outside } = scanLine(rest, def);
     if (outside.endsWith('}')) {
       const open = outside.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {

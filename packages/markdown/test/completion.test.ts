@@ -122,3 +122,11 @@ it('큰따옴표 안에서 제안을 멈추고 닫으면 기존 제안을 재개
   expect(at('box "{내용}" @a¦', true)?.items).toMatchObject([{ label: 'auto' }]);
   expect(at('box "{내용}" {fi¦}', true)?.items).toMatchObject([{ label: 'fill' }]);
 });
+
+it.each(['md 15" 모니터', 'md "앞', 'image ./15".png', 'box 5" 모니터'])(
+  '%s 뒤에서 크기와 속성을 제안한다',
+  (line) => {
+    expect(at(line + ' @a¦', true)?.items).toMatchObject([{ label: 'auto' }]);
+    expect(at(line + ' {padd¦}', true)?.items).toMatchObject([{ label: 'padding' }]);
+  },
+);

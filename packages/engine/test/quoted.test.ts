@@ -125,3 +125,53 @@ it('큰따옴표 안의 자리와 이스케이프는 본문, 경로, 여러 줄�
   expect(b.svg).toContain('한님');
   expect(b.slots.map((x) => x.source)).toEqual(['수식 $x$', './a$b.png']);
 });
+
+it.each(['md 15" 모니터', 'md "앞', 'image ./15".png', 'image "경로'])(
+  '인용 규칙 밖인 %s 뒤의 크기와 여백을 적용한다',
+  (line) => {
+    const b = draw(line + ' @200 {padding:10}');
+    expect(b.warnings).toEqual([]);
+    expect(b.slots).toMatchObject([{ source: line.slice(line.indexOf(' ') + 1), height: 180 }]);
+  },
+);
+
+it('글 중간의 인치 기호는 경고하되 뒤에 적은 크기와 속성은 살린다', () => {
+  const b = draw('cols\n  box #a 5" 모니터 @30% {fill:red}\n  box 옆');
+  const correct = draw('cols\n  box #a "5\\" 모니터" @30% {fill:red}\n  box 옆');
+  expect(b.warnings).toMatchObject([{ code: 'quote-text' }]);
+  expect(b.svg).toBe(correct.svg);
+});
+
+it('인용한 칸의 역슬래시 쌍과 표의 줄바꿈, 세로줄을 구별한다', () => {
+  const b = draw(String.raw`style s {color:red}
+table
+  | .s "C:\\new" | "앞\n뒤" | "가\|나" | "끝\\" |
+  | "C:\\next" | 앞\n뒤 | 가\|나 | "끝\\\|뒤" |`);
+  expect(b.warnings).toEqual([]);
+  for (const word of ['C:\\new', 'C:\\next', '앞', '뒤', '가|나', '끝\\', '끝\\|뒤'])
+    expect(b.svg).toContain('>' + word + '</text>');
+});
+
+it('반복 값에서는 큰따옴표와 역슬래시를 한 줄 글자 문법으로 풀지 않는다', () => {
+  const b = draw(String.raw`define 카드
+  text $값
+rows
+  repeat 카드
+    | $값 |
+    | "가\|나" |
+    | 앞\n뒤 |
+    | C:\\new |`);
+  expect(b.warnings).toEqual([]);
+  for (const word of ['&quot;가|나&quot;', '앞', '뒤', 'C:\\', 'ew'])
+    expect(b.svg).toContain('>' + word + '</text>');
+});
+
+it('조사 앞에서 정의된 이름의 끝과 닫는 따옴표 뒤 공백을 안내한다', () => {
+  const b = draw('box "$이름님"\nbox "가"@auto\n---\n$이름=홍');
+  expect(b.warnings.find((w) => w.code === 'missing-value')?.message).toContain('${이름}님');
+  expect(b.warnings.find((w) => w.code === 'quote-text')?.message).toContain('공백');
+  const row = draw('table\n  | $100 | $200 | $300 |');
+  expect(row.warnings.map((w) => w.message)).toEqual(
+    ['$100', '$200', '$300'].map((v) => expect.stringContaining(v)),
+  );
+});
