@@ -26,6 +26,30 @@ function blocksOf(file: string): { blocks: SourceBlock[]; intended: Set<string> 
 }
 
 describe('가이드의 예제', () => {
+  it('모든 예제 문서의 그림과 로컬 이미지가 실제로 있다', () => {
+    const root = new URL('../../../', import.meta.url);
+    const file = (name: string) => readFileSync(new URL(name, root), 'utf8');
+    const guide = file('docs/guide/syntax.md');
+    const index = file('examples/README.md');
+    const paths = [...index.matchAll(/\]\((\d\d-[\w-]+\.md)\)/g)].map((m) => 'examples/' + m[1]);
+    expect(paths).toHaveLength(11);
+    expect(guide.match(/image \.\.\/\.\.\/examples\/assets\/fig-a\.png/g)).toHaveLength(2);
+    for (const path of [...paths, 'docs/guide/syntax.md', 'docs/guide/usage.md', 'docs/syntax-spec.md']) {
+      const doc = file(path);
+      const folder = new URL(path, root);
+      for (const match of doc.matchAll(/(?:^|\n)!\[[^\]]*\]\(([^)]+)\)|\bimage (\.\.?\/[^\s`]+)/g)) {
+        const url = new URL((match[1] ?? match[2])!, folder);
+        expect(readFileSync(url).length, url.pathname).toBeGreaterThan(0);
+      }
+      if (path.startsWith('examples/')) {
+        const { blocks } = blocksOf(path);
+        expect(blocks.length).toBeGreaterThan(0);
+        for (const result of render({ blocks, mode: 'embedded' }).blocks)
+          expect(result.warnings, path).toEqual([]);
+      }
+    }
+  });
+
   it('단독 파일로 변환한 주문 처리 예제의 단계 이름이 한 줄에 남는다', () => {
     const { blocks } = blocksOf('examples/11-authoring.md');
     const results = render({ blocks, mode: 'standalone', document: true }).blocks;
@@ -99,35 +123,69 @@ describe('문법 명세의 예제', () => {
   });
 });
 
-describe('가이드에서 설명하는 칸 크기와 속성 우선순위', () => {
+describe('가이드의 진단과 칸 크기, 속성 우선순위', () => {
   const last = (...sources: string[]) =>
     render({
       mode: 'embedded',
       includeLayout: true,
       blocks: sources.map((source, i) => ({ source, id: String(i), startLine: 1 })),
     }).blocks.at(-1)!;
-  it('모든 예제 문서의 그림과 로컬 이미지가 실제로 있다', () => {
-    const root = new URL('../../../', import.meta.url);
-    const file = (name: string) => readFileSync(new URL(name, root), 'utf8');
-    const guide = file('docs/guide/syntax.md');
-    const index = file('examples/README.md');
-    const paths = [...index.matchAll(/\]\((\d\d-[\w-]+\.md)\)/g)].map((m) => 'examples/' + m[1]);
-    expect(paths).toHaveLength(11);
-    expect(guide.match(/image \.\.\/\.\.\/examples\/assets\/fig-a\.png/g)).toHaveLength(2);
-    for (const path of [...paths, 'docs/guide/syntax.md', 'docs/guide/usage.md', 'docs/syntax-spec.md']) {
-      const doc = file(path);
-      const folder = new URL(path, root);
-      for (const match of doc.matchAll(/(?:^|\n)!\[[^\]]*\]\(([^)]+)\)|\bimage (\.[^\s`]+\.png)/g)) {
-        const url = new URL((match[1] ?? match[2])!, folder);
-        expect(readFileSync(url).length, url.pathname).toBeGreaterThan(0);
-      }
-      if (path.startsWith('examples/')) {
-        const { blocks } = blocksOf(path);
-        expect(blocks.length).toBeGreaterThan(0);
-        for (const result of render({ blocks, mode: 'embedded' }).blocks)
-          expect(result.warnings, path).toEqual([]);
-      }
+  it.each([
+    ['{fill=red}', 'MDV2001'],
+    ['{fill:red; border:dashed}', 'MDV2003'],
+    ['{fill:red border:dashed}', 'MDV2003'],
+    ['@40px', 'MDV2002'],
+  ])('문법 가이드에 든 %s 오류를 실제 진단과 대조한다', (bad, ref) => {
+    const b = last('box 글 ' + bad);
+    expect(b.warnings.map((w) => w.ref)).toEqual([ref]);
+    expect(b.svg).not.toContain('fill="#d9534f"');
+    expect(b.svg).not.toContain('stroke-dasharray=');
+    const guide = readFileSync(new URL('../../../docs/guide/syntax.md', import.meta.url), 'utf8');
+    const example = guide.split('\n').find((line) => line.includes('`' + bad + '`'));
+    expect(example).toContain(ref);
+    expect(guide).toContain('| ' + ref + ' |');
+  });
+
+  it('6절 원고의 안쪽 cols는 바깥 rows의 간격을 물려받는다', () => {
+    const { blocks } = blocksOf('docs/guide/syntax.md');
+    const source = blocks.find((b) => b.source.includes('text .좁게 응답 시간'))!.source;
+    for (const [text, width] of [
+      [source, 307.2],
+      [source.replace(', gap:0', ''), 297.6],
+    ] as const) {
+      const b = last(text);
+      expect(b.warnings).toEqual([]);
+      const first = b.layout![0]!.children[0]!.children[0]!;
+      expect(first.frame.width).toBeCloseTo(width);
+      expect(first.box.width).toBe(40);
     }
+  });
+
+  it('세로에서 나눌 높이가 정해졌을 때와 자동일 때의 같은 행을 비교한다', () => {
+    const { blocks } = blocksOf('docs/guide/syntax.md');
+    const source = blocks.find((b) => b.source.includes('cols @100 {height:150}'))?.source;
+    expect(source).toBeDefined();
+    for (const [prefix, height] of [
+      ['', 150],
+      ['ratio:16:9\n', 100],
+    ] as const) {
+      const b = last(prefix + source);
+      expect(b.warnings).toEqual([]);
+      expect(b.layout![0]!.children[0]!.frame.height).toBe(height);
+    }
+  });
+
+  it('열을 나눌 때 일반 cols와 표에서 같은 상자의 크기 우선순위가 다르다', () => {
+    const { blocks } = blocksOf('docs/guide/syntax.md');
+    const source = blocks.find((b) => b.source.includes('$A = box A @40% {size:50%}'))?.source;
+    expect(source).toBeDefined();
+    const general = blocks.find((b) => b.source.startsWith('cols {widths:25% *,gap:0}'))?.source;
+    expect(general).toContain('box A @40% {size:50%}');
+    const table = last(source!);
+    const cols = last(general!);
+    expect([...table.warnings, ...cols.warnings]).toEqual([]);
+    expect(table.layout![0]!.children[0]!.frame.width).toBe(192);
+    expect(cols.layout![0]!.children[0]!.frame.width).toBe(384);
   });
   it('40% 칸과 그 안에 그린 폭 40 도형, 별도 영역의 폭을 구별한다', () => {
     const b = last(
