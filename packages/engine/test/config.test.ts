@@ -44,7 +44,7 @@ describe('문서 설정 블록 (config)', () => {
   });
 
   it('사용 블록에도 설정이 적용된다', () => {
-    const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n값: 가'));
+    const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가'));
     expect(use!.svg).toContain('fill="#fff6c9"');
     expect(use!.dependsOn).toEqual(['b1', 'b0']);
   });
@@ -74,7 +74,7 @@ describe('문서 설정 블록 (config)', () => {
 
 describe('문서의 블록을 이미지로 (블록 이미지 저장)', () => {
   it('document 를 알리면 단독 방식에서도 정의, 사용, 설정을 쓴다', () => {
-    const blocks = doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n값: 가');
+    const blocks = doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가');
     const [, , use] = draw(blocks, { mode: 'standalone', document: true, colors: undefined });
     expect(use!.status).toBe('drawn');
     expect(use!.svg).toContain('>가</text>');

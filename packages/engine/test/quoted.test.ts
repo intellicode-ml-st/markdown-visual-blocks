@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { render } from '../src';
+
+const document = (...sources: string[]) =>
+  render({ mode: 'embedded', blocks: sources.map((source, i) => ({ id: String(i), source, startLine: 1 })) })
+    .blocks;
+const draw = (source: string) => document(source)[0]!;
+
+describe('한 줄 글자와 값', () => {
+  it('인용한 기호를 그대로 두고 제목, 도형, 표 안의 이름만 채운다', () => {
+    const b = draw(
+      'title:"${이름}입니다"\nstyle s {fill:red}\nbox .s #id "#개발팀 {내용} @auto $이름" @auto {color:blue}\n  table\n    | .s "환영 $이름" | $그림 |\n    $그림=round "안녕 $이름"\n---\n$이름=수진',
+    );
+    expect(b.warnings).toEqual([]);
+    for (const s of ['수진입니다', '#개발팀 {내용} @auto 수진', '환영 수진', '안녕 수진'])
+      expect(b.svg).toContain(s);
+  });
+  it('달러 하나도 다시 해석하지 않는다', () => {
+    const b = draw(String.raw`text "\$이름"
+text "\"인용\" \\ \$100"
+text "$이름 / $이름"
+---
+$이름 = $다른값`);
+    expect(b.warnings).toEqual([]);
+    for (const s of ['$이름', '인용', '\\ $100', '$다른값 / $다른값']) expect(b.svg).toContain(s);
+  });
+  it.each([
+    '안녕 $name',
+    '안녕 \\$name',
+    '가격 $100',
+    '"가격 $100"',
+    '"미완 @auto {fill:red}',
+    '"a" tail',
+    '"\\q"',
+    '"${1}"',
+  ])('잘못된 글을 살리고 다음 줄을 그린다 (%s)', (value) => {
+    const b = draw('text ' + value + '\ntext 계속');
+    expect(b.warnings).toMatchObject([{ line: 1, severity: 'recoverable' }]);
+    expect(b.svg).toContain(
+      value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value.replaceAll('"', '&quot;'),
+    );
+    expect(b.svg).toContain('계속');
+  });
+  it('여러 단계에서 전달하고 빠진 값만 블록에서 채운다', () => {
+    const b = draw(
+      'define 말\n  box "$누구 / $기본"\ndefine 인사\n  use 말\n    $누구=$담당자\nrows\n  repeat 인사\n    | # | . | $담당자 |\n    | #a | .빨강 | 홍 |\n    | #b | | $이름 |\nstyle 빨강 {fill:red}\n#a->#b\n---\n$기본=기본값\n$이름=$글',
+    );
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).toContain('홍 / 기본값');
+    expect(b.svg).toContain('$글 / 기본값');
+  });
+  it('문서 정의를 재사용할 때 값과 원문을 분리한다', () => {
+    const [d, a, b] = document(
+      'define 카드\ntitle: "담당 $이름"\nbox "안녕 $이름"',
+      'use 카드\n$이름=$이름2',
+      'use 카드\n$이름=김',
+    );
+    expect([d, a, b].flatMap((x) => x!.warnings)).toEqual([]);
+    for (const [i, s] of ['$이름', '$이름2', '김'].entries())
+      for (const head of ['담당', '안녕']) expect([d, a, b][i]!.svg).toContain(head + ' ' + s);
+  });
+  it('구분자 앞뒤의 공백과 관계없이 첫 구분자에서만 자른다', () => {
+    for (const left of ['', ' '])
+      for (const right of ['', ' '])
+        for (const op of ['->', '--', '<->']) {
+          const sep = (x: string) => left + x + right;
+          const b = draw(
+            'ratio' +
+              sep(':') +
+              '16:9\nbox #a $a {fill' +
+              sep(':') +
+              'red' +
+              sep(',') +
+              'color:blue}\nbox #b\n#a' +
+              sep(op) +
+              '#b' +
+              sep(':') +
+              '12:34\n---\n$a' +
+              sep('=') +
+              'https://a.b/?x=y',
+          );
+          expect(b.warnings).toEqual([]);
+          expect(b.svg).toContain('12:34');
+          expect(b.svg).toContain('https://a.b/?x=y');
+        }
+  });
+  it('옛 문법을 무시하고 고칠 표기를 안내한다', () => {
+    const b = draw('box #a\nbox #b\na -> b\n#a->b\n---\na: 1\n$b: 2\n$100=3');
+    expect(b.warnings.map((w) => w.line)).toEqual([3, 4, 6, 7, 8]);
+    expect(b.warnings[0]!.message).toContain('#');
+    expect(b.warnings[2]!.message).toContain('=');
+    expect(b.svg).not.toContain('<line');
+  });
+});
+
+it('반복 열과 표 안의 잘못된 할당은 줄과 해결책을 남긴다', () => {
+  const b = draw(
+    'define 카드\n  box $값\nrows\n  repeat 카드\n    | 값 |\n    | 구형 |\n  repeat 카드\n    | # | . | $값 |\n    | 누락 | 빨강 | 정상 |\n  table\n    | 보임 |\n    그림: image 없음',
+  );
+  expect(b.warnings.map((w) => [w.code, w.line])).toEqual([
+    ['repeat-header', 5],
+    ['repeat-name', 9],
+    ['repeat-style', 9],
+    ['bad-value-line', 12],
+  ]);
+  expect(b.svg).toContain('정상');
+  expect(b.svg).toContain('보임');
+});
+
+it('같은 조각의 확정 글자, 미지정 값, 전달한 값의 출처를 구별한다', () => {
+  const b = draw(
+    'define 카드\n  text "$이름, ${소속}의 $직책"\nrows\n  use 카드\n    $이름=가\n    $직책=$미정\n  use 카드\n    $이름=나\n    $직책=팀장\n---\n$소속=기획팀',
+  );
+  expect(b.warnings).toMatchObject([{ line: 6, code: 'missing-value' }]);
+  expect(b.svg).toContain('가, 기획팀의 $미정');
+  expect(b.svg).toContain('나, 기획팀의 팀장');
+});
+
+it('큰따옴표 안의 자리와 이스케이프는 본문, 경로, 여러 줄로 번지지 않는다', () => {
+  const b = draw(
+    'text #개발팀\ntext "$이전"\n  """\n  "안녕 $이전"\n  """\nmd 수식 $x$\nimage ./a$b.png\ntext "${_이름2}님"\n---\n$_이름2 = 한',
+  );
+  expect(b.warnings).toEqual([]);
+  expect(b.svg).toContain('&quot;안녕 $이전&quot;');
+  expect(b.svg).toContain('한님');
+  expect(b.slots.map((x) => x.source)).toEqual(['수식 $x$', './a$b.png']);
+});

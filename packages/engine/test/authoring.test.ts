@@ -15,7 +15,7 @@ define 내부
 define 카드
   rows
     use 내부
-      값: $제목
+      $값 = $제목
     md $본문
 cols`;
   it('행마다 use와 같은 형제와 연결선, 빈 값, 슬롯을 만든다', () => {
@@ -23,23 +23,23 @@ cols`;
       part +
       `
   use 카드 #a .기본 @200
-    제목: 한글 | &
-    본문:
+    $제목 = 한글 | &
+    $본문 =
   use 카드 #b .기본 .강조 .작게 @200
-    제목: <
-    본문: """
+    $제목 = <
+    $본문 = """
       첫째
       둘째
     """
-a -> b`;
+#a -> #b`;
     const after =
       part +
       String.raw`
   repeat 카드 .기본 @200
-    | # | . | 제목 | 본문 |
-    | a | | 한글 \| & | |
-    | b | 강조 작게 | < | 첫째\n둘째 |
-a -> b`;
+    | # | . | $제목 | $본문 |
+    | #a | | 한글 \| & | |
+    | #b | .강조 .작게 | < | 첫째\n둘째 |
+#a -> #b`;
     const expected = draw(before),
       result = draw(after);
     expect(result.warnings).toEqual([]);
@@ -49,11 +49,11 @@ a -> b`;
     expect(result.layout![0]!.children).toHaveLength(2);
     expect(findSlots([sourceBlock(after)]).map((s) => s.source)).toEqual(['', '첫째\n둘째']);
     expect(describeBlock(after).refers).toBe(false);
-    expect(describeBlock('repeat 외부\n  | 제목 |\n  | 한글 |').refers).toBe(true);
+    expect(describeBlock('repeat 외부\n  | $제목 |\n  | 한글 |').refers).toBe(true);
   });
   it('생략한 열은 블록 값으로 채우고 repeat라는 연결 이름을 보존한다', () => {
     const result = draw(
-      'define c\n  text $a\n  text $b\nrows\n  repeat c\n    | # | a |\n    | repeat | ^ |\n  box #end 끝\nrepeat -> end\n---\nb: 대체',
+      'define c\n  text $a\n  text $b\nrows\n  repeat c\n    | # | $a |\n    | #repeat | ^ |\n  box #end 끝\n#repeat -> #end\n---\n$b = 대체',
     );
     expect(result.warnings).toEqual([]);
     expect(result.svg).toContain('대체');
@@ -65,16 +65,16 @@ a -> b`;
   text $값
 rows
   repeat 카드
-    | 값 | 값 |
+    | $값 | $값 |
     | 하나 | 둘 |
   repeat 카드
-    | | 값 |
+    | | $값 |
   repeat 카드
-    | 값 | . |
+    | $값 | . |
     | 누락 |
-    | 보임 | 오타 |
+    | 보임 | .오타 |
   repeat 없는조각
-    | 값 |
+    | $값 |
     | 자료 |
   box 마지막`);
     expect(result.warnings.map((w) => [w.code, w.line])).toEqual([
@@ -93,9 +93,9 @@ rows
   box $값
 cols
   repeat 카드 ${name}
-    | # | 값 |
+    | # | $값 |
     |   | 가 |
-    | x | 나 |`);
+    | #x | 나 |`);
     expect(b.warnings).toMatchObject([{ line: 4, message: expect.stringContaining('# 열') }]);
     expect(b.layout![0]!.children.map((c) => c.name)).toEqual([undefined, 'x']);
   });
@@ -104,11 +104,11 @@ cols
   md $본문
 rows
   repeat 카드
-    | 본문 |
+    | $본문 |
     | $검수내용 |
     | $결제내용 |
   use 카드
-    본문: $배송내용`);
+    $본문 = $배송내용`);
     expect(b.warnings.map((w) => [w.code, w.line])).toEqual([
       ['missing-value', 6],
       ['missing-value', 7],
@@ -118,13 +118,13 @@ rows
   });
   it('다른 조각으로 넘긴 참조도 처음 적은 자료 행에 경고한다', () => {
     const b = draw(
-      'define 내부\n  text $값\ndefine 외부\n  use 내부\n    값: $내용\nrows\n  repeat 외부\n    | 내용 |\n    | $없음 |',
+      'define 내부\n  text $값\ndefine 외부\n  use 내부\n    $값 = $내용\nrows\n  repeat 외부\n    | $내용 |\n    | $없음 |',
     );
     expect(b.warnings).toMatchObject([{ code: 'missing-value', line: 9 }]);
   });
   it('순환 참조를 감지한다', () => {
     expect(
-      draw('define a\n  repeat a\n    | # |\n    | x |\nrows\n  use a').warnings.map((w) => w.code),
+      draw('define a\n  repeat a\n    | # |\n    | #x |\nrows\n  use a').warnings.map((w) => w.code),
     ).toContain('part-cycle');
   });
   it('무작위 입력 300건도 다음 형제를 그린다', () => {
@@ -253,7 +253,7 @@ describe('내용 크기', () => {
     const pack = 'cols {arrange: pack}\n  text A @auto\n  text B';
     expect(layout(pack).svg).toBe(layout(pack.replace(' @auto', '')).svg);
     const b = layout(
-      'define c\n  box $x\ncols\n  repeat c @auto\n    | x |\n    | A |\n    | BB |\n  text 끝',
+      'define c\n  box $x\ncols\n  repeat c @auto\n    | $x |\n    | A |\n    | BB |\n  text 끝',
     );
     expect(b.layout![0]!.children.map((c) => c.frame.width)).toEqual([34, 44, 642]);
   });
@@ -354,7 +354,7 @@ describe('자동 칸의 경계', () => {
   });
   it('반복한 Markdown 행마다 높이를 한 번 더한다', () => {
     const b = draw(
-      'ratio: 16:9\ndefine 카드\n  md $값 {height: +20}\nrows\n  repeat 카드 @auto\n    | 값 |\n    | 첫째 |\n    | 둘째 |\n  box 끝',
+      'ratio: 16:9\ndefine 카드\n  md $값 {height: +20}\nrows\n  repeat 카드 @auto\n    | $값 |\n    | 첫째 |\n    | 둘째 |\n  box 끝',
     );
     expect(b.slots.map((s) => s.height)).toEqual([expect.closeTo(59.2), expect.closeTo(59.2)]);
   });
@@ -409,7 +409,7 @@ define 카드
   box $내용
 rows {gap: 0}
   repeat 카드 @auto
-    | 내용 |
+    | $내용 |
     | A |
     | B |
   text 끝 @${last}`);

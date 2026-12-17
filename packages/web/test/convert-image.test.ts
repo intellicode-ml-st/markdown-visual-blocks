@@ -11,7 +11,7 @@ import { releaseRoot, resultOf } from '../src/mount';
  * 요소의 높이는 이미지에 정해진 비가 있을 때만 폭에서 계산해 돌려준다 (happy-dom 은 배치를 하지 않는다).
  * 화면 갱신 요청이 한 번 막히면 화면 실행부의 예약이 남으므로, 이 검사는 파일을 따로 둔다.
  */
-const source = 'table\n  | 그림 | $그림 |\n  그림: image ./late.png';
+const source = 'table\n  | 그림 | $그림 |\n  $그림 = image ./late.png';
 
 let loaded = false;
 

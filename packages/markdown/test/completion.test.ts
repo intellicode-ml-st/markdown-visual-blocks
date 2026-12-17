@@ -64,7 +64,7 @@ describe('편집 중인 문법 안내', () => {
     expect(at('cols {ea¦}', true)?.items).toMatchObject([{ insert: 'each: ' }]);
   });
 
-  it.each(['title: """', 'title:\n    """'])('여러 줄 값(%s)이 끝나면 다시 완성한다', (opening) => {
+  it.each(['$title = """', '$title =\n    """'])('여러 줄 값(%s)이 끝나면 다시 완성한다', (opening) => {
     const start = 'cols\n  use card\n    ' + opening + '\n';
     expect(at(start + 'bo¦\n    """', true)).toBeUndefined();
     expect(at(start + '      x\n    """\n  box\n    fi¦', true)?.items).toMatchObject([{ label: 'fill' }]);
@@ -82,7 +82,7 @@ describe('편집 중인 문법 안내', () => {
 
   it('use의 값마다 들여쓰기가 달라도 여러 줄 값이 끝나면 완성한다', () => {
     const source =
-      'define card\n  box $name\n  box $title\ncols\n  use card\n    name: test\n      title: """\n        hello\n      """\n  bo¦';
+      'define card\n  box $name\n  box $title\ncols\n  use card\n    $name = test\n      $title = """\n        hello\n      """\n  bo¦';
     expect(at(source, true)?.items.map((i) => i.label)).toContain('box');
   });
 
@@ -114,4 +114,11 @@ it('반복 조각과 자동 크기를 제안하고 자료 행은 건드리지 �
   expect(at('~~~mdv\nrows\n  repeat 카드 @au¦')?.items).toMatchObject([{ insert: 'auto' }]);
   expect(at('box {size: a¦}', true)?.items).toMatchObject([{ insert: 'auto' }]);
   expect(at('~~~mdv\nrepeat 카드\n  bo¦')).toBeUndefined();
+});
+
+it('큰따옴표 안에서 제안을 멈추고 닫으면 기존 제안을 재개한다', () => {
+  expect(at('box "글 \\" {fi¦"', true)).toBeUndefined();
+  expect(at('box "@start @a¦"', true)).toBeUndefined();
+  expect(at('box "{내용}" @a¦', true)?.items).toMatchObject([{ label: 'auto' }]);
+  expect(at('box "{내용}" {fi¦}', true)?.items).toMatchObject([{ label: 'fill' }]);
 });

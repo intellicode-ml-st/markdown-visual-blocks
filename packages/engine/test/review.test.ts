@@ -23,7 +23,7 @@ describe('표', () => {
   });
 
   it('위로 합친 칸이 옆 칸들보다 높으면 옆 칸들이 행의 높이를 나눠 채운다', () => {
-    const source = 'table\n  | $긴 | 가 |\n  | ^ | 나 |\n---\n긴: """\n한\n둘\n셋\n넷\n다섯\n여섯\n"""';
+    const source = 'table\n  | $긴 | 가 |\n  | ^ | 나 |\n---\n$긴 = """\n한\n둘\n셋\n넷\n다섯\n여섯\n"""';
     const [block] = draw([source]);
     expect(refs(block!)).toEqual([]);
     const svg = block!.svg!;
