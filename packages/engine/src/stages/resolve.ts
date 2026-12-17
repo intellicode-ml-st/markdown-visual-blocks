@@ -367,8 +367,8 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     roots.forEach(fill);
     connections = connections.map((conn) => {
       if (!conn.template) return conn;
-      const parts = fillText(conn.template, block.values, used, (name) =>
-        warn('missing-value', definition ? block.line : conn.line, name),
+      const parts = fillText(conn.template, block.values, used, (name, _line, hint) =>
+        warn('missing-value', definition ? block.line : conn.line, name, 'recoverable', hint),
       );
       return { ...conn, label: joinText(parts) };
     });

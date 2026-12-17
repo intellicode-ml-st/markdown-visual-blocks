@@ -237,6 +237,7 @@ export interface SlotPlacement extends Box {
 }
 
 export interface LaidOutBlock {
+  fixedHeight: boolean;
   id: string;
   size: Size;
   roots: PlacedNode[];
