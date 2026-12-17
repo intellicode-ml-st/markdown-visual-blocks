@@ -1,6 +1,7 @@
 {
   "paths": [
     "tools/preview/",
+    "tools/artifact/",
     "tools/publish-main.mjs",
     "dev-only.json",
     "tools/release.mjs",
@@ -19,5 +20,5 @@
     "docs/validation-report.md",
     "docs/implementation-plan.md"
   ],
-  "scripts": ["preview", "preview:check", "publish:main", "release"]
+  "scripts": ["preview", "preview:check", "publish:main", "release", "artifact"]
 }
