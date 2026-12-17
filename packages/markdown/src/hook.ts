@@ -42,9 +42,26 @@ export interface HookOptions {
    * 호스트가 조각 안에 넣는 표식은 호스트마다 다르므로 어댑터가 넘긴다. 여기서는 호스트를 모른다 (의존 규칙 2)
    */
   cleanFragment?: (html: string) => string;
+  /** 칸에서 사용할 문서 위치 등 호스트 정보만 선택한다. */
+  createFragmentEnv?: (hostEnv: unknown) => Record<string, unknown>;
 }
 
+// 본문에서 이미 해석한 참조는 읽을 수 있지만, 추가와 수정은 이 칸에서만 유효하다.
+function fragmentEnv(host: unknown, hook: HookOptions): Record<string, unknown> {
+  const env = { ...hook.createFragmentEnv?.(host) };
+  const references = (host as { references?: Record<string, object> } | null)?.references;
+  if (references) {
+    env.references = Object.fromEntries(
+      Object.entries(references).map(([key, entry]) => [key, { ...entry }]),
+    );
+  }
+  return env;
+}
+
+const registered = new WeakSet<MarkdownItLike>();
+
 export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOptions = {}): T {
+  if (registered.has(md)) return md;
   const clean = hook.cleanFragment ?? ((html: string): string => html);
   const original = md.renderer.rules.fence;
   if (!original) return md;
@@ -75,7 +92,7 @@ export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOpti
         .map((slot) => {
           // 이미지도 호스트의 Markdown 처리에 맡긴다. 경로 해석과 보안 정책을 호스트가 적용한다
           const source = slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
-          return `<div data-mdv-slot="${attr(slot.slotId)}" data-mdv-kind="${slot.kind}">${clean(md.render(source, env))}</div>`;
+          return `<div data-mdv-slot="${attr(slot.slotId)}" data-mdv-kind="${slot.kind}">${clean(md.render(source, fragmentEnv(env, hook)))}</div>`;
         })
         .join('');
       return (
@@ -88,5 +105,6 @@ export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOpti
       return fallback;
     }
   };
+  registered.add(md);
   return md;
 }
