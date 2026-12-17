@@ -106,6 +106,19 @@ function heroItems(part: string): HeroItem[] {
 
 type Check = ((source: string) => string[]) | undefined;
 
+/** 판의 진단기(packages/markdown 의 diagnose). 문서의 글을 받아 문서 기준 줄 번호로 알린다 */
+type Diagnose = (markdown: string) => ReadonlyArray<{ line: number; message: string }>;
+
+/**
+ * 첫 그림 사례의 원문 하나를 판의 진단기로 검사한다. 원문을 화면과 같이 블록 하나로 감싸(md 본문의 울타리보다
+ * 긴 울타리) 문서로 넘긴다. 백틱 세 개로 감싸면 안쪽 닫는 줄에서 블록이 끝나 그 뒤의 경고를 놓친다.
+ * 울타리 줄이 문서의 첫 줄이므로 블록 기준 줄 번호는 하나 당긴다
+ */
+export const heroCheck =
+  (diagnose: Diagnose) =>
+  (source: string): string[] =>
+    diagnose(fenced(source)).map((d) => `${d.line - 1}줄: ${d.message}`);
+
 /** 손으로 적은 사례. 경고 난 중간 단계는 빼고, 끝 단계에 경고가 나면 사례를 뺀다 */
 function ownCase(name: string, fences: string[], check: Check, warnings: string[]): HeroCase | null {
   const problems = fences.map((source) => check?.(source) ?? []);

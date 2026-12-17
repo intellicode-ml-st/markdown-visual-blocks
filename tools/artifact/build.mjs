@@ -29,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { composePage, examplesOf, pageFingerprint, usageForArtifact } from './compose.mts';
 import { guideExampleSources, readExampleFiles } from './examples.mts';
 import { outsideInputs } from './inputs.mts';
-import { introMarkdown, introSource } from './intro.mts';
+import { heroCheck, introMarkdown, introSource } from './intro.mts';
 import { pickTag, remoteVersionTags } from './release-tag.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -146,9 +146,7 @@ try {
   });
   checkInputs(diagnosed, work, '첫 그림 검사 코드');
   const { diagnose } = await import(pathToFileURL(diagnoseFile).href);
-  /** 울타리 줄이 문서의 첫 줄이므로 블록 기준 줄 번호는 하나 당긴다 */
-  const check = (source) =>
-    diagnose('```mdv\n' + source + '\n```\n').map((d) => `${d.line - 1}줄: ${d.message}`);
+  const check = heroCheck(diagnose);
   const own = await import(pathToFileURL(join(work, 'packages', 'own-notice.mts')).href);
   const notices = await import(pathToFileURL(join(work, 'packages', 'third-party-notices.mts')).href);
 

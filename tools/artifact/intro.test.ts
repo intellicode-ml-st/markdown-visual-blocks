@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
-import { absoluteLinks, introMarkdown, introSource } from './intro.mts';
+import { diagnose } from '../../packages/markdown/src/index';
+import { absoluteLinks, heroCheck, introMarkdown, introSource } from './intro.mts';
 import { readExampleFiles } from './examples.mts';
 import { mdvFences } from './fences.mts';
 
@@ -300,6 +301,38 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
     });
     expect(cases).toEqual([{ name: '글', steps: [body] }]);
     expect(mdvFences(text).map((f) => f.source)).toEqual([body]);
+  });
+});
+
+describe('첫 그림 검사 (판의 진단기)', () => {
+  const inner = 'md\n  ```mdv\n  box 하나\n  ```\n';
+  /** 02-md 의 첫 블록은 백틱 네 개 울타리 안에 body 를 적은 것, 01-flow 는 바른 블록 하나 */
+  const merge = (body: string) =>
+    introMarkdown('# 이름\n\n## 첫 그림\n\n- 02-md 1\n- 01-flow 1\n\n## 끝\n\n마지막\n', {
+      examples: [],
+      readme: '# 이름\n',
+      check: heroCheck(diagnose),
+      exampleFiles: {
+        '02-md': `# 02. 글\n\n\`\`\`\`mdv\n${body}\n\`\`\`\`\n`,
+        '01-flow': '# 01. 흐름도\n\n```mdv\nbox 가\n```\n',
+      },
+    });
+
+  it('md 본문에 울타리를 적은 원문도 안쪽 닫는 줄 뒤까지 검사해, 경고가 있으면 원문 기준 줄로 알리고 그 사례를 뺀다', () => {
+    const { cases, warnings } = merge(`${inner}box 끝 {fill: bluuu}`);
+    expect(cases.map((c) => c.name)).toEqual(['흐름도']);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^소개 첫 그림의 예제 02-md 1에 경고가 있어 뺐다: 5줄: /);
+  });
+
+  it('안쪽 닫는 줄 뒤가 바른 글이면 경고 없이 넣는다', () => {
+    const body = `${inner}box 끝`;
+    const { cases, warnings } = merge(body);
+    expect(warnings).toEqual([]);
+    expect(cases).toEqual([
+      { name: '글', steps: [body] },
+      { name: '흐름도', steps: ['box 가'] },
+    ]);
   });
 });
 
