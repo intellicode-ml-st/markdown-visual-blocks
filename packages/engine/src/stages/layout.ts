@@ -543,14 +543,18 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       if (!heights) heightsByNode.set(node, (heights = new Map()));
       const cached = heights.get(width);
       if (cached) return cached.height;
-      const req = cellRequest(node, def, 'column', width, undefined);
+      // 고정 묶음은 지정 높이로 실제 나눠 봐야 한 줄씩 확보한 뒤의 높이를 알 수 있다.
+      const size = node.size ? parseSize(node.size) : undefined;
+      const fixed = size && !size.percent ? size.value : undefined;
+      if (fixed !== undefined && !node.children.length) return fixed;
+      const req = cellRequest(node, def, 'column', width, fixed);
       // 자동 행은 도형과 영역 모두 높이 속성까지 적용한 결과를 잰다.
       const measurement: HeightMeasurement = { height: 0 };
       measurement.height = build(
         node,
         req,
         { ...style, autoHeight: 'natural' },
-        undefined,
+        fixed !== undefined && !def.shape ? 'height' : undefined,
         measurement,
       ).box.height;
       heights.set(width, measurement);
@@ -582,15 +586,11 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       tallest = 0;
     kids.forEach((kid, i) => {
       const size = kid.size ? parseSize(kid.size) : undefined;
-      if (size && !size.percent) {
-        fixed += size.value;
-        return;
-      }
       const needed = naturalSize(kid, defs[i]!, 'height', innerWidth, style)!;
       if (size?.percent) {
         fraction += size.value / 100;
         if (size.value > 0) minimum = Math.max(minimum, (needed * 100) / size.value);
-      } else if (usesContentHeight(kid) || (!defs[i]!.shape && amountOf(kid.attrs, 'height'))) {
+      } else if (size || usesContentHeight(kid) || (!defs[i]!.shape && amountOf(kid.attrs, 'height'))) {
         fixed += needed;
       } else {
         flexible++;
@@ -649,6 +649,16 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     });
     let fixedTotal = sum(fixed.map((v) => v ?? 0));
     if (fixedTotal > available + EPSILON) warn('sizes-exceed', line);
+    if (axis === 'height' && sizesFromContent(style)) {
+      // 나머지를 나눌 때는 늘어난 높이까지 뺀다. 실제 배치에는 원래 높이를 넘겨 해당 줄에 경고한다.
+      fixed.forEach((height, i) => {
+        const kid = kids[i]!;
+        if (height === undefined || !kid.children.length || (kid.size && parseSize(kid.size)?.percent))
+          return;
+        const needed = naturalSize(kid, defs[i]!, 'height', innerWidth, style)!;
+        fixedTotal += Math.max(0, needed - height);
+      });
+    }
     if (autos.length) {
       const grow = sum(autos.map((a) => (a.grow ? a.size : 0)));
       const needed = sum(autos.map((a) => (a.grow ? 0 : a.size)));
@@ -871,11 +881,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
           contentHeight = available + gaps;
         } else if (!hasRatio && available !== undefined) {
           // 직접 증감한 행은 원래 배치를 보존하고, 이웃 열에 맞춘 행은 남는 높이를 나눈다.
-          const needed = kids.map(
-            (kid, i) =>
-              (kid.size ? parseSize(kid.size)?.value : undefined) ??
-              naturalSize(kid, defs[i]!, 'height', innerWidth, style)!,
-          );
+          const needed = kids.map((kid, i) => naturalSize(kid, defs[i]!, 'height', innerWidth, style)!);
           const total = sum(needed);
           if (total <= available + EPSILON) {
             if (total >= available - EPSILON || amountOf(attrs, 'height')?.delta) available = undefined;

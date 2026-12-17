@@ -601,6 +601,74 @@ describe.each(['embedded', 'standalone'] as const)('자동 영역 안의 증감 
   const screen = (rows: string, last = 50) =>
     show(`ratio: 16:9\nrows {gap: 0}\n  ${rows}\n  box 끝 @${last}`);
 
+  it.each([50, 310])('고정 묶음의 실제 높이로 바깥 50퍼센트를 계산한다 (끝 @%i)', (last) => {
+    const rows = (group: string, delta = '') =>
+      screen(
+        `rows @auto${delta}
+    box 위 @50%
+    rows ${group}
+      box 첫째
+      box 둘째
+      box 셋째`,
+        last,
+      );
+    const expected = rows('{height: 30, arrange: split}');
+    for (const delta of ['', ' {height: +0}']) {
+      const b = rows('@30 {arrange: split}', delta);
+      const [top, group] = b.layout![0]!.children[0]!.children;
+      expect(top!.frame.height).toBeCloseTo(last === 50 ? 58.8 : 54);
+      expect(group!.frame.height).toBeCloseTo(58.8);
+      for (const child of group!.children) expect(child.box.height).toBeCloseTo(19.6);
+      expect(b.svg).toBe(expected.svg);
+      expect(b.warnings).toEqual(expected.warnings);
+      if (last === 50) expect(b.warnings.map((w) => [w.code, w.line])).toEqual([['sizes-exceed', 5]]);
+    }
+  });
+
+  it.each(['@30 {arrange: split}', '{height: 30, arrange: split}'])(
+    '늘어난 고정 묶음의 몫을 나머지 칸에 다시 배정하지 않는다 (%s)',
+    (group) => {
+      for (const delta of ['', ' {height: +0}']) {
+        const b = screen(`rows @auto${delta}
+    box 위 @50%
+    rows ${group}
+      box 첫째
+      box 둘째
+      box 셋째
+    box 아래`);
+        const row = b.layout![0]!.children[0]!;
+        expect(row.children.map((c) => c.frame.height)).toEqual([
+          expect.closeTo(102.4),
+          expect.closeTo(58.8),
+          expect.closeTo(43.6),
+        ]);
+        expect(row.frame.height).toBeCloseTo(204.8);
+        expect(b.warnings.map((w) => [w.code, w.line])).toEqual([['sizes-exceed', 5]]);
+      }
+    },
+  );
+
+  it('가로 자동 행에서 직접 높이를 증감한 열을 칸 가운데에 놓는다', () => {
+    for (const [attr, height] of [
+      ['', 130.8],
+      [', height: +0', 43.6],
+      [', height: +20', 63.6],
+    ] as const) {
+      const b = screen(`cols @auto
+    rows {arrange: split${attr}}
+      box 하나 {fill: lightblue}
+    rows
+      box 가
+      box 나
+      box 다`);
+      const { frame, box } = b.layout![0]!.children[0]!.children[0]!;
+      expect(frame.height).toBeCloseTo(130.8);
+      expect(box.height).toBeCloseTo(height);
+      expect(box.y + box.height / 2).toBeCloseTo(frame.y + frame.height / 2);
+      expect(b.warnings).toEqual([]);
+    }
+  });
+
   it.each([350, 360])('가로 분할을 다시 배치해도 높이를 한 번만 늘린다 (끝 @%i)', (last) => {
     const cols = (attr: string) =>
       screen(
