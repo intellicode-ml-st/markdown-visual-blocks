@@ -24,20 +24,30 @@ export interface MdvFenceSpan extends MdvFence {
   end: number;
 }
 
-export function mdvFenceSpans(markdown: string): MdvFenceSpan[] {
+/** 언어와 상관없는 울타리. mdv 는 정보 글의 첫 낱말이 mdv 인 것 */
+export interface FenceSpan extends MdvFenceSpan {
+  mdv: boolean;
+}
+
+/** 문서의 모든 울타리(코드 블록). 그 안의 줄은 제목이나 목록이 아니라 글이다 */
+export function fenceSpans(markdown: string): FenceSpan[] {
   const tokens = md.parse(markdown, {});
-  const found: MdvFenceSpan[] = [];
+  const found: FenceSpan[] = [];
   let heading = '';
   tokens.forEach((token, i) => {
     if (token.type === 'heading_open' && (token.tag === 'h2' || token.tag === 'h3')) {
       heading = tokens[i + 1]?.content.trim() ?? '';
-    } else if (token.type === 'fence' && token.info.trim().split(/\s+/)[0] === 'mdv') {
+    } else if (token.type === 'fence') {
       const [start, end] = token.map ?? [0, 0];
-      found.push({ heading, source: token.content.replace(/\n$/, ''), start, end });
+      const mdv = token.info.trim().split(/\s+/)[0] === 'mdv';
+      found.push({ heading, source: token.content.replace(/\n$/, ''), start, end, mdv });
     }
   });
   return found;
 }
+
+export const mdvFenceSpans = (markdown: string): MdvFenceSpan[] =>
+  fenceSpans(markdown).flatMap(({ mdv, ...span }) => (mdv ? [span] : []));
 
 export const mdvFences = (markdown: string): MdvFence[] =>
   mdvFenceSpans(markdown).map(({ heading, source }) => ({ heading, source }));

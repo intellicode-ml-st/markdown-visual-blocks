@@ -3,7 +3,7 @@
  * artifact 에서 열리지 않는 것만 바꾼다: Markdown 예시로 감싼 mdv 블록은 풀어서 그 자리에서 그리고,
  * 그림 파일(바깥 주소 포함, artifact 는 data: 그림만 연다)은 뺀다. 상대 링크는 그 판의 GitHub 주소로 보낸다.
  */
-import { fenced, isDocument, mdvFenceSpans, mdvFences } from './fences.mts';
+import { fenceSpans, fenced, isDocument, mdvFences } from './fences.mts';
 import { REPO_URL } from './ids.mts';
 
 /** 소개 쪽은 이 제목 앞까지다. 설치와 그 뒤(삭제, 더 읽을 것)는 사용 가이드와 GitHub 가 맡는다 */
@@ -78,22 +78,24 @@ type HeroItem =
 /**
  * 첫 그림 구역을 위에서 아래로 읽는다: ### 이름 과 그 뒤의 울타리들(손으로 적은 사례), 예제 참조 줄.
  * 울타리는 예제 파일을 읽는 것과 같은 규칙(fences.mts)으로 나누므로 긴 울타리, 여는 것보다 긴 닫는 줄도 같게 읽는다.
- * 제목과 참조 줄은 울타리 밖에서만 읽는다
+ * 제목과 참조 줄은 울타리 밖에서만 읽는다. 다른 언어의 울타리는 건너뛰기만 하고 단계로 모으는 것은 mdv 뿐이다
  */
 function heroItems(part: string): HeroItem[] {
   const lines = part.split('\n');
-  const fences = mdvFenceSpans(part);
+  const fences = fenceSpans(part);
   const items: HeroItem[] = [];
   let own: { kind: 'own'; name?: string; fences: string[] } | undefined;
   let next = 0;
   for (let i = 0; i < lines.length; i++) {
     const fence = fences[next];
     if (fence && i === fence.start) {
-      if (!own) {
-        own = { kind: 'own', fences: [] };
-        items.push(own);
+      if (fence.mdv) {
+        if (!own) {
+          own = { kind: 'own', fences: [] };
+          items.push(own);
+        }
+        own.fences.push(fence.source);
       }
-      own.fences.push(fence.source);
       next += 1;
       i = fence.end - 1;
       continue;
@@ -113,6 +115,23 @@ function heroItems(part: string): HeroItem[] {
 }
 
 type Check = ((source: string) => string[]) | undefined;
+
+/** 원고를 ## 제목 줄 앞에서 나눈다. 울타리 안의 줄은 제목이 아니다. 나눈 것을 이으면 원고 그대로다 */
+function sectionsOf(copy: string): string[] {
+  const inFence = new Set<number>();
+  for (const fence of fenceSpans(copy)) for (let i = fence.start; i < fence.end; i++) inFence.add(i);
+  const parts: string[] = [];
+  let current: string[] = [];
+  copy.split('\n').forEach((line, i) => {
+    if (i > 0 && line.startsWith('## ') && !inFence.has(i)) {
+      parts.push(current.join('\n') + '\n');
+      current = [];
+    }
+    current.push(line);
+  });
+  parts.push(current.join('\n'));
+  return parts;
+}
 
 /** 판의 진단기(packages/markdown 의 diagnose). 문서의 글을 받아 문서 기준 줄 번호로 알린다 */
 type Diagnose = (markdown: string) => ReadonlyArray<{ line: number; message: string }>;
@@ -238,7 +257,7 @@ export function introMarkdown(
   const warnings: string[] = [];
   let cases: HeroCase[] = [];
   const out: string[] = [];
-  const parts = copy.split(/^(?=## )/m);
+  const parts = sectionsOf(copy);
   for (const part of parts) {
     const name = /^## (.+?)\s*$/m.exec(part.split('\n')[0] ?? '')?.[1];
     if (name === undefined) {

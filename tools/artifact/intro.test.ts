@@ -308,6 +308,19 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
     expect(warnings).toEqual([]);
   });
 
+  // PR #51 리뷰 4: mdv 가 아닌 울타리 안의 줄을 사례 이름, 예제 참조, 구역 경계로 읽었다
+  it.each([
+    ['사례 이름 줄', '### 가짜'],
+    ['예제 참조 줄', '- 01-flow 1'],
+    ['구역 제목 줄', '## 가짜'],
+  ])('다른 언어 울타리 안의 %s은 읽지 않는다', (_, line) => {
+    const { cases, warnings } = merge(
+      `### 점검\n\n${fence('box 첫')}\n\`\`\`text\n${line}\n\`\`\`\n\n${fence('box 둘')}`,
+    );
+    expect(cases).toEqual([{ name: '점검', steps: ['box 첫', 'box 둘'] }]);
+    expect(warnings).toEqual([]);
+  });
+
   it('md 본문에 백틱 세 개 울타리가 든 원문은 긴 울타리로 적으면 한 단계다', () => {
     const body = 'md\n  ```mdv\n  box 가\n  ```\n  끝';
     const { cases } = merge(`### 글\n\n\`\`\`\`mdv\n${body}\n\`\`\`\`\n\n- 01-flow 1\n`);
