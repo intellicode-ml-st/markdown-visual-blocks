@@ -64,7 +64,7 @@ describe('명령줄의 문서 변환', () => {
 
   it('숨긴 블록은 빠지고, 그리지 못한 블록은 코드 블록으로 남으며 경고가 나온다', () => {
     const out = convertMarkdown(
-      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow'),
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n$이름 = 김', 'config\nfill: lightyellow'),
       'md',
     );
     expect(out.markdown).not.toContain('define 카드');
@@ -91,7 +91,7 @@ describe('명령줄의 문서 변환', () => {
 
   it('이미지: 블록마다 그림 한 장이고, 문서의 정의와 설정이 적용된다', () => {
     const all = renderImages(
-      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow', 'box 가'),
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n$이름 = 김', 'config\nfill: lightyellow', 'box 가'),
     );
     expect(all.map((b) => [b.number, b.from, Boolean(b.svg)])).toEqual([
       [1, 3, false],

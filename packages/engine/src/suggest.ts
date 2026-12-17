@@ -64,7 +64,7 @@ export function referenceHints(
   };
 }
 
-/** 빠진 공백이나 잘못 쓴 구분자만 고쳐, 사용자가 적은 값을 그대로 보여 준다. */
+/** 빠지거나 잘못 쓴 구분자만 고쳐, 사용자가 적은 값을 그대로 보여 준다. */
 export function attributeHint(text: string, keys: Iterable<string>): string | undefined {
   if (text.length > 100) return;
   const match = /^([a-z][\w-]*)(\s*[:=]\s*|\s+)(\S.*)$/i.exec(text);

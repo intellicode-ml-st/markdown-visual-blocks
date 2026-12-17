@@ -20,7 +20,7 @@ const block = (id: string, source: string, startLine = 1, fragments = ''): Reuse
 });
 
 const DEFINE = 'define 양식\ncols\n  box $제목\n  md $내용';
-const USE = 'use 양식\n제목: 가\n내용: 나';
+const USE = 'use 양식\n$제목 = 가\n$내용 = 나';
 
 describe('결과 재사용 (단계 6의 완료 기준: 고치지 않은 블록은 엔진을 다시 부르지 않는다)', () => {
   it('같은 입력으로 다시 돌면 엔진을 부르지 않는다', () => {
@@ -156,9 +156,9 @@ describe('결과 재사용 (단계 6의 완료 기준: 고치지 않은 블록�
   });
 
   it('블록 안의 조각만 쓰는 블록은 독립 블록이다. 문서의 정의를 조각으로 쓰면 참조 블록이다', () => {
-    expect(usesReference('define 칸\n  box $글\n\nuse 칸\n  글: 가')).toBe(false);
-    expect(usesReference('use 칸\n  글: 가\ndefine 칸\n  box $글')).toBe(false);
-    expect(usesReference('cols\n  use 명함\n    이름: 김')).toBe(true);
+    expect(usesReference('define 칸\n  box $글\n\nuse 칸\n  $글 = 가')).toBe(false);
+    expect(usesReference('use 칸\n  $글 = 가\ndefine 칸\n  box $글')).toBe(false);
+    expect(usesReference('cols\n  use 명함\n    $이름 = 김')).toBe(true);
     expect(usesReference('define 틀\ndefine 칸\n  box 가\n\nuse 칸')).toBe(true);
   });
 
@@ -173,7 +173,7 @@ describe('결과 재사용 (단계 6의 완료 기준: 고치지 않은 블록�
 it('가이드가 그림과 슬롯, 연결선을 바꾸지 않고 정의와 사용 위치를 따로 옮긴다', () => {
   const doc = [
     block('d', 'define 카드\ncols\n  md $내용\n  box 끝', 5),
-    block('u', 'rows\n  use 카드 #a\n    내용: 테스트\n  box #b 끝\na -> b', 20),
+    block('u', 'rows\n  use 카드 #a\n    $내용 = 테스트\n  box #b 끝\n#a -> #b', 20),
   ];
   const plain = render({ blocks: doc, mode: 'embedded' }).blocks;
   const reuse = createReuse();

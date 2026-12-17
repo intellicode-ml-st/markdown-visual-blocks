@@ -44,7 +44,7 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
   });
 
   it('#이름과 함께 쓸 수 있다. 순서는 상관없다', () => {
-    const { parsed } = attrs('style s {fill: navy}\ncols\n  box #a .s 가\n  box .s #b 나\na -> b');
+    const { parsed } = attrs('style s {fill: navy}\ncols\n  box #a .s 가\n  box .s #b 나\n#a -> #b');
     const [a, b] = parsed.roots[0]!.children;
     expect([a!.name, a!.text, a!.attrs['fill']!.value]).toEqual(['a', '가', 'navy']);
     expect([b!.name, b!.text, b!.attrs['fill']!.value]).toEqual(['b', '나', 'navy']);
@@ -99,7 +99,7 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
         source: 'define 표\nstyle head {fill: navy}\ncols {each: head}\n  text $가\n  text $나',
         startLine: 1,
       },
-      { id: 'u', source: 'use 표\n가: 하나\n나: 둘', startLine: 10 },
+      { id: 'u', source: 'use 표\n$가 = 하나\n$나 = 둘', startLine: 10 },
     ];
     const [, use] = render({ blocks, mode: 'embedded', colors: 'fixed' }).blocks;
     expect(use!.warnings).toEqual([]);

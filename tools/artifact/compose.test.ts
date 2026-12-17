@@ -299,11 +299,11 @@ describe('예제 목록', () => {
 
   it('다른 블록의 정의를 쓰는 예제는 그 정의 블록과 함께 Markdown 문서로 연다', () => {
     const markdown =
-      '## 양식\n```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n제목: 주간\n```\n';
+      '## 양식\n```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n$제목 = 주간\n```\n';
     const [define, use] = examplesOf(markdown);
     expect(define?.source).toBe('define 회의록\nrows\n  box $제목');
     expect(use?.source).toBe(
-      '```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n제목: 주간\n```\n',
+      '```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n$제목 = 주간\n```\n',
     );
   });
 });

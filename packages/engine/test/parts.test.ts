@@ -15,7 +15,7 @@ const CARD = ['define 카드', '  box {fill: lightyellow}', '    text $제목', 
 describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () => {
   it('조각을 여러 번 쓰고 줄마다 값을 준다', () => {
     const block = draw(
-      `${CARD}cols\n  use 카드\n    제목: 로그인\n    설명: 계정 확인\n  use 카드\n    제목: 주문\n    설명: 재고 확인`,
+      `${CARD}cols\n  use 카드\n    $제목 = 로그인\n    $설명 = 계정 확인\n  use 카드\n    $제목 = 주문\n    $설명 = 재고 확인`,
     );
     expect(block.status).toBe('drawn');
     expect(block.codes).toEqual([]);
@@ -25,15 +25,18 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
   });
 
   it('첫 줄이 조각의 정의여도 그리는 블록이다. 단독 파일에서도 쓸 수 있다', () => {
-    const block = draw(`${CARD}use 카드\n  제목: 가\n  설명: 나`);
+    const block = draw(`${CARD}use 카드\n  $제목 = 가\n  $설명 = 나`);
     expect(block).toMatchObject({ status: 'drawn', codes: [] });
     // 첫 줄이 이 블록의 조각을 쓰는 줄이어도 사용 블록이 아니다
-    expect(draw(`use 카드\n  제목: 가\n  설명: 나\n${CARD}`)).toMatchObject({ status: 'drawn', codes: [] });
+    expect(draw(`use 카드\n  $제목 = 가\n  $설명 = 나\n${CARD}`)).toMatchObject({
+      status: 'drawn',
+      codes: [],
+    });
   });
 
   it('use 줄의 이름, 크기, 속성은 조각의 맨 위 오브젝트가 갖는다. 안쪽 이름은 바깥에서 가리킬 수 없다', () => {
     const block = draw(
-      'define 칸\n  box #안 $글\n\ncols\n  use 칸 #a @30% {fill: lightblue}\n    글: 가\n  use 칸 #b\n    글: 나\na -> b\n안 -> b',
+      'define 칸\n  box #안 $글\n\ncols\n  use 칸 #a @30% {fill: lightblue}\n    $글 = 가\n  use 칸 #b\n    $글 = 나\n#a -> #b\n#안 -> #b',
     );
     expect(block.codes).toEqual([['unknown-name', 10]]);
     expect(block.svg).toContain('fill="#d0e7f9"');
@@ -48,10 +51,10 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
   });
 
   it('값이 없는 자리는 블록의 값이 채운다. 그래도 없으면 경고하고, 쓰이지 않은 값도 알린다', () => {
-    const passed = draw(`${CARD}use 카드\n  제목: 가\n---\n설명: 블록의 값`);
+    const passed = draw(`${CARD}use 카드\n  $제목 = 가\n---\n$설명 = 블록의 값`);
     expect(passed.codes).toEqual([]);
     expect(passed.svg).toContain('>블록의 값</text>');
-    expect(draw(`${CARD}use 카드\n  제목: 가\n  없는것: 나`).codes).toEqual([
+    expect(draw(`${CARD}use 카드\n  $제목 = 가\n  $없는것 = 나`).codes).toEqual([
       ['missing-value', 4],
       ['unused-value', 7],
     ]);
@@ -59,7 +62,7 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
 
   it('여러 줄 값과 Markdown 자리도 채운다. 빈자리의 번호는 겹치지 않는다', () => {
     const source =
-      'define 칸\n  md $글\n\ncols\n  use 칸\n    글:\n      """\n      **가**\n      둘째\n      """\n  use 칸\n    글: 나';
+      'define 칸\n  md $글\n\ncols\n  use 칸\n    $글 =\n      """\n      **가**\n      둘째\n      """\n  use 칸\n    $글 = 나';
     const slots = findSlots(doc(source));
     expect(slots.map((s) => [s.slotId, s.source])).toEqual([
       ['b0:0', '**가**\n둘째'],
@@ -69,7 +72,7 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
 
   it('조각이 여러 오브젝트면 위아래로 묶는다. 조각 안에서 다른 조각을 쓰고 값을 넘길 수 있다', () => {
     const block = draw(
-      'define 줄\n  text $글\n\ndefine 묶음\n  use 줄\n    글: $머리\n  box $본문\n\nuse 묶음\n  머리: 위\n  본문: 아래',
+      'define 줄\n  text $글\n\ndefine 묶음\n  use 줄\n    $글 = $머리\n  box $본문\n\nuse 묶음\n  $머리 = 위\n  $본문 = 아래',
     );
     expect(block.codes).toEqual([]);
     expect(block.svg).toContain('>위</text>');
@@ -84,7 +87,7 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
     const cycle = draw('define 가\n  box 상자\n    use 나\n\ndefine 나\n  use 가\n\nuse 가');
     expect(cycle.status).toBe('drawn');
     expect(cycle.codes.map((c) => c[0])).toEqual(['part-cycle']);
-    expect(draw('define 칸\n  box #x 가\n  box #y 나\n  x -> y\n\nuse 칸').codes).toEqual([
+    expect(draw('define 칸\n  box #x 가\n  box #y 나\n  #x -> #y\n\nuse 칸').codes).toEqual([
       ['part-connection', 4],
     ]);
   });
@@ -106,7 +109,7 @@ describe('문서의 정의 블록을 조각으로 쓰기', () => {
     const [def, block] = drawAll(
       doc(
         'define 명함\ncols\n  circle $이름\n  box $소개',
-        'rows\n  use 명함\n    이름: 김\n    소개: 설계\n  use 명함\n    이름: 이\n    소개: 구현',
+        'rows\n  use 명함\n    $이름 = 김\n    $소개 = 설계\n  use 명함\n    $이름 = 이\n    $소개 = 구현',
       ),
     );
     expect(def!.status).toBe('drawn');
@@ -116,13 +119,13 @@ describe('문서의 정의 블록을 조각으로 쓰기', () => {
 
   it('정의 블록이 자신의 조각을 쓰면 그 조각도 함께 온다', () => {
     const [, block] = drawAll(
-      doc('define 틀\ndefine 칸\n  box $글\n\ncols\n  use 칸\n    글: 정의 안의 조각', 'use 틀'),
+      doc('define 틀\ndefine 칸\n  box $글\n\ncols\n  use 칸\n    $글 = 정의 안의 조각', 'use 틀'),
     );
     expect(block!.codes).toEqual([]);
     expect(block!.svg).toContain('>정의 안의 조각</text>');
   });
 
   it('단독 파일에는 문서가 없으므로 찾지 못한다', () => {
-    expect(draw('cols\n  use 명함\n    이름: 김').codes).toEqual([['unknown-part', 2]]);
+    expect(draw('cols\n  use 명함\n    $이름 = 김').codes).toEqual([['unknown-part', 2]]);
   });
 });

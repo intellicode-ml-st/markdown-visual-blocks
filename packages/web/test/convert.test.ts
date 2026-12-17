@@ -119,7 +119,7 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
     const page =
       `<h1>제목</h1>` +
       blockHtml('b2', 3, 'define 카드\nhide: yes\nbox $이름') +
-      blockHtml('b8', 9, 'use 카드\n이름: 김') +
+      blockHtml('b8', 9, 'use 카드\n$이름 = 김') +
       `<p>글</p>` +
       blockHtml('b13', 14, 'config\nfill: lightyellow') +
       blockHtml('b17', 18, 'box 가\n없는종류 나');

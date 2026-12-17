@@ -23,6 +23,9 @@ export interface SourceBlock {
 
 /** 원문에 적힌 값과 그 줄 번호 */
 export interface SourceValue {
+  /** 조각의 값이 바깥 자리 하나를 가리킬 때만 있다. */
+  reference?: string;
+  template?: TextPart[];
   value: string;
   line: number;
 }
@@ -50,7 +53,10 @@ export interface LayoutNode {
   children: LayoutNode[];
 }
 
+export type TextPart = string | { name: string; raw: string; line?: number; unbraced?: boolean };
+
 export interface AstNode {
+  template?: TextPart[];
   localName?: string;
   definitions?: string[];
   origin?: Location;

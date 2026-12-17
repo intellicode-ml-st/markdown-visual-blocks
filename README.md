@@ -23,12 +23,14 @@ cols
   round #w 구조를 적는다
   round #p 미리보기에서 본다
   round #e 이미지로 내보낸다
-w -> p
-p -> e
+#w -> #p
+#p -> #e
 ```
 ````
 
 ![위 블록이 그려진 모습](examples/images/overview.svg)
+
+연결 양쪽에는 `#이름`을 붙입니다. 양식의 값은 `$이름 = 지민`처럼 적고, 문장 안에서는 `text "안녕 $이름"`으로 씁니다. [문법 안내서](docs/guide/syntax.md)에서 표와 반복 예제도 볼 수 있습니다.
 
 ## 무엇이 좋아지나
 

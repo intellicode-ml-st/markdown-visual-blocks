@@ -1,4 +1,5 @@
-import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from './block-syntax';
+import { inspectBlock, isNoise, TEXT_FENCE } from './block-syntax';
+import { ASSIGNMENT, scanLine } from './display-text';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
@@ -58,7 +59,7 @@ export function completeSyntax(
     if (last && registry.get(last.head)?.children === 'body') continue;
     if (
       text === TEXT_FENCE ||
-      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && VALUE.exec(text)?.[2] === TEXT_FENCE)
+      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && ASSIGNMENT.exec(text)?.[2] === TEXT_FENCE)
     ) {
       fenced = true;
       continue;
@@ -76,13 +77,15 @@ export function completeSyntax(
   const parent = scope.at(-1)?.head;
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
+  const kind = line.split(/\s+/, 1)[0]!;
+  const { outside, inside } = scanLine(line, registry.get(kind), kind.length);
+  if (inside) return [];
   const size = /\s@([a-z]*)$/i.exec(line);
-  if (size && !line.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
-    const kind = line.split(/\s+/, 1)[0]!;
+  if (size && !outside.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
     if (registry.get(kind) || kind === 'use' || kind === 'repeat')
       return [{ label: 'auto', insert: 'auto', example: '@auto · 내용 크기', kind: 'value' }];
   }
-  const brace = line.lastIndexOf('{');
+  const brace = outside.lastIndexOf('{');
   const inline = brace >= 0;
   const head = inline ? line.split(/\s+/, 1)[0] : parent;
   const def = head ? registry.get(head) : undefined;
@@ -117,7 +120,7 @@ export function completeSyntax(
         for (const name of registry.names()) keyword(name, registry.get(name)!.helpExample);
         if (!single || parts.size) {
           keyword('use', 'use 카드');
-          keyword('repeat', 'repeat 카드\n  | 제목 |\n  | 안내 |');
+          keyword('repeat', 'repeat 카드\n  | $제목 |\n  | 안내 |');
         }
         if (!indent) keyword('define', 'define 카드\n  box $제목');
       }
