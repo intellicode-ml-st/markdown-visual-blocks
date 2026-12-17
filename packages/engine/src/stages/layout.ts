@@ -310,7 +310,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       request.explicitHeight ||
       (inherited.autoHeight && def.flow && amountOf(node.attrs, 'height')?.delta === false);
     if (owned === 'height' && node.size === 'auto') style.autoHeight = 'fit';
-    else if (inherited.autoHeight && !fixedHeight) style.autoHeight = inherited.autoHeight;
+    else if (inherited.autoHeight) style.autoHeight = fixedHeight ? 'fixed' : inherited.autoHeight;
     const req: CellRequest = { ...request };
     const make = (): PlacedNode => produce(node, def, req, style);
 
@@ -328,6 +328,12 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     if (height && !height.delta) req.height = height.value;
     if (!width?.delta && !height?.delta) return make();
 
+    // 자동 행의 가로 칸은 높이를 맞추기 전의 내용에서 증감한다. 이미 배정한 높이는 상한이다.
+    const heightLimit = height?.delta && sizesFromContent(style) ? (req.height ?? req.maxHeight) : undefined;
+    if (heightLimit !== undefined) {
+      req.height = undefined;
+      req.maxHeight = undefined;
+    }
     // 증감의 기준은 엔진이 이 오브젝트에 대해 계산한 값이다
     let placed = make();
     if (width?.delta && measuredWidth === undefined) {
@@ -339,6 +345,8 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     if (height?.delta) {
       if (measurement) measurement.beforeDelta = placed.box.height;
       req.height = applied(node.attrs, 'height', placed.box.height);
+      if (heightLimit !== undefined && style.overflow !== 'grow')
+        req.height = Math.min(req.height, heightLimit);
       placed = make();
     }
     return placed;
@@ -552,6 +560,10 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     }
   }
 
+  function sizesFromContent(style: Style): boolean {
+    return style.autoHeight === 'natural' || style.autoHeight === 'fit';
+  }
+
   function usesContentHeight(kid: AstNode): boolean {
     return kid.size === 'auto' || (!kid.size && !!amountOf(kid.attrs, 'height')?.delta);
   }
@@ -601,6 +613,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     line: number,
     style: Style,
     innerWidth: number,
+    minimumHeights?: number[],
   ): number[] {
     const fixed: (number | undefined)[] = [];
     const autos: { index: number; size: number; grow: boolean }[] = [];
@@ -608,7 +621,8 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     const measuredWidths = new Map<number, number>();
     kids.forEach((kid, i) => {
       // 자동 행 안에서는 비율을 역산할 때와 마찬가지로 내용 높이에 증감을 적용한다.
-      const byContent = axis === 'height' && style.autoHeight ? usesContentHeight(kid) : kid.size === 'auto';
+      const byContent =
+        axis === 'height' && sizesFromContent(style) ? usesContentHeight(kid) : kid.size === 'auto';
       if (byContent) {
         const needed = naturalSize(kid, defs[i]!, axis, innerWidth, style);
         if (needed !== undefined) {
@@ -693,8 +707,20 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         warn('auto-shrunk', line, axis);
       }
     }
-    const rest = shareCount - adjustedCount;
-    const share = rest > 0 ? Math.max(0, (available - fixedTotal - adjustedTotal) / rest) : 0;
+    let rest = shareCount - adjustedCount;
+    let space = Math.max(0, available - fixedTotal - adjustedTotal);
+    if (minimumHeights) {
+      // 이웃 열에 맞춰 늘어난 높이는 균등 분할한다. 긴 글자가 잘리는 칸부터 필요한 높이를 남긴다.
+      const flexible = kids.map((_, i) => i).filter((i) => fixed[i] === undefined);
+      for (const i of flexible.sort((a, b) => minimumHeights[b]! - minimumHeights[a]!)) {
+        const minimum = minimumHeights[i]!;
+        if (minimum <= space / rest) break;
+        fixed[i] = minimum;
+        space -= minimum;
+        rest--;
+      }
+    }
+    const share = rest > 0 ? space / rest : 0;
     return kids.map((_, i) => fixed[i] ?? share);
   }
 
@@ -812,7 +838,8 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         let item = first;
         const def = defs[i]!;
         // 자식을 놓는 영역은 칸의 높이를 채운다
-        if (def.flow && !def.shape && item.box.height < contentHeight - EPSILON) {
+        const adjusted = sizesFromContent(style) && amountOf(item.node.attrs, 'height')?.delta;
+        if (def.flow && !def.shape && !adjusted && item.box.height < contentHeight - EPSILON) {
           // 늘어난 높이로 다시 배치한다. 높이만 늘리면 안의 자식들이 위에 몰려 아래에 빈 띠가 남는다
           item = items[i] = build(
             kids[i]!,
@@ -834,25 +861,30 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     } else {
       // 높이가 정해진 자리에서만 높이를 비율로 나눌 수 있다 (syntax-spec 7절)
       let heights: (number | undefined)[];
+      let minimumHeights: number[] | undefined;
       let available = innerHeight === undefined ? undefined : Math.max(0, innerHeight - gaps);
-      if (style.autoHeight) {
+      if (sizesFromContent(style)) {
         const hasRatio = kids.some((kid) => kid.size && parseSize(kid.size)?.percent);
         if (hasRatio && available === undefined) {
           // 남는 몫을 받을 자식이 없어도 역산한 높이가 비율의 기준이다.
           available = proportionalHeight(kids, defs, innerWidth, style);
           contentHeight = available + gaps;
         } else if (!hasRatio && available !== undefined) {
-          // 증감 뒤에도 내용이 들어가면 원래 높이를 유지한다. 다시 균등 분할하면 긴 쪽이 잘린다.
+          // 직접 증감한 행은 원래 배치를 보존하고, 이웃 열에 맞춘 행은 남는 높이를 나눈다.
           const needed = kids.map(
             (kid, i) =>
               (kid.size ? parseSize(kid.size)?.value : undefined) ??
               naturalSize(kid, defs[i]!, 'height', innerWidth, style)!,
           );
-          if (sum(needed) <= available + EPSILON) available = undefined;
+          const total = sum(needed);
+          if (total <= available + EPSILON) {
+            if (total >= available - EPSILON || amountOf(attrs, 'height')?.delta) available = undefined;
+            else minimumHeights = needed;
+          }
         }
       }
       if (available !== undefined) {
-        heights = divide(kids, defs, available, 'height', line, style, innerWidth);
+        heights = divide(kids, defs, available, 'height', line, style, innerWidth, minimumHeights);
       } else {
         heights = kids.map((kid) => {
           const size = kid.size ? parseSize(kid.size) : undefined;
@@ -866,7 +898,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         // 자연 높이가 들어가면 높이를 강제하지 않는다. 중첩된 행의 서로 다른 높이를 유지한다.
         const height = heights[i];
         const measured = heightsByNode.get(kid)?.get(innerWidth);
-        const adjusted = style.autoHeight && measured?.beforeDelta !== undefined;
+        const adjusted = sizesFromContent(style) && measured?.beforeDelta !== undefined;
         const useNatural =
           (kid.size === 'auto' || (adjusted && !kid.size)) &&
           height !== undefined &&
@@ -893,7 +925,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       });
       contentHeight = Math.max(contentHeight, y - gap - pad.top);
       if (
-        style.autoHeight === 'natural' &&
+        (style.autoHeight === 'natural' || style.autoHeight === 'fixed') &&
         innerHeight !== undefined &&
         contentHeight > innerHeight + EPSILON
       )

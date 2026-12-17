@@ -164,8 +164,11 @@ export interface Style {
   overflow: Overflow;
   /** 자동 칸의 폭이 내용 폭인지, 고유 폭이 없어 나눠 받은 몫인지 구별한다. */
   autoWidth?: 'natural' | 'shared';
-  /** 고정 화면의 자동 행은 내용에 필요한 높이를 구한 뒤, 자리가 모자라면 안쪽까지 줄인다. */
-  autoHeight?: 'natural' | 'fit';
+  /**
+   * 자동 행은 내용 높이를 구한 뒤 자리가 모자라면 안쪽까지 줄인다.
+   * 안쪽에서 높이를 고정하면 나눈 몫에서 증감하되, 글자 한 줄은 계속 확보한다.
+   */
+  autoHeight?: 'natural' | 'fit' | 'fixed';
   /** 자식들 사이에 긋는 경계선. 안쪽의 영역들도 물려받는다 */
   divider: Border;
   /** 이 오브젝트의 안쪽 여백 */

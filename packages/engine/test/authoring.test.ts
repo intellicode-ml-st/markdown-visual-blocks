@@ -601,6 +601,117 @@ describe.each(['embedded', 'standalone'] as const)('자동 영역 안의 증감 
   const screen = (rows: string, last = 50) =>
     show(`ratio: 16:9\nrows {gap: 0}\n  ${rows}\n  box 끝 @${last}`);
 
+  it.each([350, 360])('가로 분할을 다시 배치해도 높이를 한 번만 늘린다 (끝 @%i)', (last) => {
+    const cols = (attr: string) =>
+      screen(
+        `cols @auto${attr}
+    box A {height: +20}
+    box B @50`,
+        last,
+      );
+    const original = cols('');
+    const zero = cols(' {height: +0}');
+    for (const b of [original, zero]) {
+      const row = b.layout![0]!.children[0]!;
+      expect(row.frame.height).toBeCloseTo(last === 350 ? 63.6 : 58);
+      expect(row.children[0]!.box.height).toBeCloseTo(row.frame.height);
+      expect(b.height).toBe(450);
+      expect(b.warnings.map((w) => w.code)).toEqual(last === 350 ? [] : ['auto-shrunk']);
+    }
+    expect(zero.svg).toBe(original.svg);
+  });
+
+  it.each(['+20', '-10'])('행을 늘려도 가로 칸의 높이는 내용에서 증감한다 (%s)', (delta) => {
+    const b = screen(`cols @auto {height: +30}
+    box A {height: ${delta}}
+    rows {arrange: split, height: ${delta}}
+      box B
+    box C @50`);
+    const row = b.layout![0]!.children[0]!;
+    expect(row.frame.height).toBeCloseTo(43.6 + Math.max(0, Number(delta)) + 30);
+    expect(row.children[0]!.box.height).toBeCloseTo(43.6 + Number(delta));
+    expect(row.children[1]!.box.height).toBeCloseTo(43.6 + Number(delta));
+    expect(b.warnings).toEqual([]);
+  });
+
+  it.each(['', ' @50'])('이웃에 맞춰 늘어난 열은 남은 높이를 나눈다 (첫 칸%s)', (first) => {
+    const cols = (size: string) =>
+      screen(`cols ${size}
+    rows
+      box 가
+      box 나
+      box 다
+    rows {arrange: split}
+      box 하나${first} {fill: lightblue}
+      box 둘 {fill: lightyellow}`);
+    const b = cols('@auto');
+    const right = b.layout![0]!.children[0]!.children[1]!;
+    expect(right.box.height).toBeCloseTo(130.8);
+    expect(right.children.map((child) => child.box.height)).toEqual([
+      expect.closeTo(first ? 50 : 65.4),
+      expect.closeTo(first ? 80.8 : 65.4),
+    ]);
+    expect(b.svg).toBe(cols('@130.8').svg);
+    expect(b.warnings).toEqual([]);
+  });
+
+  it.each(['rows @100', 'rows {height: 100}'])(
+    '자동 행 안의 고정 높이가 부족해도 두 줄이 겹치지 않는다 (%s)',
+    (group) => {
+      for (const title of [100, 90]) {
+        const b = screen(`rows @auto
+    ${group}
+      box 제목 @${title}
+      box 첫째
+      box 둘째`);
+        const [, first, second] = b.layout![0]!.children[0]!.children[0]!.children;
+        expect(first!.box.height).toBeCloseTo(19.6);
+        expect(second!.box.y - first!.box.y).toBeCloseTo(19.6);
+        expect(b.warnings.map((w) => [w.code, w.line])).toEqual([['sizes-exceed', 4]]);
+      }
+    },
+  );
+
+  it('자동 폭 안의 고정 묶음에서도 Markdown 폭을 줄여 옆 칸을 남긴다', () => {
+    const b = show(`cols {gap: 0}
+  cols @auto
+    cols @300
+      md 본문 {width: +100}
+      box 옆 @50
+  box 끝 @50`);
+    const group = b.layout![0]!.children[0]!.children[0]!;
+    expect(group.children.map((child) => child.frame.width)).toEqual([250, 50]);
+    expect(b.warnings.filter((w) => w.code === 'auto-shrunk').map((w) => w.line)).toEqual([3]);
+  });
+
+  it('이웃 열의 높이를 나눌 때 긴 쪽의 마지막 줄을 남긴다', () => {
+    const b = screen(`cols @auto
+    rows
+      box 가
+      box 나
+      box 다
+      box 라
+    rows {arrange: split}
+      box 가나다라마바사 {width: 60}
+      box 둘`);
+    const right = b.layout![0]!.children[0]!.children[1]!;
+    const [first, second] = right.children;
+    expect(b.svg).not.toContain('…');
+    expect(first!.box.height + second!.box.height).toBeCloseTo(right.box.height);
+    expect(b.warnings).toEqual([]);
+  });
+
+  it('글자 한 줄을 확보해도 안쪽에 직접 적은 높이는 그대로 둔다', () => {
+    const b = screen(`rows @auto
+    rows @100
+      box 제목 @90
+      box 첫째 @5
+      box 둘째 {height: 5}`);
+    const group = b.layout![0]!.children[0]!.children[0]!;
+    expect(group.children.map((item) => item.box.height)).toEqual([90, 5, 5]);
+    expect(b.warnings).toEqual([]);
+  });
+
   it.each(['@auto', '@50'])('남는 높이를 쓸 칸이 없어도 40퍼센트의 기준을 유지한다 (%s)', (size) => {
     for (const delta of [0, 20]) {
       const b = screen(`rows @auto {height: +${delta}}
