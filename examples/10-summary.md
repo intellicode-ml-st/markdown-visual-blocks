@@ -46,10 +46,10 @@ rows {gap: 14}
       text 주 1회
       text 주 2회
       text .ok 달성 @16%
-web -> api
-app -> api
-api -> db : 저장
-api -> mq : 알림
+#web -> #api
+#app -> #api
+#api -> #db : 저장
+#api -> #mq : 알림
 ```
 
 그려진 모습:

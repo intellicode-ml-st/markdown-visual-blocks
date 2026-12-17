@@ -1,3 +1,5 @@
+import { ASSIGNMENT, PLACEHOLDER, readText } from '../display-text';
+import { STYLE_USE } from '../block-syntax';
 import { splitRow } from '../pipe-row';
 /**
  * 표. 스스로 그리지 않는 편의 표기다. 한 줄에 한 행을 적은 본문을 rows, cols, text 로 푼다.
@@ -6,7 +8,7 @@ import { splitRow } from '../pipe-row';
  *   table {head: 1, widths: 30% * *}
  *     | 항목   | 목표  | 현재 |
  *     | $그림  | <     | 0.4s |      <: 왼쪽 칸과 합침, ^: 위 칸과 합침
- *     그림: image ./a.png            칸의 내용이 $이름 이고 아래에 "이름: 오브젝트" 가 있으면 그 오브젝트를 넣는다
+ *     $그림 = image ./a.png            칸의 내용이 $이름 이고 아래에 "$이름 = 오브젝트" 가 있으면 그 오브젝트를 넣는다
  *
  * 합친 칸은 rows 와 cols 를 번갈아 중첩해 만든다. 그렇게 나눌 수 없는 모양은 합치기를 무시하고 알린다.
  */
@@ -24,9 +26,6 @@ interface Cell {
   line: number;
 }
 
-const DEFINITION = /^([^\s:|][^:|]*?)\s*:\s*(.*)$/;
-const PLACEHOLDER = /^\$(\S+)$/;
-const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
 /** 칸에 넣은 오브젝트의 기본 여백 */
 const CELL_PADDING = '8 12';
 /** 표가 스스로 쓰는 속성. 나머지는 바깥 틀에 넘긴다 */
@@ -63,14 +62,14 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
       rowLines.push({ cells: splitRow(text), line });
       return;
     }
-    const definition = DEFINITION.exec(text);
+    const definition = ASSIGNMENT.exec(text);
     if (definition && indent === 0) {
       open = { source: [definition[2]!], line, used: false };
       baseIndent = 0;
-      definitions.set(definition[1]!.replace(/^\$/, ''), open);
+      definitions.set(definition[1]!, open);
       return;
     }
-    ctx.warn('unknown-line', line, text.split(/\s/)[0] ?? '');
+    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text);
   });
 
   if (rowLines.length === 0) {
@@ -198,6 +197,7 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
       ctx.useStyle(made, use[1]!);
       made.text = made.text.slice(use[0].length).trim();
     }
+    Object.assign(made, readText(made.text, cell.line, ctx.warn));
     const align = aligns[cell.c0] ?? attr('align')?.value;
     if (align) made.attrs['align'] = at(align, (attr('aligns') ?? attr('align'))!.line);
     const padding = attr('padding');

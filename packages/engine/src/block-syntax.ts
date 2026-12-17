@@ -2,7 +2,7 @@ import type { KindRegistry } from './kinds/registry';
 import type { BlockRole } from './model';
 
 export const TEXT_FENCE = '"""';
-export const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
+
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
 
 interface SourceLine {
@@ -47,4 +47,18 @@ export function inspectBlock(lines: SourceLine[], registry: KindRegistry, fragme
     }
   }
   return { start, meaningful, parts, role, name };
+}
+
+export const CONNECTION =
+  /^#([^\s#<>:{}-][^\s#<>:{}]*?)\s*(<->|->|--)\s*#([^\s#<>:{}-][^\s#<>:{}]*)(?:\s+\{([^{}]*)\})?(?:\s*:\s*(.*))?$/;
+export const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
+
+export function leadingStyles(source: string) {
+  const names: string[] = [];
+  let rest = source;
+  for (let match = STYLE_USE.exec(rest); match; match = STYLE_USE.exec(rest)) {
+    names.push(match[1]!);
+    rest = rest.slice(match[0].length);
+  }
+  return { names, rest };
 }

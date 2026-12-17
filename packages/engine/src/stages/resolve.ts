@@ -4,14 +4,13 @@
  * 문서 설정 블록(config)의 값은 다른 블록의 기본으로 깐다.
  */
 import { parseAmounts } from '../attrs';
+import { joinText } from '../display-text';
 import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
-import type { AstNode, Location, ParsedBlock, SourceValue } from '../model';
+import type { AstNode, Location, ParsedBlock, SourceValue, TextPart } from '../model';
 import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
 import { closest, referenceBudget, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
-
-const PLACEHOLDER = /^\$(\S+)$/;
 
 /** 조각을 쓰는 줄의 종류 이름. 해석 단계가 만들고 여기서 조각으로 바꾼다 */
 const USE_KIND = 'use';
@@ -28,29 +27,42 @@ function clone(node: AstNode): AstNode {
   return copy;
 }
 
-/** 오브젝트의 내용이 $이름 하나면 값으로 바꾼다. 값이 없으면 이름을 돌려준다 */
+// 참조 하나를 한 단계만 채운다. 받은 문자열은 다시 식으로 읽지 않는다.
+function fillText(
+  parts: TextPart[],
+  values: Record<string, SourceValue>,
+  used: Set<string>,
+  missing?: (name: string, line?: number) => void,
+  body = false,
+): TextPart[] {
+  return parts.map((part) => {
+    if (typeof part === 'string') return part;
+    const entry = own(values, part.name);
+    if (!entry) {
+      missing?.(part.name, part.line);
+      return part;
+    }
+    used.add(part.name);
+    if (entry.reference) return { name: entry.reference, raw: entry.value, line: entry.line };
+    return body
+      ? entry.value
+      : entry.value
+          .split('\n')
+          .map((s) => s.trim())
+          .join('\n');
+  });
+}
+
 function substitute(
   node: AstNode,
   values: Record<string, SourceValue>,
-  registry: KindRegistry,
   used: Set<string>,
-  valueLines?: Map<AstNode, number>,
-): string | undefined {
-  const isBody = registry.get(node.kind)?.children === 'body';
-  const match = PLACEHOLDER.exec((isBody ? (node.body ?? '') : node.text).trim());
-  if (!match) return undefined;
-  const name = match[1]!;
-  const value = own(values, name);
-  if (!value) return name;
-  used.add(name);
-  valueLines?.set(node, value.line);
-  if (isBody) node.body = value.value;
-  else
-    node.text = value.value
-      .split('\n')
-      .map((line) => line.trim())
-      .join('\n');
-  return undefined;
+  missing?: (name: string, line?: number) => void,
+): void {
+  if (!node.template) return;
+  node.template = fillText(node.template, values, used, missing, node.body !== undefined);
+  if (node.body !== undefined) node.body = joinText(node.template);
+  else node.text = joinText(node.template);
 }
 
 export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBlock[] {
@@ -121,8 +133,6 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     };
 
     const depends = new Set<string>();
-    // 정의 위치는 가이드에 남기고, 대입한 값의 참조 오류는 값을 적은 줄에 알린다.
-    const valueLines = new Map<AstNode, number>();
     const isUse = (node: AstNode): boolean => node.kind === USE_KIND && !registry.get(USE_KIND);
     // 문서 정의를 펼치면 보이는 조각 목록이 달라진다. 최초 오류에서만 후보를 모은다.
     const budget = referenceBudget();
@@ -184,18 +194,19 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
         const values = node.values ?? {};
         const fillPart = (inner: AstNode): void => {
           if (isUse(inner)) {
-            // 조각 안에서 다른 조각을 쓸 때 "이름: $이름" 으로 값을 넘길 수 있다
+            // 조각 안의 $이름 = $담당자는 현재 조각에 주어진 값만 한 번 넘긴다.
             for (const entry of Object.values(inner.values ?? {})) {
-              const pass = PLACEHOLDER.exec(entry.value.trim());
-              const given = pass ? values[pass[1]!] : undefined;
-              if (pass && given) {
-                used.add(pass[1]!);
+              if (!entry.reference) continue;
+              const given = own(values, entry.reference);
+              if (given) {
+                used.add(entry.reference);
                 entry.value = given.value;
                 entry.line = given.line;
+                entry.reference = given.reference;
               }
             }
           } else {
-            substitute(inner, values, registry, used, valueLines);
+            substitute(inner, values, used);
           }
           // 조각 안쪽의 이름은 바깥에서 가리킬 수 없다. 여러 번 쓰여도 겹치지 않게 지운다
           if (inner.name) inner.localName = inner.name;
@@ -339,13 +350,26 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     // $이름 자리에 값을 채운다
     const used = new Set<string>();
     const fill = (node: AstNode): void => {
-      const missing = substitute(node, block.values, registry, used);
-      // 값이 없으면 이름을 그대로 보이고 경고한다
-      if (missing !== undefined)
-        warn('missing-value', definition ? block.line : (valueLines.get(node) ?? node.line), missing);
+      substitute(node, block.values, used, (name, line) =>
+        warn('missing-value', definition ? block.line : (line ?? node.line), name),
+      );
       node.children.forEach(fill);
     };
     roots.forEach(fill);
+    connections = connections.map((conn) => {
+      if (!conn.template) return conn;
+      const parts = fillText(conn.template, block.values, used, (name) =>
+        warn('missing-value', definition ? block.line : conn.line, name),
+      );
+      return { ...conn, label: joinText(parts) };
+    });
+    const title = attrs['title'];
+    if (title?.template) {
+      const parts = fillText(title.template, block.values, used, (name) =>
+        warn('missing-value', definition ? block.line : title.line, name),
+      );
+      attrs = { ...attrs, title: { ...title, value: joinText(parts) } };
+    }
     for (const [name, value] of Object.entries(block.values)) {
       if (!used.has(name)) warn('unused-value', value.line, name);
     }

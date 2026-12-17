@@ -26,7 +26,7 @@ const blocksWith = (bad: string) => [
   { id: 'a', source: 'box 정상', startLine: 1 },
   { id: 'bad', source: bad, startLine: 10 },
   { id: 'd', source: 'define 양식\nbox $이름', startLine: 20 },
-  { id: 'u', source: 'use 양식\n이름: 김', startLine: 30 },
+  { id: 'u', source: 'use 양식\n$이름 = 김', startLine: 30 },
 ];
 
 describe('한 블록의 내부 오류가 다른 블록을 막지 않는다', () => {

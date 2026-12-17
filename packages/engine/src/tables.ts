@@ -74,6 +74,8 @@ export const ALIGNS = ['left', 'center', 'right'] as const;
 export const OVERFLOWS = ['clip', 'grow'] as const;
 export const ARRANGES = ['pack', 'split'] as const;
 export const WEIGHTS = ['normal', 'bold'] as const;
+export const LINE_KEYS = ['stroke', 'border'];
+export const LABEL_KEYS = ['color', 'font-size', 'font-weight'];
 export const BORDERS = ['solid', 'dashed', 'dotted', 'none'] as const;
 /** 어느 오브젝트에나 적을 수 있는 속성 */
 export const COMMON_ATTRS = new Set([
@@ -149,7 +151,7 @@ export const MESSAGES = {
   'too-deep': (arg: string) => `도형의 중첩이 허용 깊이(${arg}단계)를 초과함.`,
   'duplicate-name': (arg: string) => `이름 "${arg}" 중복. 연결선은 먼저 정의된 오브젝트를 가리킴.`,
   'missing-ref-name': (arg: string) => `"${arg}" 뒤에 이름이 없음.`,
-  'bad-value-line': (arg: string) => `값 형식 오류: "${arg}". "이름: 값" 형식이어야 함.`,
+  'bad-value-line': (arg: string) => `값 형식 오류: "${arg}". "$이름 = 값" 형식이어야 함.`,
   'connection-indent': () => '연결 줄에 들여쓰기가 있음. 연결 줄은 들여쓰지 않음.',
   'bad-value': (arg: string) => `속성 값 오류: "${arg}". 기본값을 적용함.`,
   'negative-size': (arg: string) => `"${arg}"의 계산 결과가 0 미만임. 0을 적용함.`,
@@ -184,12 +186,17 @@ export const MESSAGES = {
   'part-connection': () => '조각 안의 연결 줄은 지원하지 않음. 연결은 블록 맨 바깥에 적어야 함.',
   'table-ragged': (arg: string) => `표의 행마다 칸 수가 다름 (${arg}). 모자란 칸을 비움.`,
   'table-merge': (arg: string) => `칸을 합칠 수 없음: ${arg}. 합치기를 무시함.`,
-  'repeat-header': () => 'repeat의 첫 행에 중복과 빈칸 없이 열 이름을 적어야 함. 이 묶음을 건너뜀.',
+  'repeat-header': () => 'repeat의 첫 행에 중복과 빈칸 없이 $변수, # 또는 .을 적어야 함. 이 묶음을 건너뜀.',
+  'quote-text': () => '기호나 변수가 섞인 글 전체를 큰따옴표로 감싸세요. 예) "안녕 $이름"',
+  'bad-escape': () => '알 수 없는 이스케이프입니다. \\" 또는 \\$ 또는 \\\\를 쓰세요.',
+  'bad-variable': () => '변수 이름은 문자나 밑줄로 시작합니다. 달러 기호는 \\$로 적으세요.',
+  'bad-connection': () => '양쪽 이름에 #을 붙이고 선 스타일은 맨 앞에 쓰세요. 예) .선 #시작 -> #끝',
+  'repeat-style': (arg: string) => `스타일 "${arg}" 앞에 점을 붙이세요. 예) .강조`,
   'repeat-empty': () => 'repeat에 값 행이 없음.',
   'repeat-columns': (arg: string) => `repeat의 칸 수가 다름 (${arg}). 이 행을 건너뜀.`,
   'repeat-name': (arg: string) =>
     arg
-      ? `연결 이름 "${arg}"을 사용할 수 없음. # 열에는 이름만 적어야 함.`
+      ? `연결 이름 "${arg}"을 사용할 수 없음. # 열에는 #이름을 적어야 함.`
       : 'repeat 줄에는 공통 이름을 붙일 수 없음. # 열에 행마다 이름을 적어야 함.',
   'table-empty': () => '표에 행이 없음.',
   'duplicate-config': () => '설정 블록 중복. 먼저 적은 설정 블록을 적용함.',
@@ -251,6 +258,11 @@ export const MESSAGE_NUMBERS: Record<MessageCode, number> = {
   'repeat-columns': 2015,
   'repeat-name': 2016,
   'bad-config-line': 1011,
+  'quote-text': 1012,
+  'bad-escape': 1013,
+  'bad-variable': 1014,
+  'bad-connection': 1015,
+  'repeat-style': 2017,
   'image-not-found': 5005,
   'image-remote': 5006,
   'image-standalone': 5001,
@@ -265,7 +277,8 @@ export const HELP_SUMMARY = [
   '줄의 종류',
   '  종류 #이름 .스타일 내용 @크기 {속성}    오브젝트 (종류만 필수)',
   '  키: 값                                  속성 (들여쓰면 위 오브젝트의, 아니면 블록의)',
-  '  a -> b : 라벨    a -- b    a <-> b      연결 (#이름끼리. 들여쓰지 않음)',
+  '  .선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}',
+  '  #a -> #b : 라벨   #a -- #b   #a <-> #b      연결 (#이름끼리. 들여쓰지 않음)',
   '',
   '놓기      rows(위아래)  cols(좌우)   들여쓴 줄은 위 오브젝트의 자식',
   '          자식이 모두 도형이면 모으고, md/image 나 @크기가 있으면 칸으로 나눔',
@@ -278,9 +291,10 @@ export const HELP_SUMMARY = [
   '          fill stroke border color divider      색: 이름 또는 #rrggbb',
   '블록      title  ratio(16:9)  background',
   '스타일    style 이름 {속성}   →   종류 .이름 내용   /   부모에 each: 이름',
-  '양식      $이름 자리 + --- 아래 "이름: 값"   /   define 이름, use 이름',
-  '조각      define 이름 아래에 들여써서 정의   →   use 이름 아래에 들여쓴 "이름: 값"',
-  '반복      repeat 이름 .스타일 @크기 아래에 | # | . | 값이름 | 과 자료 행 (이름과 스타일 열은 선택)',
+  '문장      text "안녕 $이름"   text "${이름}입니다"   글자로 표시할 기호는 \\" 또는 \\$ 또는 \\\\',
+  '양식      $이름 자리 + --- 아래 "$이름 = 값"   /   define 이름, use 이름',
+  '조각      define 이름 아래에 들여써서 정의   →   use 이름 아래에 들여쓴 "$이름 = 값"',
+  '반복      repeat 이름 .스타일 @크기 아래에 | # | . | $값이름 | 과 자료 행 (이름과 스타일 열은 선택)',
   '가이드    가이드를 켜고 칸을 가리키면 포인터 옆에 #이름과 조각 이름 표시. 클릭해 고정하고 Esc로 해제',
   '설정      config 블록: 문서 전체의 기본 속성과 스타일',
 ].join('\n');

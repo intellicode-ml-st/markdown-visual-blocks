@@ -375,7 +375,11 @@ it.each([
     });
     const path = './table-' + [first, shared, next].join('-') + '.png';
     const table = (root: HTMLElement) => {
-      const el = block(root, 'table\n  | 그림 | $그림 |\n  그림: image ' + path, '<img src="' + path + '">');
+      const el = block(
+        root,
+        'table\n  | 그림 | $그림 |\n  $그림 = image ' + path,
+        '<img src="' + path + '">',
+      );
       el.querySelector<HTMLElement>('[data-mdv-slot]')!.dataset.mdvKind = 'image';
       return el;
     };

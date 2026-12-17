@@ -23,6 +23,9 @@ export interface SourceBlock {
 
 /** 원문에 적힌 값과 그 줄 번호 */
 export interface SourceValue {
+  /** 조각의 값이 바깥 자리 하나를 가리킬 때만 있다. */
+  reference?: string;
+  template?: TextPart[];
   value: string;
   line: number;
 }
@@ -50,7 +53,10 @@ export interface LayoutNode {
   children: LayoutNode[];
 }
 
+export type TextPart = string | { name: string; raw: string; line?: number };
+
 export interface AstNode {
+  template?: TextPart[];
   localName?: string;
   definitions?: string[];
   origin?: Location;
@@ -84,6 +90,9 @@ export interface Connection {
   to: string;
   kind: ConnectionKind;
   label?: string;
+  template?: TextPart[];
+  lineAttrs?: Record<string, SourceValue>;
+  labelAttrs?: Record<string, SourceValue>;
   line: number;
 }
 
@@ -242,7 +251,16 @@ export interface ConnectorLine {
   from: Point;
   to: Point;
   kind: ConnectionKind;
-  label?: { text: string; at: Point; anchor: 'start' | 'middle' };
+  stroke?: string;
+  border?: Border;
+  label?: {
+    fontSize: number;
+    color?: string;
+    bold: boolean;
+    text: string;
+    at: Point;
+    anchor: 'start' | 'middle';
+  };
 }
 
 /** 블록 위쪽 가운데의 제목 */

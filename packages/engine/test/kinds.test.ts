@@ -71,7 +71,7 @@ describe('종류마다 예제가 그려진다 (ADR-005)', () => {
   });
 
   it('마름모와 타원의 연결선은 가장자리에서 시작한다', () => {
-    const { named } = lay('cols\n  diamond #d 가나다\n  circle #c 라마바\nd -> c');
+    const { named } = lay('cols\n  diamond #d 가나다\n  circle #c 라마바\n#d -> #c');
     const d = named('d').box;
     const def = registry.get('diamond')!;
     const point = def.anchor(d, { x: d.x + d.width * 5, y: d.y + d.height / 2 });
@@ -157,14 +157,14 @@ describe('연결선과 제목', () => {
   const pair = 'cols\n  box #a 가\n  box #b 나\n';
 
   it('-- 는 화살촉이 없고 <-> 는 양쪽에 있다', () => {
-    expect(draw(pair + 'a -- b').svg).not.toContain('<polygon');
-    expect(draw(pair + 'a -> b').svg.match(/<polygon/g)!.length).toBe(1);
-    expect(draw(pair + 'a <-> b').svg.match(/<polygon/g)!.length).toBe(2);
+    expect(draw(pair + '#a -- #b').svg).not.toContain('<polygon');
+    expect(draw(pair + '#a -> #b').svg.match(/<polygon/g)!.length).toBe(1);
+    expect(draw(pair + '#a <-> #b').svg.match(/<polygon/g)!.length).toBe(2);
   });
 
   it('라벨은 선의 가운데 위에 놓인다', () => {
     const { named } = lay(pair);
-    const svg = draw(pair + 'a -> b : 저장').svg;
+    const svg = draw(pair + '#a -> #b : 저장').svg;
     const match = /<text x="([\d.]+)" y="([\d.]+)" text-anchor="middle"[^>]*>저장<\/text>/.exec(svg)!;
     const a = named('a').box;
     const b = named('b').box;

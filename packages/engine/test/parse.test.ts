@@ -153,7 +153,7 @@ describe('여러 줄 글자 (syntax-spec 5절)', () => {
 
 describe('연결 줄 (syntax-spec 9절)', () => {
   it('세 가지 연결기호와 라벨을 읽는다', () => {
-    const block = p(['box #a 가', 'box #b 나', 'a -> b', 'a -- b', 'a <-> b : 저장']);
+    const block = p(['box #a 가', 'box #b 나', '#a -> #b', '#a -- #b', '#a <-> #b : 저장']);
     expect(block.warnings).toEqual([]);
     expect(block.connections).toEqual([
       { from: 'a', to: 'b', kind: '->', line: 3 },
@@ -163,7 +163,7 @@ describe('연결 줄 (syntax-spec 9절)', () => {
   });
 
   it('한글 이름과 붙여 쓴 연결기호도 읽는다', () => {
-    const block = p(['box #요청 가', 'box #처리 나', '요청->처리', '#요청 -> #처리']);
+    const block = p(['box #요청 가', 'box #처리 나', '#요청->#처리', '#요청 -> #처리']);
     expect(block.connections.map((c) => [c.from, c.to])).toEqual([
       ['요청', '처리'],
       ['요청', '처리'],
@@ -171,7 +171,7 @@ describe('연결 줄 (syntax-spec 9절)', () => {
   });
 
   it('들여쓴 연결 줄은 경고하되 연결은 살린다', () => {
-    const block = p(['cols', '  box #a 가', '  box #b 나', '  a -> b']);
+    const block = p(['cols', '  box #a 가', '  box #b 나', '  #a -> #b']);
     expect(codes(block)).toEqual([['connection-indent', 4]]);
     expect(block.connections).toHaveLength(1);
   });
@@ -183,8 +183,8 @@ describe('연결 줄 (syntax-spec 9절)', () => {
 });
 
 describe('값 구역과 블록의 역할 (syntax-spec 10~11절)', () => {
-  it('--- 아래는 이름: 값 줄이다', () => {
-    const block = p(['cols', '  box $제목', '---', '제목: 주간 회의', '참석자: 김, 이, 박']);
+  it('--- 아래는 $이름 = 값 줄이다', () => {
+    const block = p(['cols', '  box $제목', '---', '$제목 = 주간 회의', '$참석자 = 김, 이, 박']);
     expect(block.warnings).toEqual([]);
     expect(block.roots[0]!.children[0]).toMatchObject({ text: '$제목' });
     expect(block.values).toEqual({
@@ -197,12 +197,12 @@ describe('값 구역과 블록의 역할 (syntax-spec 10~11절)', () => {
     const block = p([
       'md $본문',
       '---',
-      '본문:',
+      '$본문 =',
       `  ${FENCE}`,
       '  ## 제목',
       '    들여쓴 줄',
       `  ${FENCE}`,
-      '끝: 값',
+      '$끝 = 값',
     ]);
     expect(block.warnings).toEqual([]);
     expect(block.values['본문']).toEqual({ value: '## 제목\n  들여쓴 줄', line: 3 });
@@ -210,7 +210,7 @@ describe('값 구역과 블록의 역할 (syntax-spec 10~11절)', () => {
   });
 
   it('값 줄이 아닌 줄은 경고하고 다음 줄을 계속 읽는다', () => {
-    const block = p(['box $a', '---', '이건 값이 아님', 'a: 값']);
+    const block = p(['box $a', '---', '이건 값이 아님', '$a = 값']);
     expect(codes(block)).toEqual([['bad-value-line', 3]]);
     expect(block.values['a']).toEqual({ value: '값', line: 4 });
   });
@@ -222,7 +222,7 @@ describe('값 구역과 블록의 역할 (syntax-spec 10~11절)', () => {
   });
 
   it('use 는 이름을 갖고 그 아래를 값으로 읽는다', () => {
-    const block = p(['use 회의록', '제목: 주간 회의']);
+    const block = p(['use 회의록', '$제목 = 주간 회의']);
     expect(block).toMatchObject({ role: 'use', refName: '회의록' });
     expect(block.roots).toEqual([]);
     expect(block.values['제목']).toEqual({ value: '주간 회의', line: 2 });
@@ -261,7 +261,7 @@ describe('오류 뒤에도 계속 해석한다 (ADR-012)', () => {
         '  box #a 가 @x',
         '  box #a 나 {fill red}',
         'a => b',
-        'a -> a',
+        '#a -> #a',
       ],
       100,
     );
@@ -284,9 +284,24 @@ describe('fuzz: 어떤 입력에도 무너지지 않는다 (R004)', () => {
     { weight: 4, arbitrary: fc.constantFrom('#a', '#b', '#', '@30%', '@', '@x', '$값', 'a', 'b', '가나') },
     {
       weight: 4,
-      arbitrary: fc.constantFrom('->', '--', '<->', ':', '{', '}', '{fill: red}', ',', FENCE, '---', '//'),
+      arbitrary: fc.constantFrom(
+        '->',
+        '--',
+        '<->',
+        ':',
+        '{',
+        '}',
+        '{fill: red}',
+        ',',
+        '"',
+        '"안녕 $값"',
+        '$값 = 1',
+        FENCE,
+        '---',
+        '//',
+      ),
     },
-    { weight: 2, arbitrary: fc.constantFrom('fill: red', 'width: +20', 'a -> b : 라벨', 'key:') },
+    { weight: 2, arbitrary: fc.constantFrom('fill: red', 'width: +20', '#a -> #b : 라벨', 'key:') },
     { weight: 2, arbitrary: fc.string({ maxLength: 6 }) },
   );
   const line = fc
