@@ -2,7 +2,7 @@
 // @vitest-environment-options {"url": "https://example.test/"}
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app.ts';
-import { type PageParts, THEME_SCRIPT, composePage } from './compose.mts';
+import { type PageParts, THEME_SCRIPT, composePage, examplesOf } from './compose.mts';
 import type { HeroCase } from './intro.mts';
 import { IDS, PAGES, STORE_KEY } from './ids.mts';
 
@@ -168,6 +168,38 @@ describe('그리기', () => {
     expect(visible()).toEqual(['playground']);
     go('syntax');
     expect($('syntax').querySelectorAll('.try')).toHaveLength(1);
+  });
+});
+
+describe('양식 예제', () => {
+  const DEFINE = 'define 회의록\nrows\n  box $제목';
+  const USE = 'use 회의록\n제목: 주간';
+  const MARKDOWN = `## 양식\n\`\`\`mdv\n${DEFINE}\n\`\`\`\n\n\`\`\`mdv\n${USE}\n\`\`\`\n`;
+  /** 가이드 빌드처럼 원문은 줄바꿈으로 끝난다 */
+  const block = (id: string, source: string): string =>
+    BLOCK.replace('data-mdv-id="b1"', `data-mdv-id="${id}"`)
+      .replace('data-mdv-source="box 가"', `data-mdv-source="${source}\n"`)
+      .replace('<code>box 가</code>', `<code>${source}</code>`);
+  const parts: PageParts = {
+    ...PARTS,
+    examples: examplesOf(MARKDOWN),
+    syntax: {
+      body: `<h2 id="h-2">양식</h2>${block('b1', DEFINE)}${block('b2', USE)}`,
+      headings: [{ level: 2, text: '양식', id: 'h-2' }],
+    },
+  };
+
+  it('직접 고쳐 보기와 예제 목록이 정의 블록까지 담은 같은 문서를 연다', () => {
+    start('syntax', parts);
+    ($('syntax').querySelectorAll<HTMLElement>('.try')[1] as HTMLElement).click();
+    const opened = input().value;
+    expect(opened).toContain(DEFINE);
+    expect(opened).toContain(USE);
+    expect(status()).toContain('Markdown 문서로 읽었습니다');
+    const picker = $<HTMLSelectElement>(IDS.picker);
+    picker.value = '1';
+    picker.dispatchEvent(new Event('change'));
+    expect(input().value).toBe(opened);
   });
 });
 
@@ -553,6 +585,16 @@ describe('변환', () => {
     type('box 다른');
     await vi.waitFor(() => expect(status()).toContain('입력이 바뀌어'), { timeout: 5000 });
     expect($(IDS.result).hidden).toBe(true);
+  });
+
+  it('울타리 없이 쓴 블록의 경고 줄 번호가 미리보기와 같다 (임시 울타리 한 줄을 빼고 센다)', async () => {
+    start('playground');
+    type('box 가 {fill: bluuu}');
+    $(IDS.convert).click();
+    await vi.waitFor(() => expect($(IDS.result).hidden).toBe(false), { timeout: 5000 });
+    const text = $<HTMLTextAreaElement>(IDS.resultText).value;
+    expect(text).toContain('MDV2003 (줄 1)');
+    expect(text).not.toContain('(줄 2)');
   });
 
   it('입력을 고치면 결과 칸을 숨긴다', async () => {

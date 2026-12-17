@@ -9,6 +9,8 @@
  */
 import { createHash } from 'node:crypto';
 import { inlineScript } from '../guide/inline-script.mts';
+import { withDefinitions } from './definitions.mts';
+import { mdvFences } from './fences.mts';
 import { IDS, PAGES, REPO_URL, type PageName } from './ids.mts';
 import { absoluteLinks, type HeroCase } from './intro.mts';
 import { LANDING_CSS, landing } from './landing.mts';
@@ -71,22 +73,40 @@ const PAGE_TITLES: Record<PageName, string> = {
 const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** 문법 가이드의 예제를 플레이그라운드의 예제 목록으로 쓴다 (tools/guide/build.mjs 와 같은 규칙) */
+/**
+ * 문법 가이드의 예제를 플레이그라운드의 예제 목록으로 쓴다. 이름은 바로 앞 제목, 같은 제목의 둘째부터 번호를 붙인다.
+ * 다른 블록의 정의를 쓰는 예제는 그 정의 블록과 함께 Markdown 문서로 연다(직접 고쳐 보기와 같은 원문)
+ */
 export function examplesOf(markdown: string): Example[] {
-  const lines = markdown.split('\n');
-  const found: { heading: string; label: string; source: string }[] = [];
-  let heading = '';
-  for (let i = 0; i < lines.length; i++) {
-    const h = /^#{2,3}\s+(.*)$/.exec(lines[i] ?? '');
-    if (h) heading = h[1] ?? '';
-    if (!/^```mdv\s*$/.test(lines[i] ?? '')) continue;
-    const end = lines.indexOf('```', i + 1);
-    const source = lines.slice(i + 1, end).join('\n');
-    const nth = found.filter((f) => f.heading === heading).length;
-    found.push({ heading, label: nth ? `${heading} (${nth + 1})` : heading, source });
-    i = end;
+  const fences = mdvFences(markdown);
+  const all = fences.map((f) => f.source);
+  return fences.map(({ heading, source }, i) => {
+    const nth = fences.slice(0, i).filter((f) => f.heading === heading).length;
+    return { label: nth ? `${heading} (${nth + 1})` : heading, source: withDefinitions(source, all) };
+  });
+}
+
+/** 판의 사용 가이드에서 artifact 와 다른 안내. 저장소의 플레이그라운드는 변환 결과를 파일로 내려받는다 */
+const DOWNLOAD = /(\| 플레이그라운드 \|[^|\n]*?)`playground_converted\.html`을 내려받음/;
+
+/** 사용 가이드를 이 페이지에 맞춘다. 고칠 문장을 찾지 못하면 경고를 돌려준다(빌드가 찍는다) */
+export function usageForArtifact(markdown: string): { text: string; warnings: string[] } {
+  if (!markdown.includes('playground_converted.html')) return { text: markdown, warnings: [] };
+  if (!DOWNLOAD.test(markdown)) {
+    return {
+      text: markdown,
+      warnings: [
+        '사용 가이드가 플레이그라운드 변환 결과의 내려받기를 말하는데, artifact 에 맞게 고칠 문장(플레이그라운드 표 줄)을 찾지 못했다. 이 페이지는 결과 칸과 [복사]로 준다',
+      ],
+    };
   }
-  return found.map(({ label, source }) => ({ label, source }));
+  return {
+    text: markdown.replace(
+      DOWNLOAD,
+      '$1결과 칸에 나오고 **복사**로 가져감. 파일로 연 플레이그라운드는 `playground_converted.html`을 내려받음',
+    ),
+    warnings: [],
+  };
 }
 
 /** 제목 id 와 그것을 가리키는 쪽 안 링크에 쪽 이름을 붙인다 */
@@ -118,6 +138,10 @@ const FONTS = [
   '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
   '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+KR:wght@400;500&display=swap">',
 ].join('\n');
+
+/** 페이지 틀(이 폴더)은 판(태그)에 없다. dev 에만 둔다(dev-only.json) */
+const FRAME_URL = `${REPO_URL}/tree/dev/tools/artifact`;
+const FRAME_NOTE = `/*! 이 페이지의 틀(소개, 쪽 이동, 첫 그림 재생)은 판이 아니라 저장소 dev 브랜치에 있다: ${FRAME_URL} */`;
 
 /** 이 페이지만의 모양. 가이드의 style.css 위에 덮는다 */
 const PAGE_CSS = `
@@ -228,21 +252,25 @@ ${introSection(parts)}
 ${guideSection('syntax', parts.syntax)}
 ${guideSection('usage', parts.usage)}
 <footer class="site">
-<p>이 판의 소스: <a href="${source}">${source}</a> · 라이선스: GPL-3.0-only</p>
+<p>이 판의 소스(엔진, 가이드, 예제): <a href="${source}">${source}</a> · 페이지 틀(소개, 쪽 이동, 첫 그림 재생): 저장소 dev 브랜치의 <a href="${FRAME_URL}">tools/artifact</a> · 라이선스: GPL-3.0-only</p>
 <details><summary>라이선스 전문 (GPL-3.0-only)</summary><pre>${esc(parts.licenseText)}</pre></details>
 <details><summary>함께 묶은 외부 코드의 고지</summary><pre>${esc(parts.noticeText)}</pre></details>
 </footer>
 <script type="application/json" id="${IDS.examples}">${examples}</script>
 <script type="application/json" id="${IDS.heroCases}">${heroCases}</script>
-<script>${inlineScript(`${parts.banner}\n${parts.script}`)}</script>
+<script>${inlineScript(`${parts.banner}\n${FRAME_NOTE}\n${parts.script}`)}</script>
 </body>
 </html>
 `;
 }
 
-/** 판 표시(태그, 맨 앞 고지 한 줄)를 비운 페이지의 지문. 엔진, 가이드, 고지가 그대로인 판끼리는 같다 */
+/**
+ * 판 표시를 비운 페이지의 지문. 엔진, 가이드, 고지가 그대로인 판끼리는 같다.
+ * 판 표시는 태그, 맨 앞 고지 한 줄, 그리고 묶은 스크립트 안의 엔진 판 상수다(판 올리기가 이 상수를 바꾼다)
+ */
 export function pageFingerprint(parts: PageParts): string {
-  const page = render({ ...parts, tag: '', banner: '' }, '');
+  const script = parts.tag ? parts.script.split(parts.tag).join('') : parts.script;
+  const page = render({ ...parts, tag: '', banner: '', script }, '');
   return `sha256:${createHash('sha256').update(page).digest('hex')}`;
 }
 

@@ -88,10 +88,10 @@ export interface HeroPlayer {
   final(): string;
 }
 
-/** 사례 하나에서 지우고 칠 조각 수. 앞 단계와의 차이만 다루므로 지울 조각과 칠 조각을 더한다 */
 /** 가로 스크롤에서 커서 오른쪽에 남길 자리(px). 편집기 글자로 서너 자 */
 const CARET_ROOM = 32;
 
+/** 사례 하나에서 지우고 칠 조각 수. 앞 단계와의 차이만 다루므로 지울 조각과 칠 조각을 더한다 */
 function pieceCount(steps: string[]): number {
   let prev = '';
   let count = 0;

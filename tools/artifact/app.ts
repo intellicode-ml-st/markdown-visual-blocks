@@ -10,7 +10,8 @@
  *   다른 쪽으로 가거나 화면 밖으로 나가거나 탭이 가려지면 멈추고, 돌아오면 지금 사례를 처음부터 친다.
  *   사용자가 멈춰 둔 것은 그 순간 그대로 두고, [재생]을 누르면 그 자리부터 잇는다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, 화면 실행부, Markdown 연결부, markdown-it 뿐이다.
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, definitions.mts, 화면 실행부, Markdown 연결부,
+ * markdown-it 뿐이다.
  */
 import MarkdownIt from 'markdown-it';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
@@ -21,6 +22,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
+import { withDefinitions } from './definitions.mts';
 import { startHero, type HeroCase, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
@@ -56,19 +58,23 @@ export function startApp(doc: Document): () => void {
     status.textContent = text;
   };
 
+  /** 입력을 그린 HTML. 블록 하나의 내용이면 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다(미리보기와 변환이 같이 쓴다) */
+  function rendered(text: string): string {
+    if (isDocument(text)) return md.render(text);
+    return md
+      .render(asDocument(text))
+      .replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
+  }
+
   function draw(): void {
     const text = input.value;
     try {
-      if (isDocument(text)) {
-        output.innerHTML = md.render(text);
-        say('Markdown 문서로 읽었습니다. 줄 번호는 문서 기준입니다.');
-      } else {
-        // 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다
-        output.innerHTML = md
-          .render(asDocument(text))
-          .replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
-        say('블록 하나의 내용으로 읽었습니다. ```mdv 울타리를 적으면 문서로 읽습니다.');
-      }
+      output.innerHTML = rendered(text);
+      say(
+        isDocument(text)
+          ? 'Markdown 문서로 읽었습니다. 줄 번호는 문서 기준입니다.'
+          : '블록 하나의 내용으로 읽었습니다. ```mdv 울타리를 적으면 문서로 읽습니다.',
+      );
       if (!playground.hidden) mountAll(doc, new Set(), output);
     } catch (error) {
       output.textContent = String(error);
@@ -132,7 +138,11 @@ export function startApp(doc: Document): () => void {
       button.className = 'try';
       button.textContent = '직접 고쳐 보기';
       button.addEventListener('click', () => {
-        load(block.dataset.mdvSource ?? '');
+        // 다른 블록의 정의를 쓰면 같은 쪽의 정의 블록과 함께 연다(예제 목록과 같은 원문)
+        const blocks = [...section.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)].map(
+          (b) => b.dataset.mdvSource ?? '',
+        );
+        load(withDefinitions(block.dataset.mdvSource ?? '', blocks));
         navigate('playground');
       });
       source.appendChild(button);
@@ -396,7 +406,7 @@ export function startApp(doc: Document): () => void {
     const text = input.value;
     const mine = ++ticket;
     say('변환하는 중입니다.');
-    convertDocument(doc, md.render(asDocument(text)))
+    convertDocument(doc, rendered(text))
       .then(({ html, warnings }) => {
         if (mine !== ticket) return;
         if (input.value !== text) {

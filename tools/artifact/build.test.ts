@@ -28,7 +28,7 @@ describe('artifact 빌드가 main 의 내용만 쓴다', () => {
     const { work, out } = fixture();
     const result = artifact(work, out);
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/origin\/main 에 태그가 없다/);
+    expect(result.stderr).toMatch(/origin\/main 에 판 번호 태그가 없다/);
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 
@@ -36,7 +36,30 @@ describe('artifact 빌드가 main 의 내용만 쓴다', () => {
     const { work, out } = fixture();
     const result = artifact(work, out, '9.9.9');
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/태그 9\.9\.9 가 없다/);
+    expect(result.stderr).toMatch(/9\.9\.9 는 origin 의 판 번호 태그가 아니다/);
+    expect(existsSync(out)).toBe(false);
+  }, 60_000);
+
+  it('로컬에만 있는 태그는 고르지 않는다. 더 새 것이어도, 직접 줘도', () => {
+    const { work, out } = fixture();
+    git(work, 'tag', '-a', '0.1.0', '-m', '0.1.0', 'origin/main');
+    git(work, 'push', '--quiet', 'origin', '0.1.0');
+    git(work, 'tag', '-a', '9.9.9', '-m', '로컬에만', 'origin/main');
+    const chosen = artifact(work, out);
+    // 고른 판을 꺼내는 단계까지 가는지만 본다 (작은 저장소라 묶기에서 멈춘다)
+    expect(chosen.stdout).toMatch(/태그 0\.1\.0 를 꺼내/);
+    expect(chosen.stdout).not.toMatch(/9\.9\.9/);
+    const local = artifact(work, out, '9.9.9');
+    expect(local.status).toBe(2);
+    expect(local.stderr).toMatch(/9\.9\.9 는 origin 의 판 번호 태그가 아니다/);
+    expect(existsSync(out)).toBe(false);
+  }, 120_000);
+
+  it('브랜치 이름은 받지 않는다 (페이지의 판과 소스 주소가 태그가 아니게 된다)', () => {
+    const { work, out } = fixture();
+    const result = artifact(work, out, 'origin/main');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/origin\/main 는 origin 의 판 번호 태그가 아니다/);
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 

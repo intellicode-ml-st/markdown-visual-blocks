@@ -3,6 +3,7 @@
  * artifact 에서 열리지 않는 것만 바꾼다: Markdown 예시로 감싼 mdv 블록은 풀어서 그 자리에서 그리고,
  * 그림 파일(바깥 주소 포함, artifact 는 data: 그림만 연다)은 뺀다. 상대 링크는 그 판의 GitHub 주소로 보낸다.
  */
+import { mdvFences } from './fences.mts';
 import { REPO_URL } from './ids.mts';
 
 /** 소개 쪽은 이 제목 앞까지다. 설치와 그 뒤(삭제, 더 읽을 것)는 사용 가이드와 GitHub 가 맡는다 */
@@ -67,19 +68,8 @@ export interface HeroCase {
 /** 예제 참조 줄: - 01-flow 2 (판의 examples/01-flow.md 의 두 번째 mdv 블록). 끝에 이름을 적으면 그 이름 */
 const EXAMPLE_REF = /^- (\d\d-[a-z0-9-]+) (\d+)(?:[ \t]+(.+?))?\s*$/;
 
-/** ```mdv 울타리 내용들 (끝 줄바꿈 없이). 닫히지 않은 울타리는 버린다 */
-function fencesOf(text: string): string[] {
-  const lines = text.split('\n');
-  const found: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (!/^```mdv\s*$/.test(lines[i] ?? '')) continue;
-    const end = lines.findIndex((line, j) => j > i && /^```\s*$/.test(line));
-    if (end < 0) break;
-    found.push(lines.slice(i + 1, end).join('\n'));
-    i = end;
-  }
-  return found;
-}
+/** mdv 울타리 내용들 (끝 줄바꿈 없이). 예제 파일을 그리는 것과 같은 규칙(fences.mts) */
+const fencesOf = (text: string): string[] => mdvFences(text).map((f) => f.source);
 
 type HeroItem =
   | { kind: 'own'; name?: string; fences: string[] }

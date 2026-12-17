@@ -7,6 +7,7 @@ import {
   pageFingerprint,
   prefixIds,
   rewritePageLinks,
+  usageForArtifact,
 } from './compose.mts';
 import { PAGES } from './ids.mts';
 import { LANDING_CSS } from './landing.mts';
@@ -71,6 +72,17 @@ describe('한 페이지 합치기', () => {
     expect(guide).toBeGreaterThan(-1);
     expect(theme).toBeGreaterThan(guide);
     expect(page.indexOf(LANDING_CSS)).toBeGreaterThan(theme);
+  });
+
+  it('바닥과 스크립트 맨 앞에: 엔진과 가이드는 그 판의 태그, 페이지 틀은 dev 브랜치의 tools/artifact', () => {
+    const frame = 'https://github.com/intellicode-ml-st/markdown-visual-blocks/tree/dev/tools/artifact';
+    const footer = /<footer class="site">([\s\S]*?)<\/footer>/.exec(html)?.[1] ?? '';
+    expect(footer).toContain(`href="${SOURCE}"`);
+    expect(footer).toContain(`href="${frame}"`);
+    expect(footer).toMatch(/엔진/);
+    expect(footer).toMatch(/페이지 틀/);
+    const script = /<script>(\/\*! MD Visual Block[\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    expect(script.split('\n')[1]).toContain(frame);
   });
 
   it('그 판의 소스 링크와 라이선스 이름을 담는다', () => {
@@ -207,8 +219,9 @@ describe('한 페이지 합치기', () => {
     expect(page.match(/<\/script>/g)?.length).toBe(page.match(/<script[\s>]/g)?.length);
   });
 
-  it('스크립트 맨 앞에 판이 든 고지 한 줄이 온다', () => {
-    expect(html).toContain(`<script>${PARTS.banner}\nconsole.log(1);</script>`);
+  it('스크립트 맨 앞에 판이 든 고지 한 줄, 그다음 페이지 틀 안내 한 줄이 온다', () => {
+    const script = html.slice(html.indexOf(`<script>${PARTS.banner}\n`));
+    expect(script).toMatch(/^<script>[^\n]*\n\/\*! 이 페이지의 틀[^\n]*\*\/\nconsole\.log\(1\);<\/script>/);
   });
 });
 
@@ -221,6 +234,16 @@ describe('판, 지문 표시', () => {
   it('판만 다른 두 페이지는 지문이 같고, 본문이 다르면 다르다', () => {
     const next = { ...PARTS, tag: '0.1.0-rc.2', banner: '/*! MD Visual Block 0.1.0-rc.2 */' };
     expect(pageFingerprint(next)).toBe(pageFingerprint(PARTS));
+    // 묶은 스크립트에는 엔진의 판 상수가 들어 있다 (판 올리기가 이 상수를 바꾼다)
+    const engine = (tag: string, rest = 'f()'): PageParts => ({
+      ...PARTS,
+      tag,
+      banner: `/*! MD Visual Block ${tag} */`,
+      script: `var Qi="${tag}";${rest}`,
+    });
+    expect(pageFingerprint(engine('0.1.0-rc.2'))).toBe(pageFingerprint(engine('0.1.0-rc.1')));
+    expect(pageFingerprint(engine('0.1.0-rc.2', 'g()'))).not.toBe(pageFingerprint(engine('0.1.0-rc.1')));
+    expect(composePage(engine('0.1.0-rc.2'))).toContain('var Qi="0.1.0-rc.2"');
     expect(pageFingerprint({ ...PARTS, syntax: part('<p>다른 본문</p>') })).not.toBe(pageFingerprint(PARTS));
     expect(pageFingerprint(PARTS)).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
@@ -264,5 +287,44 @@ describe('예제 목록', () => {
       { label: '가 (2)', source: 'box 2' },
       { label: '나', source: 'box 3' },
     ]);
+  });
+
+  it('닫는 줄 끝에 빈칸이 있어도 예제를 합치지 않고, 닫히지 않아도 끝난다', () => {
+    expect(examplesOf('## 가\n```mdv\nbox 1\n```  \n```mdv\nbox 2\n```\n')).toEqual([
+      { label: '가', source: 'box 1' },
+      { label: '가 (2)', source: 'box 2' },
+    ]);
+    expect(examplesOf('## 가\n```mdv\nbox 1\n')).toEqual([{ label: '가', source: 'box 1' }]);
+  });
+
+  it('다른 블록의 정의를 쓰는 예제는 그 정의 블록과 함께 Markdown 문서로 연다', () => {
+    const markdown =
+      '## 양식\n```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n제목: 주간\n```\n';
+    const [define, use] = examplesOf(markdown);
+    expect(define?.source).toBe('define 회의록\nrows\n  box $제목');
+    expect(use?.source).toBe(
+      '```mdv\ndefine 회의록\nrows\n  box $제목\n```\n\n```mdv\nuse 회의록\n제목: 주간\n```\n',
+    );
+  });
+});
+
+describe('사용 가이드를 artifact 에 맞추기', () => {
+  const ROW =
+    '| 플레이그라운드 | 위쪽의 **HTML로 변환** 단추. `playground_converted.html`을 내려받음 | 화면에서 실제로 잼 | 서식 있음 |';
+
+  it('플레이그라운드 변환은 내려받기가 아니라 결과 칸과 복사라고 적는다. 파일로 연 플레이그라운드의 내려받기도 함께', () => {
+    const { text, warnings } = usageForArtifact(`앞\n${ROW}\n뒤`);
+    expect(warnings).toEqual([]);
+    const row = text.split('\n')[1] ?? '';
+    expect(row).toMatch(/결과 칸/);
+    expect(row).toMatch(/복사/);
+    expect(row).toContain('파일로 연 플레이그라운드는 `playground_converted.html`을 내려받음');
+    expect(text.startsWith('앞\n')).toBe(true);
+    expect(text.endsWith('\n뒤')).toBe(true);
+  });
+
+  it('내려받기를 말하는데 고칠 문장을 찾지 못하면 경고한다. 말하지 않으면 그대로', () => {
+    expect(usageForArtifact('`playground_converted.html` 파일을 받습니다').warnings).toHaveLength(1);
+    expect(usageForArtifact('플레이그라운드 설명')).toEqual({ text: '플레이그라운드 설명', warnings: [] });
   });
 });
