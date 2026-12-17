@@ -31,6 +31,25 @@ describe('mdv 울타리 읽기 (CommonMark 규칙)', () => {
     expect(mdvFences(md)).toEqual([{ heading: '바깥', source: 'box 밖' }]);
   });
 
+  it('줄바꿈이 CRLF 여도 LF 와 같게 읽는다', () => {
+    const md = `## A\n${FENCE}mdv\nbox a\n${FENCE}\n\n## B\n${FENCE}mdv\nbox b\n${FENCE}\n`;
+    expect(mdvFences(md.replace(/\n/g, '\r\n'))).toEqual([
+      { heading: 'A', source: 'box a' },
+      { heading: 'B', source: 'box b' },
+    ]);
+  });
+
+  it('인용문과 목록 안의 울타리도 읽는다 (가이드가 그리는 블록과 같게)', () => {
+    const md = `> ${FENCE}mdv\n> box 인용\n> ${FENCE}\n\n- 항목\n\n  ${FENCE}mdv\n  box 목록\n  ${FENCE}\n`;
+    expect(sources(md)).toEqual(['box 인용', 'box 목록']);
+  });
+
+  it('들여쓴 울타리는 내용 줄에서도 그만큼 앞 빈칸을 뗀다', () => {
+    expect(sources(`  ${FENCE}mdv\n  define 카드\n  box $제목\n  ${FENCE}\n`)).toEqual([
+      'define 카드\nbox $제목',
+    ]);
+  });
+
   it('제목은 바로 앞의 ## 또는 ### 제목. 정보 글의 첫 낱말이 mdv 일 때만', () => {
     const md = `## 가\n### 나\n${FENCE}mdv {x}\nbox 1\n${FENCE}\n${FENCE}mdvx\nbox 2\n${FENCE}\n`;
     expect(mdvFences(md)).toEqual([{ heading: '나', source: 'box 1' }]);

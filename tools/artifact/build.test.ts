@@ -55,6 +55,25 @@ describe('artifact 빌드가 main 의 내용만 쓴다', () => {
     expect(existsSync(out)).toBe(false);
   }, 120_000);
 
+  it('같은 이름의 로컬 태그가 다른 커밋을 가리켜도 origin 의 태그 커밋으로 빌드하고, 로컬 태그는 그대로 둔다', () => {
+    const { work, out } = fixture();
+    git(work, 'tag', '-a', '0.1.0', '-m', '0.1.0', 'origin/main');
+    git(work, 'push', '--quiet', 'origin', '0.1.0');
+    const remote = git(work, 'rev-parse', '0.1.0^{commit}');
+    git(work, 'tag', '-d', '0.1.0');
+    git(work, 'commit', '--quiet', '--allow-empty', '-m', '로컬에만 있는 변경');
+    git(work, 'tag', '-a', '0.1.0', '-m', '로컬의 다른 0.1.0');
+    const local = git(work, 'rev-parse', '0.1.0^{commit}');
+    for (const args of [[], ['0.1.0']]) {
+      const result = artifact(work, out, ...args);
+      expect(result.stderr).not.toMatch(/받지 못했다/);
+      // 고른 판을 꺼내는 단계까지 가는지만 본다 (작은 저장소라 묶기에서 멈춘다)
+      expect(result.stdout).toMatch(/태그 0\.1\.0 를 꺼내/);
+      expect(result.stdout).toContain(`커밋 ${remote.slice(0, 12)}`);
+    }
+    expect(git(work, 'rev-parse', '0.1.0^{commit}')).toBe(local);
+  }, 120_000);
+
   it('브랜치 이름은 받지 않는다 (페이지의 판과 소스 주소가 태그가 아니게 된다)', () => {
     const { work, out } = fixture();
     const result = artifact(work, out, 'origin/main');

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeBlock } from '../../packages/engine/src/index';
 import { withDefinitions } from './definitions.mts';
 
 const MEETING = 'define 회의록\nrows\n  box $제목';
@@ -28,6 +29,32 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
   it('조각 안에서 쓴 이름도 문서의 정의 블록에서 찾는다 (같은 블록에 그 조각이 없을 때)', () => {
     const inner = 'cols\n  use 명함\n    이름: 박';
     expect(withDefinitions(inner, [CARD, inner])).toContain(CARD);
+  });
+
+  it('첫 줄 앞의 빈 줄과 주석은 건너뛴다 (엔진과 같게)', () => {
+    const define = '// 회의 기록 양식\n\ndefine 회의록\nrows\n  box $제목';
+    const use = '// 이번 주\nuse 회의록\n제목: 주간 회의';
+    expect(describeBlock(define).role).toBe('define');
+    expect(describeBlock(use).role).toBe('use');
+    expect(withDefinitions(use, [define, use])).toBe(
+      `\`\`\`mdv\n${define}\n\`\`\`\n\n\`\`\`mdv\n${use}\n\`\`\`\n`,
+    );
+  });
+
+  it('정의 블록과 사용 블록의 이름은 줄 끝까지다 (빈칸이 있어도)', () => {
+    const define = 'define 개인 카드\nbox $이름';
+    const use = 'use 개인 카드\n이름: 김';
+    expect(withDefinitions(use, [define, use])).toContain(define);
+  });
+
+  it('여러 줄 글(""" 구간), md 본문, --- 아래 값 속의 use 줄은 쓰는 이름이 아니다', () => {
+    const quoted = 'box #note\n  """\n  use 회의록\n  """';
+    const body = 'md\n  use 회의록 처럼 적는다';
+    const values = 'box $설명\n---\n설명: """\nuse 회의록\n"""';
+    for (const block of [quoted, body, values]) {
+      expect(describeBlock(block).refers).toBe(false);
+      expect(withDefinitions(block, [MEETING, block])).toBe(block);
+    }
   });
 
   it('정의 블록이 다른 정의 블록을 쓰면 그것도 넣는다. 서로 가리켜도 끝난다', () => {

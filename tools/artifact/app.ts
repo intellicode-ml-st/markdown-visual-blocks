@@ -22,7 +22,7 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
-import { withDefinitions } from './definitions.mts';
+import { isDocument, withDefinitions } from './definitions.mts';
 import { startHero, type HeroCase, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
@@ -31,8 +31,6 @@ interface Example {
   source: string;
 }
 
-/** 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다 */
-const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
 const asDocument = (text: string): string => (isDocument(text) ? text : '`````mdv\n' + text + '\n`````\n');
 const isPage = (name: string): name is PageName => (PAGES as readonly string[]).includes(name);
 

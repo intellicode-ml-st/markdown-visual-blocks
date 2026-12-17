@@ -4,25 +4,104 @@
  * 사용 블록 하나만 떼어 열면 정의가 없어 MDV4006 이 난다. 그래서 필요한 정의 블록과 그 블록을
  * 각각 울타리로 감싼 Markdown 문서로 만든다. 예제 목록(빌드 때)과 직접 고쳐 보기(페이지에서)가 같이 쓴다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 아무것도 가져오지 않는다.
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 아무것도 가져오지 않는다. 그래서 엔진을 부르지 않고 원문을 읽는데,
+ * 읽는 규칙은 엔진(block-syntax.ts 의 inspectBlock, parse.ts)과 같게 둔다. 시험이 엔진의 describeBlock 과 대조한다.
  */
 
-/** 정의 블록의 이름: 첫 줄이 define 이름 이고 그 아래가 들여쓰이지 않은 블록 (들여쓰였으면 블록 안의 조각) */
-function definedBy(source: string): string | undefined {
-  const [first, next] = source.split('\n');
-  const name = /^define\s+(\S+)\s*$/.exec(first ?? '')?.[1];
-  return name !== undefined && next !== undefined && !/^\s/.test(next) ? name : undefined;
+/** 블록의 역할을 정하는 첫 줄 (엔진의 ROLE). 이름은 줄 끝까지 */
+const ROLE = /^(define|use)(?:\s+(.*))?$/;
+/** 아래의 들여쓴 줄을 해석하지 않고 글로 받는 종류 (엔진 종류 정의에서 children: 'body') */
+const BODY_KINDS = new Set(['md', 'table']);
+const TEXT_FENCE = '"""';
+
+interface Line {
+  indent: number;
+  text: string;
 }
 
-/** 블록이 쓰는 이름 가운데 그 블록 안에 정의가 없는 것 */
-function needs(source: string): string[] {
-  const local = new Set([...source.matchAll(/^define\s+(\S+)/gm)].map((m) => m[1]));
-  const used = [...source.matchAll(/^\s*use\s+(\S+)/gm)].map((m) => m[1] ?? '');
-  return [...new Set(used)].filter((name) => !local.has(name));
+function linesOf(source: string): Line[] {
+  return source.split(/\r?\n/).map((raw) => ({
+    indent: (/^[ \t]*/.exec(raw)?.[0] ?? '').replace(/\t/g, '  ').length,
+    text: raw.trim(),
+  }));
 }
+
+/** 빈 줄과 주석은 역할과 들여쓰기 판단에서 건너뛴다 (엔진의 isNoise) */
+const isNoise = (l: Line): boolean => l.text === '' || l.text.startsWith('//');
+
+interface Inspected {
+  role: 'define' | 'use' | 'other';
+  name: string;
+  /** 역할을 정한 첫 줄 */
+  first: number;
+  /** 블록 안 조각의 이름: 들여쓰지 않은 define 이름 줄의 다음 줄이 들여쓰인 것 */
+  parts: Set<string>;
+}
+
+function inspect(lines: Line[]): Inspected {
+  const meaningful = lines.flatMap((l, i) => (isNoise(l) ? [] : [i]));
+  const parts = new Set<string>();
+  const partLines = new Set<number>();
+  meaningful.forEach((i, k) => {
+    const next = meaningful[k + 1];
+    const match = ROLE.exec(lines[i]!.text);
+    if (lines[i]!.indent === 0 && next !== undefined && lines[next]!.indent > 0 && match?.[1] === 'define') {
+      parts.add((match[2] ?? '').trim());
+      partLines.add(i);
+    }
+  });
+  const first = meaningful[0] ?? -1;
+  const line = lines[first];
+  const match = line && line.indent === 0 ? ROLE.exec(line.text) : null;
+  const name = (match?.[2] ?? '').trim();
+  let role: Inspected['role'] = 'other';
+  if (match?.[1] === 'define' && !partLines.has(first)) role = 'define';
+  if (match?.[1] === 'use' && !parts.has(name)) role = 'use';
+  return { role, name, first, parts };
+}
+
+/** 정의 블록의 이름 */
+function definedBy(source: string): string | undefined {
+  const block = inspect(linesOf(source));
+  return block.role === 'define' && block.name !== '' ? block.name : undefined;
+}
+
+/**
+ * 블록이 쓰는 이름 가운데 그 블록 안에 정의가 없는 것. 사용 블록은 첫 줄의 이름 하나(아래는 값이다).
+ * 그 밖의 블록은 조각을 쓰는 줄(use 이름 …)의 이름. 여러 줄 글(""" 구간), md·table 의 본문, --- 아래의 값은 글이라 세지 않는다
+ */
+function needs(source: string): string[] {
+  const lines = linesOf(source);
+  const block = inspect(lines);
+  if (block.role === 'use') return block.name === '' ? [] : [block.name];
+  const used = new Set<string>();
+  let inText = false;
+  let bodyOf: number | undefined;
+  for (const l of lines.slice(Math.max(0, block.first + (block.role === 'define' ? 1 : 0)))) {
+    if (inText) {
+      inText = l.text !== TEXT_FENCE;
+      continue;
+    }
+    if (bodyOf !== undefined && (isNoise(l) || l.indent > bodyOf)) continue;
+    bodyOf = undefined;
+    if (isNoise(l)) continue;
+    if (l.indent === 0 && l.text === '---') break;
+    if (l.text === TEXT_FENCE || /:\s*"""$/.test(l.text)) {
+      inText = true;
+      continue;
+    }
+    const [word, target] = l.text.split(/\s+/);
+    if (word !== undefined && BODY_KINDS.has(word)) bodyOf = l.indent;
+    else if (word === 'use' && target !== undefined && !block.parts.has(target)) used.add(target);
+  }
+  return [...used];
+}
+
+/** 전용 블록 울타리가 있으면 Markdown 문서(withDefinitions 가 만든 것도), 없으면 블록 하나의 내용이다 */
+export const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
 
 /** 원문 안의 어떤 백틱 줄보다 긴 울타리로 감싼다 */
-function fenced(source: string): string {
+export function fenced(source: string): string {
   const longest = Math.max(0, ...[...source.matchAll(/^\s*(`+)/gm)].map((m) => m[1]?.length ?? 0));
   const fence = '`'.repeat(Math.max(3, longest + 1));
   return `${fence}mdv\n${source}\n${fence}\n`;

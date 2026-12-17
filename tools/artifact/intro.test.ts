@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
 import { absoluteLinks, introMarkdown, introSource } from './intro.mts';
 import { readExampleFiles } from './examples.mts';
+import { mdvFences } from './fences.mts';
 
 const EXAMPLE =
   '````markdown\n```mdv\nbox 가\n```\n````\n\n![위 블록이 그려진 모습](examples/images/a.svg)\n';
@@ -121,6 +122,27 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
     );
     expect(text).not.toContain('없음');
     expect(warnings).toEqual(['소개 문구의 예시를 판의 문법 가이드에서 찾지 못해 뺐다: 99. 없는 예시']);
+  });
+
+  it('정의 블록과 함께 여는 예시(여러 블록 문서)는 그림 하나로 넣지 못해 빼고 경고한다. 다음 예시는 남는다', () => {
+    const doc = '```mdv\ndefine 회의록\nbox $제목\n```\n\n```mdv\nuse 회의록\n제목: 가\n```\n';
+    const { text, warnings } = introMarkdown(
+      '## 무엇을 그릴 수 있나\n\n- **회의** 회의록\n- **흐름** 9. 연결선\n',
+      { examples: [{ label: '회의록', source: doc }, ...EXAMPLES], readme: README },
+    );
+    expect(mdvFences(text)).toEqual([{ heading: '흐름', source: 'a -> b' }]);
+    expect(warnings).toEqual([
+      '소개 문구의 예시가 다른 블록의 정의를 써서 그림 하나로 넣지 못해 뺐다: 회의록',
+    ]);
+  });
+
+  it('예시 원문에 백틱 울타리 줄이 있으면 더 긴 울타리로 감싼다', () => {
+    const source = 'md\n  ```js\n  x\n  ```';
+    const { text } = introMarkdown('## 무엇을 그릴 수 있나\n\n- **글** 코드\n', {
+      examples: [{ label: '코드', source }],
+      readme: README,
+    });
+    expect(mdvFences(text)).toEqual([{ heading: '글', source }]);
   });
 
   it('전과 후 구역 뒤에는 README 의 전/후 짝을 그대로 붙인다 (그림은 판에서 온다)', () => {

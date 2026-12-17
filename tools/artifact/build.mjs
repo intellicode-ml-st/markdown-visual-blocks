@@ -61,11 +61,13 @@ const root = top.stdout.trim();
 const git = (...gitArgs) => run('git', gitArgs, root);
 out ??= join(root, 'release', 'artifact', 'index.html');
 
-const fetched = git('fetch', '--quiet', 'origin', 'main', '--tags');
-if (fetched.status !== 0) stop(`origin 에서 main 과 태그를 받지 못했다\n${fetched.stderr}`);
+// 태그는 받지 않는다. 로컬 태그를 옮기거나(같은 이름이 다른 곳을 가리키면 git 이 거절한다) 그것을 보지 않고,
+// 원격의 목록(ls-remote)에서 고른다. 고를 수 있는 태그는 main 에 있으므로 그 커밋은 main 과 함께 온다
+const fetched = git('fetch', '--quiet', '--no-tags', 'origin', 'main');
+if (fetched.status !== 0) stop(`origin 에서 main 을 받지 못했다\n${fetched.stderr}`);
 const remote = git('ls-remote', '--tags', 'origin');
 if (remote.status !== 0) stop(`origin 의 태그 목록을 받지 못했다\n${remote.stderr}`);
-/** 커밋에서 origin/main 까지의 커밋 수. main 에 없으면 null */
+/** 커밋에서 origin/main 까지의 커밋 수. main 에 없으면(받지 않은 커밋이어도) null */
 const distance = (commit) =>
   git('merge-base', '--is-ancestor', commit, 'origin/main').status === 0
     ? Number(git('rev-list', '--count', `${commit}..origin/main`).stdout.trim())
@@ -73,7 +75,7 @@ const distance = (commit) =>
 const picked = pickTag(remoteVersionTags(remote.stdout), tag, distance);
 if ('error' in picked) stop(picked.error);
 tag = picked.tag;
-/** 빌드할 커밋. 같은 이름의 로컬 태그가 다른 곳을 가리켜도 origin 의 태그를 따른다 */
+/** 빌드할 커밋. origin 의 태그가 가리키는 것이다. 같은 이름의 로컬 태그는 보지도 바꾸지도 않는다 */
 const commit = picked.commit;
 if (git('cat-file', '-e', `${commit}^{commit}`).status !== 0)
   stop(`태그 ${tag} 의 커밋 ${commit} 을 받지 못했다`);
@@ -97,7 +99,7 @@ try {
     encoding: 'utf8',
   });
   if (archive.status !== 0) throw new Stop(`태그 ${tag} 의 내용을 꺼내지 못했다\n${archive.stderr}`);
-  console.log(`태그 ${tag} 를 꺼내 의존성을 설치한다 (npm ci)`);
+  console.log(`태그 ${tag} 를 꺼내 의존성을 설치한다 (커밋 ${commit.slice(0, 12)}, npm ci)`);
   const install = run('npm', ['ci', '--prefer-offline', '--no-audit', '--no-fund'], work);
   if (install.status !== 0) throw new Stop(`태그 ${tag} 의 의존성을 설치하지 못했다\n${install.stderr}`);
 
