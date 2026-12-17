@@ -86,7 +86,10 @@ const publishRefs = (commit, refs, cwd) => {
     console.error(`원격이 받지 않았다. 아무것도 올라가지 않았다\n${pushed.stderr}`);
     return false;
   }
-  if (tag) console.log(`태그 ${version} 을 ${commit.slice(0, 7)} 에 걸어 올렸다. GitHub Actions 가 릴리스를 만든다`);
+  if (tag) {
+    console.log(`태그 ${version} 을 ${commit.slice(0, 7)} 에 걸어 올렸다. GitHub Actions 가 릴리스를 만든다`);
+    console.log('다음: npm run artifact 로 이 판의 페이지를 만들고 artifact 를 갱신한다 (docs/workflow.md 2절)');
+  }
   return true;
 };
 const tagPlan = () => tag && console.log(`태그 ${version} 을 걸 예정이다. --push 와 함께 실행하면 건다`);
