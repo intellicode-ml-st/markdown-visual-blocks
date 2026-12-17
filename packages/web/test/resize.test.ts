@@ -44,8 +44,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** 폭을 마음대로 바꿀 수 있는 그림 칸 하나를 그린다. 그림 높이는 500(기준 폭 800 에서) */
-function drawn(): { view: HTMLElement; setWidth: (width: number) => void } {
+/**
+ * 폭을 마음대로 바꿀 수 있는 그림 칸 하나를 그린다. 그림 높이는 500(기준 폭 800 에서).
+ * reads 는 그린 뒤 칸의 폭을 읽은 횟수다. 크기 맞추기는 한 번에 폭을 한 번 읽는다
+ */
+function drawn(): { view: HTMLElement; setWidth: (width: number) => void; reads: () => number } {
   const root = document.createElement('section');
   document.body.append(root);
   roots.push(root);
@@ -53,9 +56,16 @@ function drawn(): { view: HTMLElement; setWidth: (width: number) => void } {
   mountAll(document, new Set(), root);
   const view = wrapper.querySelector<HTMLElement>('.mdv-view')!;
   let width = 800;
-  Object.defineProperty(view, 'clientWidth', { get: () => width, configurable: true });
+  let reads = 0;
+  Object.defineProperty(view, 'clientWidth', {
+    get: () => {
+      reads += 1;
+      return width;
+    },
+    configurable: true,
+  });
   Object.defineProperty(view.firstElementChild!, 'offsetHeight', { value: 500, configurable: true });
-  return { view, setWidth: (next) => (width = next) };
+  return { view, setWidth: (next) => (width = next), reads: () => reads };
 }
 
 // #45: 관찰 콜백 안에서 관찰 중인 칸의 높이를 바꾸면 브라우저가 ResizeObserver loop 경고를 낸다
@@ -81,13 +91,16 @@ describe('그림 칸의 폭이 바뀔 때 크기 맞추기', () => {
     expect(view.style.height).toBe('1px');
   });
 
+  // PR #51 리뷰 5: 끝 높이만 보면 알릴 때마다 바로 맞추는 예전 코드도 같은 125px 이 되어 통과했다
   it('한 프레임 안에 여러 번 알려도 마지막 폭으로 한 번 맞춘다', () => {
-    const { view, setWidth } = drawn();
+    const { view, setWidth, reads } = drawn();
     setWidth(400);
     notify([{ target: view, contentRect: { width: 400, height: 500 } }]);
     setWidth(200);
     notify([{ target: view, contentRect: { width: 200, height: 500 } }]);
+    expect(reads()).toBe(0);
     vi.advanceTimersByTime(20);
+    expect(reads()).toBe(1);
     expect(view.style.height).toBe('125px');
   });
 });
