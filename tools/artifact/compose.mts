@@ -12,6 +12,7 @@ import { inlineScript } from '../guide/inline-script.mts';
 import { IDS, PAGES, REPO_URL, type PageName } from './ids.mts';
 import { absoluteLinks, type HeroCase } from './intro.mts';
 import { LANDING_CSS, landing } from './landing.mts';
+import { THEME_CSS } from './theme.mts';
 
 export interface Heading {
   level: number;
@@ -133,10 +134,8 @@ header.top .brand { padding: 0; white-space: nowrap; flex: none; }
 /* flex 항목은 내용 너비 밑으로 줄지 않는다. min-width: 0 이어야 좁은 화면에서 이 줄만 옆으로 밀린다 */
 header.top .tabs { display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
 header.top .tab {
-  color: var(--fg); text-decoration: none; font-size: 14px; white-space: nowrap;
-  padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; min-height: 20px;
+  text-decoration: none; white-space: nowrap; padding: 6px 12px; border: 1px solid var(--line); min-height: 20px;
 }
-header.top .tab[aria-current='page'] { background: var(--accent); border-color: var(--accent); color: #fff; }
 :is(#syntax, #usage) { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
 :is(#syntax, #usage) > nav.toc {
   position: sticky; top: var(--top); width: auto; height: calc(100vh - var(--top)); box-sizing: border-box;
@@ -146,13 +145,11 @@ header.top .tab[aria-current='page'] { background: var(--accent); border-color: 
 #playground .pg-panes { flex: 1; min-height: 360px; }
 #pg-result { border-top: 1px solid var(--line); padding: 8px 14px 12px; }
 #pg-result .pg-result-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; font-size: 13px; }
-#pg-result button { font: inherit; font-size: 13px; cursor: pointer; }
 #pg-result-text {
   width: 100%; box-sizing: border-box; height: 160px; resize: vertical;
-  background: var(--soft); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--soft); color: var(--fg); border: 1px solid var(--line);
 }
-.mdv-source .try { opacity: 1; font: inherit; font-size: 12px; color: var(--fg); cursor: pointer; }
+.mdv-source .try { opacity: 1; cursor: pointer; }
 /* 가이드는 단추를 마우스를 올릴 때만 보여 원문 위에 겹쳐도 됐다. 여기서는 늘 보이므로 원문 위에 자리를 둔다 */
 .mdv-source:has(> .try) > pre { padding-top: 34px; }
 footer.site { border-top: 1px solid var(--line); padding: 16px 20px 40px; color: var(--muted); font-size: 13px; }
@@ -206,7 +203,7 @@ function render(parts: PageParts, mark: string): string {
 <meta name="claude:search" content="${esc(SEARCH)}">
 <meta name="mdv-artifact" content="${esc(mark)}">
 ${FONTS}
-<style>${parts.style}${PAGE_CSS}${LANDING_CSS}</style>
+<style>${parts.style}${PAGE_CSS}${THEME_CSS}${LANDING_CSS}</style>
 <script>${THEME_SCRIPT}</script>
 </head>
 <body>

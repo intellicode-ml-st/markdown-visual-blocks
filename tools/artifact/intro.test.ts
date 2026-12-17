@@ -306,6 +306,24 @@ describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
     expect(steps.at(-1)?.replace(/\n+$/, '')).toBe(blocks[2]?.[1]);
   });
 
+  it('원칙은 쓰기 편한 것부터: 코드 몇 줄, 모양을 한 번만 정하기(스타일과 양식), AI, 어디서나 같은 그림. 끝은 짧게 권한다', () => {
+    const copy = read('./intro.md');
+    const section = (name: string): string => {
+      const from = copy.indexOf(`## ${name}\n`);
+      const to = copy.indexOf('\n## ', from + 1);
+      return copy.slice(from, to < 0 ? undefined : to);
+    };
+    const points = [...section('원칙').matchAll(/^- \*\*(.+?)\*\*(.*)$/gm)];
+    expect(points.map((m) => m[1])).toEqual([
+      '코드 몇 줄이면 됩니다.',
+      '모양은 한 번만 정합니다.',
+      'AI가 쓴 것도 바로 고칩니다.',
+      '어디서 열어도 같은 그림.',
+    ]);
+    expect(points[1]?.[2]).toMatch(/스타일[^.]*양식/);
+    expect(section('끝').replace('## 끝', '').trim()).toBe('시작해 보세요.');
+  });
+
   it('첫 그림 단계가 있으면 앞뒤 단계가 서로 다르다', () => {
     const { cases } = introMarkdown(read('./intro.md'), {
       examples: examplesOf(read('../../docs/guide/syntax.md')),

@@ -30,7 +30,7 @@ const COPY = [
   '<h2 id="intro-h-9">쓰는 곳</h2>',
   '<p>편집기 확장이나 명령줄로 씁니다.</p>',
   '<h2 id="intro-h-10">끝</h2>',
-  '<p>몇 줄 적어 보면 압니다.</p>',
+  '<p>시작해 보세요.</p>',
 ].join('\n');
 
 /** 태그 README 의 앞부분을 그린 것. 라벨 띠, 알림, 쓰는 곳의 사실만 여기서 읽는다 */
@@ -146,7 +146,7 @@ describe('본문', () => {
 
   it('끝: 큰 문장, 단추 셋, README 전체로 가는 링크', () => {
     const closing = out.querySelector('.closing');
-    expect(text(closing?.querySelector('p.big'))).toBe('몇 줄 적어 보면 압니다.');
+    expect(text(closing?.querySelector('p.big'))).toBe('시작해 보세요.');
     expect(links(closing)).toEqual(CTA);
     const readme = closing?.querySelector('a.readme');
     expect(readme?.getAttribute('href')).toBe(OPTIONS.readme);
@@ -303,6 +303,12 @@ describe('소개 쪽 모양', () => {
     expect(LANDING_CSS).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{\s*\.landing \.caret \{ animation: none; \}/,
     );
+  });
+
+  it('원칙이 네 칸이면 2×2 로 (한 줄에 셋이면 넷째가 홀로 남는다). 좁은 화면에서는 한 줄에 한 칸', () => {
+    const four = '.landing ul.points:has(> li:nth-child(4):last-child)';
+    expect(rule(four)).toMatch(/grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+    expect(narrow).toContain(`${four} { grid-template-columns: minmax(0, 1fr); }`);
   });
 
   it('한국어 글은 낱말 단위로 줄을 바꾼다', () => {

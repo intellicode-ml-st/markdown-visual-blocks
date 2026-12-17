@@ -293,26 +293,8 @@ export function landing(copyHtml: string, readmeHtml: string, options: LandingOp
   }
 }
 
-/** 소개 쪽이 보일 때의 모양. 소개 쪽이 보이는 동안은 위 막대와 바닥도 같은 종이와 잉크를 쓴다 */
+/** 소개 쪽만의 틀. 색, 글꼴, 격자 바탕은 페이지 전체 모양(theme.mts)에서 온다 */
 export const LANDING_CSS = `
-:root {
-  --paper: #f5f3ee; --ink: #16181c; --dim: #5c626b; --rule: #d7d2c7; --sheet: #eceae3;
-  --grid: rgba(22, 24, 28, 0.05); --warm: #c2531c; --on-warm: #fff;
-  --serif: 'Noto Serif KR', 'AppleMyungjo', 'Batang', serif;
-  --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-:root[data-theme='dark'] {
-  --paper: #0b0c0e; --ink: #ebe8e1; --dim: #8b9099; --rule: #272a30; --sheet: #121418;
-  --grid: rgba(255, 255, 255, 0.035); --warm: #ec8a5c; --on-warm: #14110f;
-}
-:root:has(#intro:not([hidden])) {
-  --bg: var(--paper); --fg: var(--ink); --muted: var(--dim); --line: var(--rule); --soft: var(--sheet); --accent: var(--warm);
-}
-#intro {
-  background-color: var(--paper);
-  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
 #intro > main.landing { margin: 0 auto; max-width: 1200px; padding: 36px 28px 96px; word-break: keep-all; overflow-wrap: break-word; }
 .landing .hero {
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 28px 56px; align-items: center;
@@ -421,6 +403,8 @@ export const LANDING_CSS = `
 }
 .landing ul.points li { padding: 16px 22px 18px 0; border-bottom: 1px solid var(--rule); color: var(--dim); }
 .landing ul.points li strong { display: block; margin-bottom: 6px; color: var(--ink); font-size: 16px; }
+/* 넷이면 한 줄에 셋, 다음 줄에 하나가 홀로 남는다 */
+.landing ul.points:has(> li:nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .landing table { width: 100%; border-collapse: collapse; }
 .landing th, .landing td { border: 0; border-bottom: 1px solid var(--rule); padding: 10px 14px 10px 0; background: none; }
 .landing th { font: 500 11px/1.4 var(--mono); letter-spacing: 0.08em; color: var(--dim); }
@@ -438,5 +422,6 @@ export const LANDING_CSS = `
   .landing .fig.typing .editor { height: 14em; border-right: 0; border-bottom: 1px solid var(--rule); }
   .landing .fig.typing .preview { height: 300px; }
   .landing .fig.typing .preview, .landing .fig.typing .fig-tag { grid-area: 2 / 1; }
+  .landing ul.points:has(> li:nth-child(4):last-child) { grid-template-columns: minmax(0, 1fr); }
 }
 `;

@@ -9,6 +9,8 @@ import {
   rewritePageLinks,
 } from './compose.mts';
 import { PAGES } from './ids.mts';
+import { LANDING_CSS } from './landing.mts';
+import { THEME_CSS } from './theme.mts';
 
 const TAG = '0.1.0-rc.1';
 const SOURCE = `https://github.com/intellicode-ml-st/markdown-visual-blocks/tree/${TAG}`;
@@ -60,6 +62,15 @@ describe('한 페이지 합치기', () => {
     const page = composePage({ ...PARTS, style: 'html { scroll-padding-top: 16px; }' });
     const rules = [...page.matchAll(/scroll-padding-top:\s*([^;}]+)/g)].map((m) => m[1]?.trim());
     expect(rules.at(-1)).toBe('calc(var(--top) + 16px)');
+  });
+
+  it('페이지 전체 모양은 판의 가이드 모양 뒤에, 소개 쪽 모양 앞에 싣는다 (같은 무게의 선택자는 뒤의 것이 이긴다)', () => {
+    const page = composePage({ ...PARTS, style: '/* 가이드 */' });
+    const guide = page.indexOf('/* 가이드 */');
+    const theme = page.indexOf(THEME_CSS);
+    expect(guide).toBeGreaterThan(-1);
+    expect(theme).toBeGreaterThan(guide);
+    expect(page.indexOf(LANDING_CSS)).toBeGreaterThan(theme);
   });
 
   it('그 판의 소스 링크와 라이선스 이름을 담는다', () => {
