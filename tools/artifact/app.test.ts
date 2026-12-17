@@ -196,7 +196,7 @@ describe('그리기', () => {
 
 describe('양식 예제', () => {
   const DEFINE = 'define 회의록\nrows\n  box $제목';
-  const USE = 'use 회의록\n제목: 주간';
+  const USE = 'use 회의록\n$제목 = 주간';
   const MARKDOWN = `## 양식\n\`\`\`mdv\n${DEFINE}\n\`\`\`\n\n\`\`\`mdv\n${USE}\n\`\`\`\n`;
   /** 가이드 빌드처럼 원문은 줄바꿈으로 끝난다 */
   const block = (id: string, source: string): string =>

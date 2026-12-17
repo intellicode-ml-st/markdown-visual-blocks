@@ -8,10 +8,10 @@ import { withDefinitions } from './definitions.mts';
 import { fenced, isDocument, mdvFences } from './fences.mts';
 
 const MEETING = 'define 회의록\nrows\n  box $제목';
-const USE_MEETING = 'use 회의록\n제목: 주간 회의';
+const USE_MEETING = 'use 회의록\n$제목 = 주간 회의';
 const CARD = 'define 명함\nhide: yes\ncols\n  circle $이름';
-const USE_CARD = 'use 명함\n이름: 김';
-const FRAGMENT = 'define 카드\n  box $제목\n\ncols\n  use 카드\n    제목: 로그인';
+const USE_CARD = 'use 명함\n$이름 = 김';
+const FRAGMENT = 'define 카드\n  box $제목\n\ncols\n  use 카드\n    $제목 = 로그인';
 
 describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
   it('정의를 쓰지 않는 블록은 그대로', () => {
@@ -32,13 +32,13 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
   });
 
   it('조각 안에서 쓴 이름도 문서의 정의 블록에서 찾는다 (같은 블록에 그 조각이 없을 때)', () => {
-    const inner = 'cols\n  use 명함\n    이름: 박';
+    const inner = 'cols\n  use 명함\n    $이름 = 박';
     expect(withDefinitions(inner, [CARD, inner])).toContain(CARD);
   });
 
   it('첫 줄 앞의 빈 줄과 주석은 건너뛴다 (엔진과 같게)', () => {
     const define = '// 회의 기록 양식\n\ndefine 회의록\nrows\n  box $제목';
-    const use = '// 이번 주\nuse 회의록\n제목: 주간 회의';
+    const use = '// 이번 주\nuse 회의록\n$제목 = 주간 회의';
     expect(describeBlock(define).role).toBe('define');
     expect(describeBlock(use).role).toBe('use');
     expect(withDefinitions(use, [define, use])).toBe(
@@ -48,14 +48,14 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
 
   it('정의 블록과 사용 블록의 이름은 줄 끝까지다 (빈칸이 있어도)', () => {
     const define = 'define 개인 카드\nbox $이름';
-    const use = 'use 개인 카드\n이름: 김';
+    const use = 'use 개인 카드\n$이름 = 김';
     expect(withDefinitions(use, [define, use])).toContain(define);
   });
 
   it('여러 줄 글(""" 구간), md 본문, --- 아래 값 속의 use 줄은 쓰는 이름이 아니다', () => {
     const quoted = 'box #note\n  """\n  use 회의록\n  """';
     const body = 'md\n  use 회의록 처럼 적는다';
-    const values = 'box $설명\n---\n설명: """\nuse 회의록\n"""';
+    const values = 'box $설명\n---\n$설명 = """\nuse 회의록\n"""';
     for (const block of [quoted, body, values]) {
       expect(describeBlock(block).refers).toBe(false);
       expect(withDefinitions(block, [MEETING, block])).toBe(block);
@@ -80,7 +80,7 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
 
   it('원문에 백틱 울타리가 있으면 더 긴 울타리로 감싼다', () => {
     const def = 'define 글\nmd $본문';
-    const use = 'use 글\n본문:\n  """\n  ```js\n  x\n  ```\n  """';
+    const use = 'use 글\n$본문 =\n  """\n  ```js\n  x\n  ```\n  """';
     expect(withDefinitions(use, [def, use])).toContain(`\`\`\`\`mdv\n${use}\n\`\`\`\`\n`);
   });
 
@@ -92,18 +92,23 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
   });
 
   it('조각에 넘기는 값의 여러 줄 글 속 use 줄은 쓰는 이름이 아니다', () => {
-    const block = 'cols\n  use 명함\n    이름: """\n    use 회의록\n    """';
+    const block = 'cols\n  use 명함\n    $이름="""\n    use 회의록\n    """';
     const doc = withDefinitions(block, [MEETING, CARD, block]);
     expect(doc).toContain(CARD);
     expect(doc).not.toContain(MEETING);
   });
 
+  it('이전 공개 판의 여러 줄 값 안의 use도 참조에서 뺀다', () => {
+    const block = 'cols\n  use 명함\n    이름: """\n    use 회의록\n    """';
+    expect(withDefinitions(block, [MEETING, CARD, block])).not.toContain(MEETING);
+  });
+
   it('repeat 줄도 조각을 쓰는 줄이다. 같은 블록의 조각이면 그대로 (엔진과 같게)', () => {
     const define = 'define 알림\nround $내용';
-    const block = 'cols\n  repeat 알림\n    | 내용 |\n    | 접수 |';
+    const block = 'cols\n  repeat 알림\n    | $내용 |\n    | 접수 |';
     expect(describeBlock(block).refers).toBe(true);
     expect(withDefinitions(block, [define, block])).toContain(define);
-    const local = 'define 알림\n  round $내용\n\ncols\n  repeat 알림\n    | 내용 |\n    | 접수 |';
+    const local = 'define 알림\n  round $내용\n\ncols\n  repeat 알림\n    | $내용 |\n    | 접수 |';
     expect(describeBlock(local).refers).toBe(false);
     expect(withDefinitions(local, [define, local])).toBe(local);
   });
