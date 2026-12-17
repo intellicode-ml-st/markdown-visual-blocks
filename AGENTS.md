@@ -52,4 +52,5 @@ docs/implementation-plan.md의 테스트 작성 원칙을 따른다. 기능 구�
 | cross review → cross check → comment → post | 리뷰의 네 단계. 각각 요청받을 때 한다. 기록은 메인 체크아웃의 `.review/` | 5절 |
 | "머지해" | 승인된 PR을 dev에 병합한다 | 4절 |
 | "main 공개" | 판 올리기 PR → 병합 → `publish:main -- --push --tag` | 2절 |
+| "artifact 갱신" | 가이드 artifact를 최신 main 태그로 맞춘다(빌드, 검사, 표시 비교, 확인 뒤 올리기). 올리기는 Claude 세션만 한다 | 2절 |
 | clean & archive | 남길 것은 남기고 자기가 만든 임시 파일과 작업 트리를 정리한다 | 7절 |
