@@ -4,12 +4,18 @@
  * 사용 블록 하나만 떼어 열면 정의가 없어 MDV4006 이 난다. 그래서 필요한 정의 블록과 그 블록을
  * 각각 울타리로 감싼 Markdown 문서로 만든다. 예제 목록(빌드 때)과 직접 고쳐 보기(페이지에서)가 같이 쓴다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 아무것도 가져오지 않는다. 그래서 엔진을 부르지 않고 원문을 읽는데,
- * 읽는 규칙은 엔진(block-syntax.ts 의 inspectBlock, parse.ts)과 같게 둔다. 시험이 엔진의 describeBlock 과 대조한다.
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 울타리 읽기(fences.mts)뿐이다. 엔진의 describeBlock 은
+ * 쓰는 이름을 알려 주지 않아서, 엔진을 부르지 않고 원문을 읽는다. 읽는 규칙은 엔진(block-syntax.ts 의 inspectBlock,
+ * parse.ts)과 같게 둔다. 시험이 엔진의 describeBlock 과, 저장소의 원고 전체로 대조한다.
  */
+import { fenced, isDocument } from './fences.mts';
 
 /** 블록의 역할을 정하는 첫 줄 (엔진의 ROLE). 이름은 줄 끝까지 */
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
+/** 조각을 쓰는 줄의 첫 낱말. repeat 은 표의 행마다 조각을 쓴다(0.1.0-rc.1 뒤의 엔진) */
+const USING = new Set(['use', 'repeat']);
+/** 이름: 값 줄 (엔진 block-syntax.ts 의 VALUE) */
+const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
 /** 아래의 들여쓴 줄을 해석하지 않고 글로 받는 종류 (엔진 종류 정의에서 children: 'body') */
 const BODY_KINDS = new Set(['md', 'table']);
 const TEXT_FENCE = '"""';
@@ -68,13 +74,16 @@ function definedBy(source: string): string | undefined {
 
 /**
  * 블록이 쓰는 이름 가운데 그 블록 안에 정의가 없는 것. 사용 블록은 첫 줄의 이름 하나(아래는 값이다).
- * 그 밖의 블록은 조각을 쓰는 줄(use 이름 …)의 이름. 여러 줄 글(""" 구간), md·table 의 본문, --- 아래의 값은 글이라 세지 않는다
+ * 그 밖의 블록은 조각을 쓰는 줄(use 이름 …, repeat 이름 …)의 이름. 여러 줄 글(""" 구간), md·table 의 본문,
+ * 조각을 쓰는 줄 아래의 값 줄, --- 아래의 값은 글이라 세지 않는다
  */
 function needs(source: string): string[] {
   const lines = linesOf(source);
   const block = inspect(lines);
   if (block.role === 'use') return block.name === '' ? [] : [block.name];
   const used = new Set<string>();
+  /** 열린 오브젝트 줄. 줄의 주인은 자기보다 얕은 가장 가까운 줄이다(엔진의 ownerOf) */
+  const open: { indent: number; using: boolean }[] = [];
   let inText = false;
   let bodyOf: number | undefined;
   for (const l of lines.slice(Math.max(0, block.first + (block.role === 'define' ? 1 : 0)))) {
@@ -86,30 +95,29 @@ function needs(source: string): string[] {
     bodyOf = undefined;
     if (isNoise(l)) continue;
     if (l.indent === 0 && l.text === '---') break;
-    if (l.text === TEXT_FENCE || /:\s*"""$/.test(l.text)) {
+    if (l.text === TEXT_FENCE) {
       inText = true;
       continue;
     }
-    const [word, target] = l.text.split(/\s+/);
-    if (word !== undefined && BODY_KINDS.has(word)) bodyOf = l.indent;
-    else if (word === 'use' && target !== undefined && !block.parts.has(target)) used.add(target);
+    while (open.length > 0 && open[open.length - 1]!.indent >= l.indent) open.pop();
+    // 조각을 쓰는 줄 아래는 조각에 넘기는 값이다. 값이 """ 이면 여러 줄 값이 열린다(그 밖의 줄 끝 """ 는 글자다)
+    if (open.at(-1)?.using) {
+      inText = VALUE.exec(l.text)?.[2] === TEXT_FENCE;
+      continue;
+    }
+    const [word = '', target] = l.text.split(/\s+/);
+    const using = USING.has(word) && target !== undefined;
+    if (BODY_KINDS.has(word)) bodyOf = l.indent;
+    else if (using && !block.parts.has(target)) used.add(target);
+    open.push({ indent: l.indent, using });
   }
   return [...used];
-}
-
-/** 전용 블록 울타리가 있으면 Markdown 문서(withDefinitions 가 만든 것도), 없으면 블록 하나의 내용이다 */
-export const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
-
-/** 원문 안의 어떤 백틱 줄보다 긴 울타리로 감싼다 */
-export function fenced(source: string): string {
-  const longest = Math.max(0, ...[...source.matchAll(/^\s*(`+)/gm)].map((m) => m[1]?.length ?? 0));
-  const fence = '`'.repeat(Math.max(3, longest + 1));
-  return `${fence}mdv\n${source}\n${fence}\n`;
 }
 
 /**
  * source: 열 블록의 원문. blocks: 같은 문서의 모든 블록 원문(문서 순서).
  * 문서의 정의 블록을 쓰지 않으면 source 를 그대로, 쓰면 정의 블록(문서 순서)과 source 를 담은 Markdown 문서를 돌려준다.
+ * 그대로 두면 문서로 읽힐 블록(md 본문에 mdv 울타리를 적은 것)은 울타리로 감싸 블록 하나인 문서로 돌려준다.
  */
 export function withDefinitions(source: string, blocks: readonly string[]): string {
   const trim = (s: string): string => s.replace(/\n+$/, '');
@@ -124,6 +132,6 @@ export function withDefinitions(source: string, blocks: readonly string[]): stri
     wanted.add(block);
     queue.push(...needs(block));
   }
-  if (wanted.size === 0) return source;
+  if (wanted.size === 0) return isDocument(own) ? fenced(own) : source;
   return [...all.filter((b) => wanted.has(b)), own].map(fenced).join('\n');
 }

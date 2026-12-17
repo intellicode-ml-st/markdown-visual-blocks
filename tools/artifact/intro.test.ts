@@ -145,6 +145,16 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
     expect(mdvFences(text)).toEqual([{ heading: '글', source }]);
   });
 
+  it('md 본문에 mdv 울타리를 적은 예시는 블록 하나라 그대로 넣는다 (정의를 쓰는 문서로 오인하지 않는다)', () => {
+    const source = 'md\n  ```mdv\n  box 가\n  ```';
+    const { text, warnings } = introMarkdown('## 무엇을 그릴 수 있나\n\n- **글** 코드\n', {
+      examples: examplesOf(`## 코드\n\n\`\`\`\`mdv\n${source}\n\`\`\`\`\n`),
+      readme: README,
+    });
+    expect(warnings).toEqual([]);
+    expect(mdvFences(text)).toEqual([{ heading: '글', source }]);
+  });
+
   it('전과 후 구역 뒤에는 README 의 전/후 짝을 그대로 붙인다 (그림은 판에서 온다)', () => {
     const { text } = merge('## 전과 후\n\n칸을 합친 표.\n\n## 원칙\n\n- **가.** 나\n');
     const pair = text.slice(text.indexOf('## 전과 후'), text.indexOf('## 원칙'));

@@ -3,8 +3,7 @@
  * artifact 에서 열리지 않는 것만 바꾼다: Markdown 예시로 감싼 mdv 블록은 풀어서 그 자리에서 그리고,
  * 그림 파일(바깥 주소 포함, artifact 는 data: 그림만 연다)은 뺀다. 상대 링크는 그 판의 GitHub 주소로 보낸다.
  */
-import { fenced, isDocument } from './definitions.mts';
-import { mdvFences } from './fences.mts';
+import { fenced, isDocument, mdvFences } from './fences.mts';
 import { REPO_URL } from './ids.mts';
 
 /** 소개 쪽은 이 제목 앞까지다. 설치와 그 뒤(삭제, 더 읽을 것)는 사용 가이드와 GitHub 가 맡는다 */
@@ -242,11 +241,13 @@ export function introMarkdown(
           warnings.push(`소개 문구의 예시를 판의 문법 가이드에서 찾지 못해 뺐다: ${item[2]}`);
           return [];
         }
-        if (isDocument(example.source)) {
+        // 예제는 블록 하나의 내용이거나, 정의 블록과 함께 연 문서다(블록 하나를 감싼 문서도 있다)
+        const blocks = isDocument(example.source) ? mdvFences(example.source) : [{ source: example.source }];
+        if (blocks.length !== 1) {
           warnings.push(`소개 문구의 예시가 다른 블록의 정의를 써서 그림 하나로 넣지 못해 뺐다: ${item[2]}`);
           return [];
         }
-        return [`### ${item[1]}`, '', fenced(example.source).trimEnd(), ''];
+        return [`### ${item[1]}`, '', fenced(blocks[0]!.source).trimEnd(), ''];
       });
       out.push(lines.join('\n'));
     } else if (name === SECTIONS.pair) {

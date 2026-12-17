@@ -10,8 +10,8 @@
  *   다른 쪽으로 가거나 화면 밖으로 나가거나 탭이 가려지면 멈추고, 돌아오면 지금 사례를 처음부터 친다.
  *   사용자가 멈춰 둔 것은 그 순간 그대로 두고, [재생]을 누르면 그 자리부터 잇는다.
  *
- * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, definitions.mts, 화면 실행부, Markdown 연결부,
- * markdown-it 뿐이다.
+ * 빌드가 이 파일을 태그 폴더로 복사해 묶는다. 가져오는 것은 ids.mts, hero.ts, definitions.mts, fences.mts, 화면 실행부,
+ * Markdown 연결부, markdown-it 뿐이다.
  */
 import MarkdownIt from 'markdown-it';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
@@ -22,7 +22,8 @@ import {
   mountAll,
   refitAll,
 } from '../../packages/web/src/index';
-import { isDocument, withDefinitions } from './definitions.mts';
+import { withDefinitions } from './definitions.mts';
+import { fenced, isDocument } from './fences.mts';
 import { startHero, type HeroCase, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
@@ -31,7 +32,8 @@ interface Example {
   source: string;
 }
 
-const asDocument = (text: string): string => (isDocument(text) ? text : '`````mdv\n' + text + '\n`````\n');
+/** 블록 하나의 내용은 그 안의 어떤 백틱 줄보다 긴 울타리로 감싼다(울타리 줄 하나가 앞에 붙는다) */
+const asDocument = (text: string): string => (isDocument(text) ? text : fenced(text));
 const isPage = (name: string): name is PageName => (PAGES as readonly string[]).includes(name);
 
 /** 앱을 시작하고, 창에 건 처리를 떼는 함수를 돌려준다 */

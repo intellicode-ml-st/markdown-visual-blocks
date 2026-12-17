@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mdvFences } from './fences.mts';
+import { fenced, isDocument, mdvFences } from './fences.mts';
 
 const FENCE = '```';
 const sources = (markdown: string): string[] => mdvFences(markdown).map((f) => f.source);
@@ -53,5 +53,23 @@ describe('mdv 울타리 읽기 (CommonMark 규칙)', () => {
   it('제목은 바로 앞의 ## 또는 ### 제목. 정보 글의 첫 낱말이 mdv 일 때만', () => {
     const md = `## 가\n### 나\n${FENCE}mdv {x}\nbox 1\n${FENCE}\n${FENCE}mdvx\nbox 2\n${FENCE}\n`;
     expect(mdvFences(md)).toEqual([{ heading: '나', source: 'box 1' }]);
+  });
+});
+
+describe('문서인지 블록 하나의 내용인지', () => {
+  it('인용문과 목록 안에 mdv 울타리가 있어도 문서다 (가이드와 같게 읽는다)', () => {
+    expect(isDocument('> ~~~mdv\n> box 하나\n> ~~~')).toBe(true);
+    expect(isDocument('- ~~~mdv\n  box 하나\n  ~~~')).toBe(true);
+  });
+
+  it('mdv 가 아닌 울타리만 있으면 블록 하나의 내용이다', () => {
+    expect(isDocument('md\n  `````js\n  hello\n  `````\n  last')).toBe(false);
+    expect(isDocument('box 가')).toBe(false);
+  });
+
+  it('감싼 울타리는 원문 안의 어떤 백틱 줄보다 길다 (원문이 그대로 블록 하나가 된다)', () => {
+    const source = 'md\n  `````js\n  hello\n  `````\n  last';
+    expect(fenced(source)).toBe(`\`\`\`\`\`\`mdv\n${source}\n\`\`\`\`\`\`\n`);
+    expect(sources(fenced(source))).toEqual([source]);
   });
 });

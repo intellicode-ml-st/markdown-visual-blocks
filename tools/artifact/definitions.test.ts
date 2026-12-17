@@ -1,6 +1,11 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { describeBlock } from '../../packages/engine/src/index';
+import { diagnose } from '../../packages/markdown/src/index';
 import { withDefinitions } from './definitions.mts';
+import { fenced, isDocument, mdvFences } from './fences.mts';
 
 const MEETING = 'define 회의록\nrows\n  box $제목';
 const USE_MEETING = 'use 회의록\n제목: 주간 회의';
@@ -77,5 +82,60 @@ describe('다른 블록의 정의를 쓰는 예제를 문서로', () => {
     const def = 'define 글\nmd $본문';
     const use = 'use 글\n본문:\n  """\n  ```js\n  x\n  ```\n  """';
     expect(withDefinitions(use, [def, use])).toContain(`\`\`\`\`mdv\n${use}\n\`\`\`\`\n`);
+  });
+
+  it('조각을 쓰는 줄 아래가 아니면 줄 끝의 : """ 는 여러 줄 값의 시작이 아니다 (상자 글이다, 엔진과 같게)', () => {
+    const define = 'define 카드\nbox 내용';
+    const block = 'rows\n  box 문법: """\n  use 카드';
+    expect(describeBlock(block).refers).toBe(true);
+    expect(withDefinitions(block, [define, block])).toContain(define);
+  });
+
+  it('조각에 넘기는 값의 여러 줄 글 속 use 줄은 쓰는 이름이 아니다', () => {
+    const block = 'cols\n  use 명함\n    이름: """\n    use 회의록\n    """';
+    const doc = withDefinitions(block, [MEETING, CARD, block]);
+    expect(doc).toContain(CARD);
+    expect(doc).not.toContain(MEETING);
+  });
+
+  it('repeat 줄도 조각을 쓰는 줄이다. 같은 블록의 조각이면 그대로 (엔진과 같게)', () => {
+    const define = 'define 알림\nround $내용';
+    const block = 'cols\n  repeat 알림\n    | 내용 |\n    | 접수 |';
+    expect(describeBlock(block).refers).toBe(true);
+    expect(withDefinitions(block, [define, block])).toContain(define);
+    const local = 'define 알림\n  round $내용\n\ncols\n  repeat 알림\n    | 내용 |\n    | 접수 |';
+    expect(describeBlock(local).refers).toBe(false);
+    expect(withDefinitions(local, [define, local])).toBe(local);
+  });
+
+  it('블록 하나인데 그대로 두면 문서로 읽힐 원문(md 본문에 적은 mdv 울타리)은 더 긴 울타리로 감싸 블록 하나로 연다', () => {
+    const block = 'md\n  ```mdv\n  box 가\n  ```';
+    expect(mdvFences(withDefinitions(block, [block])).map((f) => f.source)).toEqual([block]);
+  });
+});
+
+/** 저장소의 원고: README, 두 가이드, 예제 파일. 다음 판에 그대로 들어간다 */
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const MANUSCRIPTS = [
+  'README.md',
+  'docs/guide/syntax.md',
+  'docs/guide/usage.md',
+  ...readdirSync(join(ROOT, 'examples'))
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `examples/${name}`),
+];
+
+describe('저장소의 원고로 대조 (엔진이 참조하는 줄을 더했는데 여기를 고치지 않으면 걸린다)', () => {
+  it.each(MANUSCRIPTS)('%s: 블록을 하나씩 열어도 원래 문서에 없던 진단이 나지 않는다', (file) => {
+    const text = readFileSync(join(ROOT, file), 'utf8');
+    const blocks = mdvFences(text).map((f) => f.source);
+    const known = new Set(diagnose(text).map((d) => d.ref));
+    for (const block of blocks) {
+      const opened = withDefinitions(block, blocks);
+      const fresh = diagnose(isDocument(opened) ? opened : fenced(opened))
+        .map((d) => d.ref)
+        .filter((ref) => !known.has(ref));
+      expect({ block, fresh }).toEqual({ block, fresh: [] });
+    }
   });
 });

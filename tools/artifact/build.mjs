@@ -27,14 +27,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { composePage, examplesOf, pageFingerprint, usageForArtifact } from './compose.mts';
-import { readExampleFiles } from './examples.mts';
+import { guideExampleSources, readExampleFiles } from './examples.mts';
 import { outsideInputs } from './inputs.mts';
 import { introMarkdown, introSource } from './intro.mts';
 import { pickTag, remoteVersionTags } from './release-tag.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
-const BROWSER_FILES = ['page.ts', 'app.ts', 'hero.ts', 'ids.mts', 'definitions.mts'];
+const BROWSER_FILES = ['page.ts', 'app.ts', 'hero.ts', 'ids.mts', 'definitions.mts', 'fences.mts'];
 /** artifact 한 페이지의 한도 */
 const MAX_BYTES = 16 * 1024 * 1024;
 
@@ -161,7 +161,8 @@ try {
     throw new Stop(error instanceof Error ? error.message : String(error));
   }
   for (const src of intro.dropped) console.warn(`소개 쪽에서 artifact 가 열지 못하는 그림을 뺐다: ${src}`);
-  const examples = examplesOf(syntax);
+  // 예제 목록: 판의 가이드 빌드와 같은 원고에서. 정의 블록은 원고마다 그 안에서 찾는다
+  const examples = guideExampleSources(work).flatMap((text) => examplesOf(text));
   // 첫 그림의 예제 참조(- 01-flow 2)는 판의 examples/ 에서 원문을 꺼낸다
   const exampleFiles = readExampleFiles(join(work, 'examples'));
   // 소개 전용 문구는 dev 쪽(이 도구 옆)에 있다. 글과 예시 이름만 있고, 그림은 판의 예시와 README 짝으로 채운다

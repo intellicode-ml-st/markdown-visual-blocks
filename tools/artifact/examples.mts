@@ -14,3 +14,19 @@ export function readExampleFiles(dir: string): Record<string, string> {
       .map((name) => [name.replace(/\.md$/, ''), readFileSync(join(dir, name), 'utf8')]),
   );
 }
+
+/**
+ * 플레이그라운드 예제 목록의 원고. 판의 가이드 빌드(tools/guide/build.mjs)가 모으는 곳과 차례가 같다.
+ * 문법 가이드, 그리고 판에 있으면 반복 작성 예제(0.1.0-rc.1 뒤에 생겼다. 문법 가이드가 목록에서 고르라고 안내한다)
+ */
+const GUIDE_EXAMPLE_FILES = [
+  ['docs', 'guide', 'syntax.md'],
+  ['examples', '11-authoring.md'],
+];
+
+/** root: 꺼낸 판의 폴더. 있는 원고의 글만 차례대로 */
+export function guideExampleSources(root: string): string[] {
+  return GUIDE_EXAMPLE_FILES.map((parts) => join(root, ...parts))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, 'utf8'));
+}

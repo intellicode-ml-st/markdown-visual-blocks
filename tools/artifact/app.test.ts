@@ -597,6 +597,33 @@ describe('변환', () => {
     expect(text).not.toContain('(줄 2)');
   });
 
+  /** 지금 입력을 변환한 페이지 글 */
+  async function converted(): Promise<string> {
+    $(IDS.convert).click();
+    await vi.waitFor(() => expect($(IDS.result).hidden).toBe(false), { timeout: 5000 });
+    return $<HTMLTextAreaElement>(IDS.resultText).value;
+  }
+
+  it.each([
+    ['인용문', '> ~~~mdv\n> box 하나\n> ~~~'],
+    ['목록', '- ~~~mdv\n  box 하나\n  ~~~'],
+  ])('%s 안의 mdv 블록을 붙여 넣어도 Markdown 문서로 읽어 그린다', async (_, text) => {
+    start('playground');
+    type(text);
+    await vi.waitFor(() => expect(status()).toContain('Markdown 문서로 읽었습니다'));
+    const page = await converted();
+    expect(page).toContain('<svg');
+    expect(page).not.toMatch(/MDV10(01|10)/);
+  });
+
+  it('블록 하나의 내용에 긴 백틱 울타리가 있어도 블록 전체가 그림이 된다 (뒤의 글이 그림 밖으로 나가지 않는다)', async () => {
+    start('playground');
+    type('md\n  `````js\n  hello\n  `````\n  last');
+    const page = await converted();
+    expect(page).toContain('<svg');
+    expect(page).not.toContain('<p>last</p>');
+  });
+
   it('입력을 고치면 결과 칸을 숨긴다', async () => {
     start();
     $(IDS.convert).click();
