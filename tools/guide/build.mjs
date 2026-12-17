@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
-import { GUIDE_EXAMPLE_FILES, examplesOf } from './examples.mts';
+import { GUIDE_EXAMPLE_FILES, examplesOf, openedSources } from './examples.mts';
 import { inlineScript } from './inline-script.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,7 +69,10 @@ const built = [];
 
 for (const current of PAGES) {
   if (current.playground) continue;
-  const { body, headings } = renderGuide(readFileSync(join(out, `${current.file}.md`), 'utf8'));
+  const markdown = readFileSync(join(out, `${current.file}.md`), 'utf8');
+  const { body, headings } = renderGuide(markdown);
+  /** '직접 고쳐 보기'가 열 원문(page.ts). 페이지 스크립트가 markdown-it 을 묶지 않도록 여기서 계산한다 */
+  const opened = JSON.stringify(openedSources(markdown)).replace(/</g, '\\u003c');
   const nav = PAGES.map(
     (p) => `<a class="page${p === current ? ' on' : ''}" href="${p.file}.html">${esc(p.title)}</a>`,
   ).join('');
@@ -90,6 +93,7 @@ ${THEME_HEAD}
 <nav><div class="brand">MD 비주얼 블록</div><div class="pages">${nav}</div>${THEME_BUTTON}<div class="toc">${toc}</div></nav>
 <main class="doc">${body}</main>
 ${THEME_SCRIPT}
+<script type="application/json" id="mdv-opened">${opened}</script>
 <script>${script}</script>
 </body>
 </html>

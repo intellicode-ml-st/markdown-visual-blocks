@@ -50,6 +50,29 @@ describe('가이드 빌드', () => {
     expect(readdirSync(dir)).toEqual(['syntax.md']);
   }, 60000);
 
+  // PR #51 리뷰 6: 문법 가이드의 두 예제가 정의 블록 없이 열려 MDV4006 으로 그려지지 않았다.
+  // 예제 목록과 가이드 쪽의 '직접 고쳐 보기'가 같은 원문(정의 블록과 함께 연 문서)을 연다
+  it('다른 블록의 정의를 쓰는 예제는 예제 목록과 가이드 쪽 링크 모두 정의 블록과 함께 연다', () => {
+    const dir = guideWith('syntax.md', 'usage.md');
+    const run = buildGuide(dir);
+    expect(run.status, run.stderr).toBe(0);
+    const json = (file: string, id: string): unknown => {
+      const page = readFileSync(join(dir, file), 'utf8');
+      const found = new RegExp(`<script type="application/json" id="${id}">(.*?)</script>`, 's').exec(page);
+      return JSON.parse(found?.[1] ?? 'null');
+    };
+    const examples = json('playground.html', 'pg-examples') as { label: string; source: string }[];
+    const opened = json('syntax.html', 'mdv-opened') as Record<string, string>;
+    for (const [label, name] of [
+      ['여러 블록에서 같은 양식 쓰기 (2)', '회의록'],
+      ['정의 블록 숨기기: hide (2)', '명함'],
+    ]) {
+      const example = examples.find((e) => e.label === label);
+      expect(example?.source, label).toContain(`define ${name}`);
+      expect(Object.values(opened), label).toContain(example?.source);
+    }
+  }, 60000);
+
   // #46: 닫는 울타리를 빠뜨린 원고에서 같은 블록을 끝없이 다시 읽었다
   it('원고의 mdv 울타리가 닫히지 않아도 빌드가 끝나고, 문서 끝까지를 예제로 모은다', () => {
     const dir = guideWith('usage.md');

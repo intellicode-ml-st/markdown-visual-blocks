@@ -4,9 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
-import { withDefinitions } from './definitions.mts';
 import { GUIDE_EXAMPLE_FILES, guideExampleSources, readExampleFiles } from './examples.mts';
-import { mdvFences } from './fences.mts';
 import * as guide from '../guide/examples.mts';
 
 describe('판의 예제 파일 읽기', () => {
@@ -58,19 +56,11 @@ describe('플레이그라운드 예제 목록의 원고', () => {
 });
 
 // #46: 저장소 가이드 빌드(tools/guide)는 main 에도 가므로 dev 전용인 이 폴더를 가져다 쓰지 못한다.
-// artifact 는 옛 판도 읽어야 해서 자기 목록과 읽기를 둔다. 그래서 두 쪽이 같은지 여기서 대조한다
+// artifact 는 옛 판도 읽어야 해서 자기 목록과 읽기를 둔다. 그래서 두 쪽이 같은지 여기서 대조한다.
+// PR #51 리뷰 1, 6: 감싸기와 정의 덧붙이기까지, 플레이그라운드에 실제로 넣는 원문 전체를 비교한다
 describe('저장소 가이드 빌드와 같은 예제 목록', () => {
   const FENCE = '```';
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  /**
-   * artifact 가 플레이그라운드에 넣는 이름과 원문. 저장소 빌드는 다른 블록의 정의를 덧붙이지 않으므로, 그 덧붙이기만
-   * 뺀(같은 문서의 블록을 넘기지 않은) withDefinitions 의 결과와 비교한다. 문서로 읽힐 원문을 감싸는 것은 비교에 든다
-   */
-  const artifactExamples = (md: string) => {
-    const sources = mdvFences(md).map((f) => f.source);
-    return examplesOf(md).map(({ label }, i) => ({ label, source: withDefinitions(sources[i] ?? '', []) }));
-  };
-
   it('원고 목록이 같다', () => {
     expect(GUIDE_EXAMPLE_FILES).toEqual(guide.GUIDE_EXAMPLE_FILES);
   });
@@ -81,12 +71,15 @@ describe('저장소 가이드 빌드와 같은 예제 목록', () => {
     ['백틱 네 개 울타리', `## 글\n${FENCE}\`mdv\nmd\n  ${FENCE}mdv\n  box 가\n  ${FENCE}\n${FENCE}\`\n`],
     ['코드 예시 안의 울타리', `## 예\n${FENCE}\`markdown\n${FENCE}mdv\nbox 안\n${FENCE}\n${FENCE}\`\n`],
     ['같은 제목 아래 여러 블록', `## 가\n${FENCE}mdv\nbox 1\n${FENCE}\n${FENCE}mdv\nbox 2\n${FENCE}\n`],
+    [
+      '다른 블록의 정의를 쓰는 블록',
+      `## 정의\n${FENCE}mdv\ndefine 카드\nbox $제목\n${FENCE}\n## 쓰기\n${FENCE}mdv\nuse 카드\n제목: 가\n${FENCE}\n`,
+    ],
   ])('%s: 두 쪽이 같은 이름과 원문을 모은다', (_, md) => {
-    expect(guide.examplesOf(md)).toEqual(artifactExamples(md));
+    expect(guide.examplesOf(md)).toEqual(examplesOf(md));
   });
 
   it('저장소의 원고에서도 두 쪽이 같다', () => {
-    for (const text of guideExampleSources(root))
-      expect(guide.examplesOf(text)).toEqual(artifactExamples(text));
+    for (const text of guideExampleSources(root)) expect(guide.examplesOf(text)).toEqual(examplesOf(text));
   });
 });

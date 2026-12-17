@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUIDE_EXAMPLE_FILES, examplesOf } from './examples.mts';
+import { GUIDE_EXAMPLE_FILES, examplesOf, openedSources } from './examples.mts';
 
 const FENCE = '```';
 
@@ -45,6 +45,30 @@ describe('플레이그라운드 예제 모으기 (가이드를 그리는 markdow
   it('다른 언어로 감싼 코드 예시 안의 mdv 울타리는 모으지 않는다', () => {
     const md = `## 예시\n${FENCE}\`markdown\n${FENCE}mdv\nbox 안\n${FENCE}\n${FENCE}\`\n${FENCE}mdv\nbox 밖\n${FENCE}\n`;
     expect(examplesOf(md)).toEqual([{ label: '예시', source: 'box 밖' }]);
+  });
+});
+
+// PR #51 리뷰 6: 다른 블록의 정의를 쓰는 예제는 그 블록만 열면 정의를 찾지 못해(MDV4006) 그려지지 않았다
+describe('다른 블록의 정의를 쓰는 블록 열기', () => {
+  const DEFINE = 'define 카드\nbox $제목';
+  const USE = 'use 카드\n제목: 가';
+  const md = `## 정의\n${FENCE}mdv\n${DEFINE}\n${FENCE}\n## 쓰기\n${FENCE}mdv\n${USE}\n${FENCE}\n`;
+  const opened = `${FENCE}mdv\n${DEFINE}\n${FENCE}\n\n${FENCE}mdv\n${USE}\n${FENCE}\n`;
+
+  it('예제는 그 정의 블록과 함께 Markdown 문서로 연다', () => {
+    expect(examplesOf(md)).toEqual([
+      { label: '정의', source: DEFINE },
+      { label: '쓰기', source: opened },
+    ]);
+  });
+
+  it('가이드 쪽의 열 원문 표에는 바꿔 여는 블록만, 블록 원문을 열쇠로 넣는다', () => {
+    const body = `md\n  ${FENCE}mdv\n  box 가\n  ${FENCE}`;
+    const withBody = `${md}## 글\n${FENCE}\`mdv\n${body}\n${FENCE}\`\n`;
+    expect(openedSources(withBody)).toEqual({
+      [USE]: opened,
+      [body]: `${FENCE}\`mdv\n${body}\n${FENCE}\`\n`,
+    });
   });
 });
 
