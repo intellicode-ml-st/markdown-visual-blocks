@@ -50,20 +50,35 @@ function draw(): void {
   }
 }
 
+function save(text: string): void {
+  try {
+    localStorage.setItem(STORE, text);
+  } catch {
+    // 저장소를 못 쓰는 환경에서는 저장만 건너뛴다
+  }
+}
+
+/** 고친 뒤 0.15초 동안 더 고치지 않으면 그리고 저장한다. 기다리는 중이 아니면 0 */
 let timer = 0;
 function changed(): void {
   window.clearTimeout(timer);
   timer = window.setTimeout(() => {
+    timer = 0;
     draw();
-    try {
-      localStorage.setItem(STORE, input.value);
-    } catch {
-      // 저장소를 못 쓰는 환경에서는 저장만 건너뛴다
-    }
+    save(input.value);
   }, 150);
 }
 
+/**
+ * 새 원문(예제, 주소)을 연다. 아직 저장하지 않은 편집은 바꾸기 전에 저장하고 기다리던 타이머를 거둔다.
+ * 두면 늦게 도는 타이머가 바뀐 입력 칸(예제)을 저장해 고친 글을 덮는다
+ */
 function load(text: string): void {
+  if (timer !== 0) {
+    window.clearTimeout(timer);
+    timer = 0;
+    save(input.value);
+  }
   resetGuides(document);
   input.value = text;
   draw();
