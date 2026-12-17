@@ -46,3 +46,24 @@ describe('블록의 역할과 참조 여부는 엔진이 알려 준다', () => {
     expect(result.blocks[1]!.dependsOn).toContain('d');
   });
 });
+
+describe('숨긴 블록의 원문 위치', () => {
+  it('선언 앞의 주석과 빈 줄을 세고 문서의 시작 줄과 무관하게 돌려준다', () => {
+    const blocks = [
+      { id: 'a', startLine: 27, source: '// 설명\n\nconfig\nhide: true' },
+      { id: 'b', startLine: 38, source: '\n// 안내\ndefine 회의록\nhide: yes\nbox $제목' },
+      { id: 'c', startLine: 52, source: 'use 회의록\n제목: 발표' },
+      { id: 'd', startLine: 70, source: 'define 공개\nbox 공지' },
+      { id: 'e', startLine: 90, source: 'define 경고\nhide: yes\nbox 공지 @wrong' },
+    ];
+    const output = render({ blocks, mode: 'embedded' }).blocks;
+    expect(output.map((b) => b.hiddenDeclaration)).toEqual([
+      { role: 'config', offset: 2 },
+      { role: 'define', name: '회의록', offset: 2 },
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(output[4]!.warnings.length).toBeGreaterThan(0);
+  });
+});

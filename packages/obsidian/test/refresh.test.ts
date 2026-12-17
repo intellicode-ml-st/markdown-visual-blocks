@@ -3,7 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stats } from '@mdv/web';
 import { stubCanvas } from '../../web/test/stub-canvas';
 import MdvPlugin from '../src/main';
-import { fakeApp, MarkdownRenderer, type MarkdownRenderChild, type Plugin } from './fake-obsidian';
+import {
+  fakeApp,
+  MarkdownRenderer,
+  MarkdownView,
+  TFile,
+  Platform,
+  type MarkdownRenderChild,
+  type Plugin,
+} from './fake-obsidian';
 
 const path = '노트.md';
 const def = 'define 카드\nbox 처음';
@@ -12,6 +20,7 @@ const plain = 'box 독립';
 const config = 'config\nfont-size: 21\nstyle 강조 {fill: red}';
 const doc = (...sources: string[]) => sources.map((s) => ['```mdv', s, '```'].join('\n')).join('\n\n');
 const wait = async (ms = 400) => vi.advanceTimersByTimeAsync(ms);
+const staging = () => document.body.querySelector('.markdown-rendered[aria-hidden="true"]');
 const own = (el: HTMLElement) => el.querySelector<HTMLElement>('.mdv-block[data-own]');
 const svg = (el: HTMLElement) => own(el)?.querySelector('.mdv-host')?.shadowRoot?.innerHTML;
 const warning = (el: HTMLElement) => own(el)?.querySelector('.mdv-warnings')?.textContent;
@@ -70,17 +79,23 @@ afterEach(() => {
   resize.clear();
 });
 
-async function draw(source: string, sourcePath = path, lineStart?: number | (() => number), host = document) {
+async function draw(
+  source: string,
+  sourcePath = path,
+  lineStart?: number | (() => number | undefined),
+  host = document,
+  parent = host.body,
+) {
   const el = host.createElement('div');
   el.className = 'test-block';
-  host.body.appendChild(el);
+  parent.appendChild(el);
   let child!: MarkdownRenderChild;
   await plugin.processors.get('mdv')!(source + '\n', el, {
     sourcePath,
-    getSectionInfo: () =>
-      lineStart === undefined
-        ? null
-        : { lineStart: typeof lineStart === 'function' ? lineStart() : lineStart },
+    getSectionInfo: () => {
+      const line = typeof lineStart === 'function' ? lineStart() : lineStart;
+      return line === undefined ? null : { lineStart: line };
+    },
     addChild: (c: MarkdownRenderChild) => {
       child = c;
     },
@@ -253,7 +268,9 @@ describe('사전 정의 변경', () => {
     app.modify(path, next);
     await wait();
     expect(renderer).toHaveBeenCalledTimes(1);
+    expect(staging()).not.toBeNull();
     child.unload();
+    expect(staging()).toBeNull();
     finish();
     await wait();
     expect(own(el)).toBe(before);
@@ -599,5 +616,374 @@ describe('사전 정의 변경', () => {
     expect(resize.size).toBe(0);
     expect(svg(b.el)).not.toContain('font-size="21"');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+it('분할 화면의 가이드 상태를 분리하고 줄 이동과 정의 변경을 반영한다', async () => {
+  const d = 'define 카드\nrows\n  box 내용';
+  app.open(path, doc(d, use));
+  const a = await draw(use);
+  const b = await draw(use);
+  const guide = (el: HTMLElement) => own(el)!.querySelector('.mdv-guides')!.shadowRoot!;
+  guide(a.el).querySelector('button')!.click();
+  const info = () => guide(a.el).querySelector('output')!.textContent;
+  expect(info()).toContain('정의 L3 · 사용 L8');
+  app.edit(path, '\n' + doc(d, use).replace('\n\n', '\n\n\n'));
+  await wait();
+  expect(info()).toContain('정의 L4 · 사용 L10');
+  app.edit(path, doc(d.replace('내용', '수정'), use));
+  await wait();
+  expect(info()).toContain('정의 L3 · 사용 L8');
+  expect(guide(b.el).querySelector('output')).toBeNull();
+  a.child.unload();
+  const reopened = await draw(use);
+  expect(guide(reopened.el).querySelector('output')).toBeNull();
+});
+
+it.each([true, false])(
+  '읽기 패널이 원문을 교체해도 가이드를 유지한다 (문서 갱신이 나중에 도착함 %s)',
+  async (late) => {
+    const pane = document.body.appendChild(document.createElement('div'));
+    pane.className = 'markdown-preview-view';
+    app.open(path, doc(plain, use));
+    if (late) await draw(use);
+    const show = (source: string) => draw(source, path, 0, document, pane);
+    const before = await show(plain);
+    own(before.el)!.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!.click();
+    before.child.unload();
+    before.el.remove();
+    if (!late) app.open(path, doc('box 변경', use));
+    const after = await show('box 변경');
+    const guide = own(after.el)!.querySelector('.mdv-guides')!.shadowRoot!;
+    expect(guide.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+    app.edit(path, doc('box 변경', use));
+    await wait();
+    expect(guide.querySelector('output')!.textContent).toContain('box L2');
+  },
+);
+
+it('호스트가 연결된 칸에서 그린 도식을 표시하고 임시 자리를 남기지 않는다', async () => {
+  const source = 'md\n  ```mermaid\n  graph TD\n  A-->B\n  ```';
+  app.open(path, doc(source));
+  const connected: boolean[] = [];
+  vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (_app, _md, el) => {
+    connected.push(el.isConnected);
+    if (el.isConnected) el.innerHTML = '<div class="mermaid"><svg id="chart"></svg></div>';
+  });
+  const a = await draw(source);
+  await wait();
+  expect(connected).toEqual([true]);
+  expect(a.el.querySelector('.mdv-view .mermaid svg')?.id).toBe('chart');
+  expect(staging()).toBeNull();
+});
+
+describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
+  const setup = 'config\nhide: true\nstyle 이름 {fill: red}';
+  const card = '// 안내\ndefine 명함\nhide: yes\nbox $이름';
+  const picker = () =>
+    document.querySelector<HTMLSelectElement>('select[aria-label="숨긴 MDV 블록 표시 방식"]')!;
+  const change = (mode: string) => {
+    const select = picker();
+    select.value = mode;
+    select.dispatchEvent(new Event('change'));
+  };
+  const tag = (el: HTMLElement) => el.querySelector('.mdv-hidden-label')?.shadowRoot?.querySelector('button');
+  const editor = () => ({
+    getValue: vi.fn(() => String(app.files.get(path))),
+    setCursor: vi.fn(),
+    scrollIntoView: vi.fn(),
+    focus: vi.fn(),
+  });
+  let current: ReturnType<typeof editor>;
+  let view: MarkdownView;
+  beforeEach(() => {
+    current = editor();
+    view = new MarkdownView(new TFile(path), current);
+    document.body.appendChild(view.containerEl);
+    vi.spyOn(app.workspace, 'getLeavesOfType').mockReturnValue([{ view }]);
+  });
+  const pane = (cls = 'markdown-source-view') => view.containerEl.createDiv({ cls });
+  const show = (source: string, parent = pane(), line?: number | (() => number | undefined)) =>
+    draw(source, path, line, document, parent);
+
+  it('Config는 Label의 설정 줄만 유지한다. 전환으로 그림을 다시 그리지 않는다', async () => {
+    app.open(path, doc(setup, card, 'use 명함\n이름: 민수'));
+    const a = await show(setup);
+    const b = await show(card);
+    const c = await show('use 명함\n이름: 민수');
+    const calls = stats.engineCalls;
+    expect(picker().value).toBe('config');
+    const first = tag(a.el);
+    expect(first?.textContent).toBe('config');
+    expect(tag(b.el)).toBeUndefined();
+    expect(svg(c.el)).toContain('민수');
+    change('label');
+    expect(tag(a.el)).toBe(first);
+    expect(first?.className).toBe('label');
+    expect(tag(b.el)?.textContent).toBe('명함');
+    expect(tag(b.el)?.title).toBe('define 명함 · 9행');
+    expect(tag(c.el)).toBeUndefined();
+    change('compact');
+    expect(tag(b.el)?.textContent).toBe('define 명함L9');
+    change('hover');
+    expect(tag(a.el)?.className).toBe('hover');
+    expect(tag(b.el)?.className).toBe('hover');
+    expect(plugin.runCommand('hidden-blocks-hidden')).toBe(true);
+    expect(picker().value).toBe('hidden');
+    expect(tag(a.el)).toBeUndefined();
+    expect(tag(b.el)).toBeUndefined();
+    expect(stats.engineCalls).toBe(calls);
+    a.child.unload();
+    change('label');
+    expect(tag(a.el)).toBeUndefined();
+    expect(tag(b.el)).toBeTruthy();
+  });
+
+  it('읽기 화면, 삽입된 노트, 경고와 일반 블록에는 표시를 붙이지 않는다', async () => {
+    const broken = 'define 경고\nhide: yes\nbox 내용 @wrong';
+    app.open(path, doc(setup, broken, plain));
+    change('compact');
+    const read = await show(setup, pane('markdown-preview-view'));
+    const embed = await show(setup, pane().createDiv({ cls: 'markdown-embed' }));
+    const error = await show(broken);
+    const normal = await show(plain);
+    for (const { el } of [read, embed, error, normal]) expect(tag(el)).toBeUndefined();
+    expect(warning(error.el)).toBeTruthy();
+    expect(svg(normal.el)).toContain('독립');
+    expect(own(read.el)?.style.display).toBe('none');
+  });
+
+  it('분할한 노트에서 누른 쪽의 편집 전 원문을 다시 확인하고 이동한 줄을 따른다', async () => {
+    let text = doc(card);
+    app.open(path, text);
+    const first = editor();
+    current.getValue.mockImplementation(() => text);
+    const other = new MarkdownView(new TFile(path), first);
+    vi.mocked(app.workspace.getLeavesOfType).mockReturnValue([{ view: other }, { view }]);
+    change('compact');
+    const { el } = await show(card);
+    expect(tag(el)?.title).toBe('define 명함 · 3행');
+    text = '제목\n\n' + text;
+    app.edit(path, text);
+    tag(el)!.click();
+    expect(first.setCursor).not.toHaveBeenCalled();
+    expect(current.setCursor).toHaveBeenCalledWith({ line: 4, ch: 0 });
+    expect(current.focus).toHaveBeenCalledOnce();
+    await wait();
+    expect(tag(el)?.title).toBe('define 명함 · 5행');
+    expect(tag(el)?.textContent).toBe('define 명함L5');
+    text = doc(plain);
+    tag(el)!.click();
+    expect(current.setCursor).toHaveBeenCalledOnce();
+    app.edit(path, text);
+    await wait();
+    expect(tag(el)).toBeUndefined();
+  });
+
+  it('같은 원문이 여럿이고 여는 줄을 모르면 임의의 위치를 표시하지 않는다', async () => {
+    app.open(path, doc(card, card));
+    change('compact');
+    const unknown = await show(card);
+    expect(tag(unknown.el)).toBeUndefined();
+    const first = await show(card, pane(), 0);
+    const second = await show(card, pane(), 7);
+    expect(tag(first.el)?.title).toBe('define 명함 · 3행');
+    expect(tag(second.el)).toBeUndefined();
+    expect(warning(second.el)).toBeTruthy();
+  });
+
+  it.each(['편집 전', '갱신 대기 중'])(
+    '%s에 그린 둘째 정의의 위치가 확인되면 중복 경고를 보인다',
+    async (when) => {
+      const text = doc(card, card);
+      app.open(path, text);
+      change('compact');
+      let first = 0;
+      const a = await show(card, pane(), () => first);
+      const edit = () => {
+        first = 1;
+        app.edit(path, '제목\n' + text);
+      };
+      if (when === '갱신 대기 중') edit();
+      let open: number | undefined = undefined;
+      const { el } = await show(card, pane(), () => open);
+      expect(tag(el)).toBeUndefined();
+      if (when === '편집 전') edit();
+      open = 8;
+      await wait();
+      expect(tag(a.el)?.title).toBe('define 명함 · 4행');
+      expect(warning(el)).toContain('MDV4007');
+      expect(warning(el)).toContain('줄 11');
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+    },
+  );
+
+  it.each([true, false])(
+    '첫째 정의의 위치를 구별할 수 있는지 갱신 때 다시 확인한다 (처음 %s)',
+    async (known) => {
+      const text = doc(card, card);
+      app.open(path, text);
+      change('compact');
+      let open = known ? 0 : undefined;
+      const { el } = await show(card, pane(), () => open);
+      expect(tag(el)?.title).toBe(known ? 'define 명함 · 3행' : undefined);
+      const calls = stats.engineCalls;
+      open = known ? undefined : 1;
+      app.edit(path, '제목\n' + text);
+      await wait();
+      expect(tag(el)?.title).toBe(known ? undefined : 'define 명함 · 4행');
+      resize.get(el)!();
+      expect(tag(el)?.title).toBe(known ? undefined : 'define 명함 · 4행');
+      expect(stats.engineCalls).toBe(calls);
+    },
+  );
+
+  it('화면 밖에서 둘째 정의로 바뀐 자리는 다시 그리기 전에도 첫째 표시를 쓰지 않는다', async () => {
+    const text = doc(card, card);
+    app.open(path, text);
+    change('label');
+    let open = 0;
+    const { el } = await show(card, pane(), () => open);
+    expect(tag(el)).toBeTruthy();
+    visibility.get(el)!(false);
+    open = 8;
+    app.edit(path, '제목\n' + text);
+    await wait();
+    resize.get(el)!();
+    expect(tag(el)).toBeUndefined();
+    visibility.get(el)!(true);
+    await wait();
+    expect(warning(el)).toContain('MDV4007');
+    expect(tag(el)).toBeUndefined();
+  });
+
+  it.each([7, undefined])(
+    '같은 블록을 앞에 넣은 직후 클릭한 자리의 여는 줄을 확인한다 (%s)',
+    async (line) => {
+      app.open(path, doc(card));
+      change('compact');
+      let open: number | undefined = 0;
+      const { el } = await show(card, pane(), () => open);
+      const text = doc(card, card);
+      current.getValue.mockReturnValue(text);
+      open = line;
+      app.edit(path, text);
+      tag(el)!.click();
+      if (line === undefined) expect(current.setCursor).not.toHaveBeenCalled();
+      else expect(current.setCursor).toHaveBeenCalledWith({ line: 9, ch: 0 });
+      await wait();
+      expect(tag(el)).toBeUndefined();
+    },
+  );
+
+  it('새 정의의 Markdown을 기다리는 동안 이전 표시를 없애고 옛 위치로 이동하지 않는다', async () => {
+    app.open(path, doc(card));
+    change('compact');
+    const { el } = await show(card);
+    const old = tag(el)!;
+    expect(old.title).toBe('define 명함 · 3행');
+    let finish!: () => void;
+    vi.spyOn(MarkdownRenderer, 'render').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const text = doc('define 새카드\nhide: yes\nmd 느림');
+    current.getValue.mockReturnValue(text);
+    app.edit(path, text);
+    await wait();
+    old.click();
+    expect(current.setCursor).not.toHaveBeenCalled();
+    expect(tag(el)).toBeUndefined();
+    resize.get(el)!();
+    change('label');
+    expect(tag(el)).toBeUndefined();
+    finish();
+    await wait();
+    expect(tag(el)?.title).toBe('define 새카드 · 2행');
+    tag(el)!.click();
+    expect(current.setCursor).toHaveBeenCalledWith({ line: 1, ch: 0 });
+  });
+
+  it('늦게 발생한 이미지 오류로 경고를 그리면 숨김 표시도 구독도 남지 않는다', async () => {
+    const source = 'define 그림\nhide: yes\nimage ./none.png';
+    app.open(path, doc(source));
+    change('label');
+    const image = document.createElement('img');
+    image.src = './none.png';
+    const copies = vi.spyOn(image, 'cloneNode');
+    vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (_, _md, el) => {
+      el.appendChild(image);
+    });
+    const { el } = await show(source);
+    expect(tag(el)?.title).toBe('define 그림 · 2행');
+    const copy = copies.mock.results[0]!.value as HTMLImageElement;
+    copy.dispatchEvent(new Event('error'));
+    await wait();
+    expect(warning(el)).toContain('MDV5005');
+    resize.get(el)!();
+    expect(tag(el)).toBeUndefined();
+    change('hidden');
+    change('compact');
+    expect(tag(el)).toBeUndefined();
+  });
+
+  it('작업 공간의 편집기에 속하지 않는 자리에는 이동 단추를 붙이지 않는다', async () => {
+    app.open(path, doc(setup));
+    const outside = document.body.createDiv({ cls: 'markdown-source-view' });
+    const { el } = await show(setup, outside);
+    expect(tag(el)).toBeUndefined();
+  });
+
+  it('편집기가 새 정의를 문서보다 먼저 그려도 위치를 찾은 뒤에 표시한다', async () => {
+    app.open(path, doc(plain));
+    change('compact');
+    const { el } = await show(card);
+    expect(tag(el)).toBeUndefined();
+    app.edit(path, doc(plain, card));
+    await wait();
+    expect(tag(el)?.title).toBe('define 명함 · 7행');
+  });
+
+  it('보관소 설정을 읽거나 쓰지 못해도 기본값에서 시작해 표시를 전환한다', async () => {
+    plugin.unload();
+    const unavailable = () => {
+      throw new Error('저장소 접근 실패');
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(app, 'loadLocalStorage').mockImplementation(unavailable);
+    vi.spyOn(app, 'saveLocalStorage').mockImplementation(unavailable);
+    plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+    plugin.onload();
+    expect(picker().value).toBe('config');
+    app.open(path, doc(card));
+    const { el } = await show(card);
+    expect(tag(el)).toBeUndefined();
+    expect(plugin.runCommand('hidden-blocks-label')).toBe(true);
+    expect(tag(el)?.textContent).toBe('명함');
+  });
+
+  it('보관소의 표시 방식을 복원하고 모바일에서는 명령만 등록한다', async () => {
+    change('compact');
+    plugin.unload();
+    plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+    plugin.onload();
+    expect(picker().value).toBe('compact');
+    plugin.unload();
+    Platform.isMobile = true;
+    try {
+      plugin = new MdvPlugin(app as never, {} as never) as unknown as Plugin;
+      plugin.onload();
+      expect(picker()).toBeNull();
+      app.open(path, doc(card));
+      const { el } = await show(card);
+      expect(tag(el)?.className).toBe('compact');
+      expect(plugin.runCommand('hidden-blocks-label')).toBe(true);
+      expect(tag(el)?.className).toBe('label');
+    } finally {
+      Platform.isMobile = false;
+    }
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { render, type SourceBlock } from '../src/index';
+import { findSlots, render, type SourceBlock } from '../src/index';
 
 /**
  * 가이드의 예제는 문법이 바뀌면 함께 바뀌어야 한다.
@@ -9,7 +9,7 @@ import { render, type SourceBlock } from '../src/index';
  * 일부러 틀린 예제는 울타리에 "mdv 경고예제" 라고 적는다.
  */
 function blocksOf(file: string): { blocks: SourceBlock[]; intended: Set<string> } {
-  const text = readFileSync(fileURLToPath(new URL(`../../../docs/guide/${file}`, import.meta.url)), 'utf8');
+  const text = readFileSync(fileURLToPath(new URL(`../../../${file}`, import.meta.url)), 'utf8');
   const lines = text.split('\n');
   const blocks: SourceBlock[] = [];
   const intended = new Set<string>();
@@ -26,7 +26,36 @@ function blocksOf(file: string): { blocks: SourceBlock[]; intended: Set<string> 
 }
 
 describe('가이드의 예제', () => {
-  for (const file of ['syntax.md', 'usage.md']) {
+  it('단독 파일로 변환한 주문 처리 예제의 단계 이름이 한 줄에 남는다', () => {
+    const { blocks } = blocksOf('examples/11-authoring.md');
+    const results = render({ blocks, mode: 'standalone', document: true }).blocks;
+    for (const block of results.slice(1)) {
+      for (const title of ['주문 접수', '결제 확인', '상품 검수'])
+        expect(block.svg).toContain(`>${title}</text>`);
+    }
+  });
+
+  it('주문 처리 예제에서 표 밖의 Markdown과 use가 같은 순서와 내용으로 그려진다', () => {
+    const { blocks } = blocksOf('examples/11-authoring.md');
+    expect(blocks).toHaveLength(3);
+    const { blocks: results } = render({ blocks, mode: 'embedded', includeLayout: true });
+    for (const block of results) {
+      expect(block.warnings).toEqual([]);
+      expect(block.status).toBe('drawn');
+      expect(block.layout![0]!.children.map((n) => n.name)).toEqual(['접수', '결제', '검수', '출고']);
+    }
+    const slots = (block: SourceBlock) => findSlots([block]).map((slot) => slot.source);
+    const bodies = slots(blocks[1]!);
+    expect(bodies).toHaveLength(4);
+    expect(bodies[2]).toContain('**포장 전 확인**\n\n- ');
+    expect(slots(blocks[2]!)).toEqual(bodies);
+    const plain = blocks[2]!.source.replace(' {fill: lightyellow}', '');
+    const draw = (source: string) =>
+      render({ blocks: [{ ...blocks[1]!, source }], mode: 'embedded' }).blocks[0]!.svg;
+    expect(draw(plain)).toEqual(draw(blocks[1]!.source));
+  });
+
+  for (const file of ['docs/guide/syntax.md', 'docs/guide/usage.md']) {
     it(`${file}: 모든 예제가 경고 없이 그려진다`, () => {
       const { blocks, intended } = blocksOf(file);
       expect(blocks.length).toBeGreaterThan(5);

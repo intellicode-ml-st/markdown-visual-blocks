@@ -2,7 +2,7 @@
 import { findSlots } from '@mdv/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stageDocument } from '../src/convert';
-import { resultOf } from '../src/mount';
+import { releaseRoot, resultOf } from '../src/mount';
 
 /**
  * 표 칸 안의 이미지가 늦게 읽히는 경우. 보이지 않는 결과 창에서는 읽힌 뒤의 다시 배치(화면 갱신 때)가
@@ -68,6 +68,7 @@ describe('표 칸 안의 늦게 읽히는 이미지', () => {
     const images = result.block.slots.filter((p) => p.kind === 'image');
     expect(images.length).toBeGreaterThan(0);
     for (const placement of images) expect(placement.height).toBeGreaterThan(0);
+    releaseRoot(work);
     work.remove();
   });
 });

@@ -5,7 +5,7 @@
  */
 import { formatWarning, type Warning } from '@mdv/engine';
 import { composeSvg } from './capture';
-import { addPngs, captureDocument, convertDocument, stageDocument } from './convert';
+import { addPngs, captureDocument, convertDocument, withStagedDocument } from './convert';
 import type { FromPanel, ToPanel } from './messages';
 import { BLOCK_SELECTOR, resultOf } from './mount';
 import { svgToPngBase64 } from './png';
@@ -31,18 +31,18 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
   };
 
   const capture = async (html: string, line: number): Promise<void> => {
-    const { work, lines } = await stageDocument(doc, html, false);
-    const target = work.querySelector<HTMLElement>(`${BLOCK_SELECTOR}[data-mdv-line="${line}"]`);
-    const result = target ? resultOf(target) : undefined;
-    if (!result) throw new Error('대상 블록을 찾을 수 없음');
-    const { block, slots } = result;
-    const warnings: Warning[] = block.warnings;
-    if (block.status !== 'drawn' || !block.svg) {
-      throw new Error(warnings.map(formatWarning).join(' / ') || '그림이 없는 블록임');
-    }
-    const svg = composeSvg(block, slots);
-    work.remove();
-    show(svg, block.width, block.height, [...warnings.map(formatWarning), ...lines]);
+    await withStagedDocument(doc, html, false, (work, lines) => {
+      const target = work.querySelector<HTMLElement>(`${BLOCK_SELECTOR}[data-mdv-line="${line}"]`);
+      const result = target ? resultOf(target) : undefined;
+      if (!result) throw new Error('대상 블록을 찾을 수 없음');
+      const { block, slots } = result;
+      const warnings: Warning[] = block.warnings;
+      if (block.status !== 'drawn' || !block.svg) {
+        throw new Error(warnings.map(formatWarning).join(' / ') || '그림이 없는 블록임');
+      }
+      const svg = composeSvg(block, slots);
+      show(svg, block.width, block.height, [...warnings.map(formatWarning), ...lines]);
+    });
   };
 
   const figures = async (html: string): Promise<void> => {

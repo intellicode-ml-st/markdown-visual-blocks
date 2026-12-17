@@ -65,21 +65,31 @@ export function completeSyntax(
     }
     if (!indent && text === '---') return [];
     // use 아래의 줄은 들여쓰기가 달라도 모두 값이다. 다음 줄의 부모가 되지 않는다.
-    if (last?.head === 'use') continue;
+    if (last?.head === 'use' || last?.head === 'repeat') continue;
     parents.push({ indent, head: text.split(/\s+/, 1)[0]! });
   }
   if (fenced) return [];
   const indent = prefix.length - prefix.trimStart().length;
   const scope = parents.filter((p) => p.indent < indent);
-  if (scope.some((p) => registry.get(p.head)?.children === 'body' || p.head === 'use')) return [];
+  if (scope.some((p) => registry.get(p.head)?.children === 'body' || p.head === 'use' || p.head === 'repeat'))
+    return [];
   const parent = scope.at(-1)?.head;
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
+  const size = /\s@([a-z]*)$/i.exec(line);
+  if (size && !line.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
+    const kind = line.split(/\s+/, 1)[0]!;
+    if (registry.get(kind) || kind === 'use' || kind === 'repeat')
+      return [{ label: 'auto', insert: 'auto', example: '@auto · 내용 크기', kind: 'value' }];
+  }
   const brace = line.lastIndexOf('{');
   const inline = brace >= 0;
   const head = inline ? line.split(/\s+/, 1)[0] : parent;
   const def = head ? registry.get(head) : undefined;
-  if (inline && (!/\s$/.test(line.slice(0, brace)) || (!def && head !== 'style' && head !== 'use')))
+  if (
+    inline &&
+    (!/\s$/.test(line.slice(0, brace)) || (!def && head !== 'style' && head !== 'use' && head !== 'repeat'))
+  )
     return [];
   const fragment = inline ? line.slice(Math.max(brace, line.lastIndexOf(',')) + 1).trimStart() : line;
   const match = /^(?:([A-Za-z][\w-]*)\s*:\s*)?(\/?[A-Za-z-]*)$/.exec(fragment);
@@ -105,7 +115,10 @@ export function completeSyntax(
     if (!inline) {
       if (!config && (!parent || parent === 'define' || def?.children === 'objects')) {
         for (const name of registry.names()) keyword(name, registry.get(name)!.helpExample);
-        if (!single || parts.size) keyword('use', 'use 카드');
+        if (!single || parts.size) {
+          keyword('use', 'use 카드');
+          keyword('repeat', 'repeat 카드\n  | 제목 |\n  | 안내 |');
+        }
         if (!indent) keyword('define', 'define 카드\n  box $제목');
       }
       if (!indent) keyword('style', 'style accent {fill: lightblue}');

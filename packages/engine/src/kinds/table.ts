@@ -1,3 +1,4 @@
+import { splitRow } from '../pipe-row';
 /**
  * 표. 스스로 그리지 않는 편의 표기다. 한 줄에 한 행을 적은 본문을 rows, cols, text 로 푼다.
  * 뒤 단계는 풀린 결과만 본다. 그래서 배치와 그리기에는 표를 위한 코드가 없다.
@@ -37,30 +38,6 @@ const attributeExamples = {
   'head-style': 'accent',
 };
 const OWN = new Set([...Object.keys(attributeExamples), 'padding', 'divider', 'align']);
-
-function splitRow(line: string): string[] {
-  let body = line.trim().slice(1);
-  if (body.endsWith('|') && !body.endsWith('\\|')) body = body.slice(0, -1);
-  const cells: string[] = [];
-  let current = '';
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i]!;
-    if (ch === '\\' && body[i + 1] === '|') {
-      current += '|';
-      i += 1;
-    } else if (ch === '\\' && body[i + 1] === 'n') {
-      current += '\n';
-      i += 1;
-    } else if (ch === '|') {
-      cells.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  cells.push(current.trim());
-  return cells;
-}
 
 function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
   const first = node.bodyLine ?? node.line + 1;

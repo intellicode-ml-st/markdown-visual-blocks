@@ -1,5 +1,5 @@
 import { esc, num } from '../svg';
-import { wrapText } from '../text';
+import { fitsText, wrapText } from '../text';
 import type { KindDefinition } from './registry';
 import { rectAnchor, textColor } from './shapes';
 
@@ -29,8 +29,25 @@ export const md: KindDefinition = {
     const textStyle = { fontSize: ctx.style.fontSize, bold: false };
     const wrapped = wrapText(node.body ?? '', width, textStyle, ctx.measurer);
     const height = fit(wrapped.lines.length * wrapped.lineHeight);
-    const visible = Math.max(1, Math.floor(height / wrapped.lineHeight + 1e-6));
-    return { width, height, lines: wrapped.lines.slice(0, visible), lineHeight: wrapped.lineHeight };
+    const visible = Math.floor(height / wrapped.lineHeight + 1e-6);
+    const lines = wrapped.lines.slice(0, visible);
+    // 가로 자동 칸에 들어가지 않는 단어는 말줄임표 없이 보이는 부분만 남긴다.
+    if (ctx.style.autoWidth && !fitsText(wrapped.width, width)) {
+      for (const [i, line] of lines.entries()) {
+        if (fitsText(ctx.measurer.measureText(line, textStyle).width, width)) continue;
+        const chars = Array.from(line);
+        let low = 0,
+          high = chars.length;
+        while (low + 1 < high) {
+          const mid = Math.floor((low + high) / 2);
+          const prefix = chars.slice(0, mid).join('');
+          if (fitsText(ctx.measurer.measureText(prefix, textStyle).width, width)) low = mid;
+          else high = mid;
+        }
+        lines[i] = chars.slice(0, low).join('');
+      }
+    }
+    return { width, height, lines, lineHeight: wrapped.lineHeight };
   },
   anchor: rectAnchor,
   draw(placed, ctx) {
