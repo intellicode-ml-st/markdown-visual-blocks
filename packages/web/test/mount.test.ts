@@ -113,7 +113,7 @@ describe('불러오지 못한 이미지', () => {
 
 it('가이드 탐색은 그림을 다시 그리지 않고 편집 뒤에도 해당 블록에서만 켜진다', () => {
   document.body.replaceChildren();
-  const source = 'rows {padding: 9}\n  cols {gap: 4}\n    box #a A\n    box #b B\n  text 끝\na -> b';
+  const source = 'rows {padding: 9}\n  cols {gap: 4}\n    box #a A\n    box #b B\n  text 끝\n#a -> #b';
   const a = place('a', 2, source);
   const b = place('b', 12, 'box 다른 블록');
   mountAll(document);
@@ -157,7 +157,7 @@ it('가이드에서 조각 이름과 반복 행의 이름을 함께 표시하고
   const a = place(
     'a',
     1,
-    'define 카드\n  rows\n    text #제목 $값\ncols #목록\n  repeat 카드\n    | # | 값 |\n    | one | 시작 |\n    | two | 끝 |\none -> two',
+    'define 카드\n  rows\n    text #제목 $값\ncols #목록\n  repeat 카드\n    | # | $값 |\n    | #one | 시작 |\n    | #two | 끝 |\n#one -> #two',
   );
   mountAll(document);
   const root = a.querySelector('.mdv-guides')!.shadowRoot!;

@@ -2,7 +2,7 @@ import type { KindRegistry } from './kinds/registry';
 import type { BlockRole } from './model';
 
 export const TEXT_FENCE = '"""';
-export const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
+
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
 
 interface SourceLine {

@@ -20,7 +20,7 @@ describe('편집기에 보일 진단', () => {
   });
 
   it('문서의 정의와 설정을 함께 본다', () => {
-    const use = [`${F}mdv`, 'use 카드', '이름: 김', F].join('\n');
+    const use = [`${F}mdv`, 'use 카드', '$이름 = 김', F].join('\n');
     expect(diagnose(use).length).toBeGreaterThan(0);
     const define = [`${F}mdv`, 'define 카드', 'box $이름', F, ''].join('\n');
     expect(diagnose(define + use)).toEqual([]);
