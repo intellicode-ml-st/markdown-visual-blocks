@@ -53,7 +53,7 @@ export interface LayoutNode {
   children: LayoutNode[];
 }
 
-export type TextPart = string | { name: string; raw: string; line?: number };
+export type TextPart = string | { name: string; raw: string; line?: number; unbraced?: boolean };
 
 export interface AstNode {
   template?: TextPart[];

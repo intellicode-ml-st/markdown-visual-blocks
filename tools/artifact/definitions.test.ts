@@ -144,3 +144,10 @@ describe('저장소의 원고로 대조 (엔진이 참조하는 줄을 더했는
     }
   });
 });
+
+it('새 할당값 안의 콜론은 옛 여러 줄 값의 시작이 아니다', () => {
+  const a = 'define A\nbox $x';
+  const b = 'define B\nbox 끝';
+  const source = 'rows\n  use A\n    $x = 예시: """\n  use B';
+  expect(mdvFences(withDefinitions(source, [a, b, source])).map((f) => f.source)).toEqual([a, b, source]);
+});

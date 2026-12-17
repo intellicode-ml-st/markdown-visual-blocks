@@ -59,7 +59,7 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
     }
     open = undefined;
     if (text.startsWith('|')) {
-      rowLines.push({ cells: splitRow(text), line });
+      rowLines.push({ cells: splitRow(text, 'table'), line });
       return;
     }
     const definition = ASSIGNMENT.exec(text);
