@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app.ts';
 import { type PageParts, THEME_SCRIPT, composePage, examplesOf } from './compose.mts';
+import { fenced } from './fences.mts';
 import type { HeroCase } from './intro.mts';
 import { IDS, PAGES, STORE_KEY } from './ids.mts';
 
@@ -66,6 +67,18 @@ function type(text: string): void {
   input().value = text;
   input().dispatchEvent(new Event('input'));
 }
+function pick(index: number): void {
+  const picker = $<HTMLSelectElement>(IDS.picker);
+  picker.value = String(index);
+  picker.dispatchEvent(new Event('change'));
+}
+/** 플레이그라운드에서 맨 바깥 블록의 원문 (끝 줄바꿈 없이) */
+const topSource = (): string =>
+  ($(IDS.output).querySelector<HTMLElement>('.mdv-block')?.dataset.mdvSource ?? '').replace(/\n$/, '');
+/** 그 칸 바로 아래 요소들의 class */
+const topLevel = (box: HTMLElement): string[] => [...box.children].map((el) => el.className);
+/** md 본문에 mdv 울타리를 적은 블록 하나. 닫는 울타리 뒤의 last 도 그 블록의 본문이다 */
+const MD_BODY = 'md\n  ```mdv\n  box 하나\n  ```\n  last';
 
 afterEach(() => {
   stop?.();
@@ -135,6 +148,16 @@ describe('그리기', () => {
     expect(input().value).toBe('box 흐름');
     expect(location.hash).toBe('#playground');
     expect(visible()).toEqual(['playground']);
+  });
+
+  it('갤러리 칸의 원문이 md 본문에 울타리를 적은 블록이어도 그 블록 하나로 연다', () => {
+    const body = INTRO.replace(introBlock('i2', 'box 흐름'), introBlock('i2', MD_BODY));
+    start('', { ...PARTS, intro: { body, headings: [] } });
+    ($('intro').querySelector('.card .fig-body') as HTMLElement).click();
+    expect(input().value).toBe(fenced(MD_BODY));
+    expect(topSource()).toBe(MD_BODY);
+    // last 는 블록 안(md 본문의 그림)에만 있고 블록 밖 문단으로 나오지 않는다
+    expect(topLevel($(IDS.output))).toEqual(['mdv-block']);
   });
 
   it('첫 그림의 직접 고쳐 보기는 그 예시를 플레이그라운드에서 연다', () => {
@@ -266,6 +289,20 @@ describe('첫 그림 되풀이', () => {
     type('box 가 {fill: l');
     vi.advanceTimersByTime(200);
     expect($(IDS.output).querySelector('.mdv-warnings')).not.toBeNull();
+  });
+
+  it('md 본문에 울타리를 적은 사례도 블록 하나로 그리고, 직접 고쳐 보기는 그 블록 하나를 연다', () => {
+    startTyping([{ name: '본문', steps: [MD_BODY] }]);
+    let seen = false;
+    for (let t = 0; t < 6000 && !seen; t += 30) {
+      vi.advanceTimersByTime(30);
+      seen = drawn() === MD_BODY;
+    }
+    expect(seen).toBe(true);
+    expect(topLevel(fig().querySelector('.preview .fit') as HTMLElement)).toEqual(['mdv-block']);
+    button('open').click();
+    expect(input().value).toBe(fenced(MD_BODY));
+    expect(topSource()).toBe(MD_BODY);
   });
 
   it('끝 원문에 경고가 있으면 사례 끝에서는 그 그림을 둔다', () => {
@@ -529,6 +566,23 @@ describe('처음 내용', () => {
     expect(input().value).toBe('box 저장');
   });
 
+  it('고친 지 0.15초 안에 예제를 골라도 마지막으로 고친 글이 저장되고, 다시 열면 그 글이다', () => {
+    vi.useFakeTimers();
+    start('playground');
+    type('box 작성 중');
+    vi.advanceTimersByTime(220);
+    expect(localStorage.getItem(STORE_KEY)).toBe('box 작성 중');
+    type('box 마지막 글');
+    vi.advanceTimersByTime(80);
+    pick(0);
+    vi.advanceTimersByTime(220);
+    expect(input().value).toBe('box 첫');
+    expect(localStorage.getItem(STORE_KEY)).toBe('box 마지막 글');
+    stop?.();
+    start('playground');
+    expect(input().value).toBe('box 마지막 글');
+  });
+
   it('저장소가 예외를 내도 첫 예제로 열린다', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError');
@@ -538,6 +592,35 @@ describe('처음 내용', () => {
     });
     expect(() => start()).not.toThrow();
     expect(input().value).toBe('box 첫');
+  });
+});
+
+describe('레이아웃 가이드', () => {
+  const parts: PageParts = {
+    ...PARTS,
+    examples: [
+      { label: '가', source: 'box 가' },
+      { label: '나', source: 'box 나' },
+    ],
+  };
+  const toggle = (): HTMLButtonElement =>
+    $(IDS.output)
+      .querySelector('.mdv-guides')
+      ?.shadowRoot?.querySelector('button.toggle') as HTMLButtonElement;
+
+  it('같은 그림을 고치는 동안은 켠 채로 두고, 새 예제를 열면 꺼진 채로 연다', () => {
+    vi.useFakeTimers();
+    start('playground', parts);
+    pick(0);
+    toggle().click();
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    type('box 가나');
+    vi.advanceTimersByTime(200);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    pick(1);
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    pick(0);
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
   });
 });
 

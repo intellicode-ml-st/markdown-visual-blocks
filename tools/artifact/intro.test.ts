@@ -290,6 +290,17 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
     expect(cases).toEqual([{ name: '흐름도', steps: ['x'] }]);
     expect(warnings).toEqual(["소개 첫 그림 '결제'의 끝 단계에 경고가 있어 뺐다: 1줄: 틀림"]);
   });
+
+  it('참조한 예제의 원문에 백틱 울타리 줄이 있으면 구역의 끝 그림을 더 긴 울타리로 감싼다', () => {
+    const body = 'md\n  ```mdv\n  box 가\n  ```\n  last';
+    const { text, cases } = introMarkdown('# 이름\n\n## 첫 그림\n\n- 02-md 1\n\n## 끝\n\n마지막\n', {
+      examples: [],
+      readme: '# 이름\n',
+      exampleFiles: { '02-md': `# 02. 글\n\n\`\`\`\`mdv\n${body}\n\`\`\`\`\n` },
+    });
+    expect(cases).toEqual([{ name: '글', steps: [body] }]);
+    expect(mdvFences(text).map((f) => f.source)).toEqual([body]);
+  });
 });
 
 describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {

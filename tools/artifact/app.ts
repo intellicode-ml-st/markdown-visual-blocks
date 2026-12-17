@@ -34,6 +34,11 @@ interface Example {
 
 /** 블록 하나의 내용은 그 안의 어떤 백틱 줄보다 긴 울타리로 감싼다(울타리 줄 하나가 앞에 붙는다) */
 const asDocument = (text: string): string => (isDocument(text) ? text : fenced(text));
+/**
+ * 블록 하나라고 알고 여는 원문(소개 쪽의 그림). 입력 칸은 울타리가 보이면 문서로 읽으므로, md 본문에 울타리를
+ * 적은 블록은 감싸서 연다. 그 밖에는 블록 내용 그대로(예제 목록과 같은 모양)
+ */
+const asOpened = (source: string): string => (isDocument(source) ? fenced(source) : source);
 const isPage = (name: string): name is PageName => (PAGES as readonly string[]).includes(name);
 
 /** 앱을 시작하고, 창에 건 처리를 떼는 함수를 돌려준다 */
@@ -81,21 +86,40 @@ export function startApp(doc: Document): () => void {
     }
   }
 
+  function save(text: string): void {
+    try {
+      win.localStorage.setItem(STORE_KEY, text);
+    } catch {
+      // 저장소를 못 쓰는 환경에서는 저장만 건너뛴다
+    }
+  }
+
+  /** 고친 뒤 0.15초 동안 더 고치지 않으면 그리고 저장한다. 기다리는 중이 아니면 0 */
   let timer = 0;
   function changed(): void {
     result.hidden = true;
     win.clearTimeout(timer);
     timer = win.setTimeout(() => {
+      timer = 0;
       draw();
-      try {
-        win.localStorage.setItem(STORE_KEY, input.value);
-      } catch {
-        // 저장소를 못 쓰는 환경에서는 저장만 건너뛴다
-      }
+      save(input.value);
     }, 150);
   }
 
+  /**
+   * 새 원문(예제, 직접 고쳐 보기)을 연다. 아직 저장하지 않은 편집은 바꾸기 전에 저장하고 기다리던 타이머를 거둔다.
+   * 두면 늦게 도는 타이머가 바뀐 입력 칸(예제)을 저장해 고친 글을 덮는다.
+   * 앞 그림에서 켠 레이아웃 가이드도 넘기지 않는다. 화면 실행부는 블록이 없는 범위를 그리면 그 범위의 가이드 상태를
+   * 버리므로, 빈 칸을 한 번 그린 뒤 연다(가이드가 없는 공개 판에서는 빈 칸을 그리는 것으로 끝난다).
+   */
   function load(text: string): void {
+    if (timer !== 0) {
+      win.clearTimeout(timer);
+      timer = 0;
+      save(input.value);
+    }
+    output.replaceChildren();
+    mountAll(doc, new Set(), output);
     input.value = text;
     result.hidden = true;
     draw();
@@ -191,7 +215,8 @@ export function startApp(doc: Document): () => void {
       return;
     }
     const before = [...box.childNodes];
-    box.innerHTML = `<div class="fit">${md.render(asDocument(source))}</div>`;
+    // 사례의 단계는 언제나 블록 하나의 내용이다(md 본문의 울타리도 그 블록 안의 글)
+    box.innerHTML = `<div class="fit">${md.render(fenced(source))}</div>`;
     mountAll(doc, new Set(), box);
     if (!final && box.querySelector('.mdv-warnings')) {
       box.replaceChildren(...before);
@@ -323,7 +348,7 @@ export function startApp(doc: Document): () => void {
     if (what === ACT.open) {
       const source = hero && fig === heroFig ? hero.final() : block?.dataset.mdvSource;
       if (source === undefined) return;
-      load(source);
+      load(asOpened(source));
       navigate('playground');
     } else if (what === ACT.source && block) {
       const open = fig.classList.toggle('show-source');

@@ -175,7 +175,8 @@ function heroCases(
   if (!first) return { text: '', cases };
   const head = part.split('\n')[0] ?? '';
   const final = first.steps[first.steps.length - 1] ?? '';
-  return { text: `${head}\n\n### ${SECTIONS.hero}\n\n\`\`\`mdv\n${final}\n\`\`\`\n\n`, cases };
+  // 판의 예제 원문에는 백틱 울타리 줄(md 본문)이 있을 수 있어 그보다 긴 울타리로 감싼다
+  return { text: `${head}\n\n### ${SECTIONS.hero}\n\n${fenced(final)}\n`, cases };
 }
 
 /** README 의 **전**: … 과 그 예시, **후**: … 와 그 예시. 없으면 null */
