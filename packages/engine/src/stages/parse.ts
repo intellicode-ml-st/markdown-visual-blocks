@@ -3,7 +3,7 @@
  * 틀린 줄은 건너뛰고 계속 해석한다. 건너뛴 줄 아래에서 비롯된 경고는 내지 않는다 (ADR-012).
  * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
  */
-import { inspectBlock, isNoise, TEXT_FENCE } from '../block-syntax';
+import { CONNECTION, STYLE_USE, leadingStyles, inspectBlock, isNoise, TEXT_FENCE } from '../block-syntax';
 import { ASSIGNMENT, PLACEHOLDER, readText, scanLine } from '../display-text';
 import { splitRow } from '../pipe-row';
 import { dict } from '../dict';
@@ -17,19 +17,25 @@ import type {
   SourceValue,
   Warning,
 } from '../model';
-import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, STYLE_ATTRS, type MessageCode } from '../tables';
+import {
+  LINE_KEYS,
+  LABEL_KEYS,
+  COMMON_ATTRS,
+  BLOCK_ATTRS,
+  CONFIG_KEYS,
+  MAX_DEPTH,
+  STYLE_ATTRS,
+  type MessageCode,
+} from '../tables';
 import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
-const CONNECTION = /^#([^\s#<>:-][^\s#<>:]*?)\s*(<->|->|--)\s*#([^\s#<>:-][^\s#<>:]*)(?:\s*:\s*(.*))?$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
-const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
-
 interface Line {
   indent: number;
   text: string;
@@ -176,11 +182,17 @@ export function parse(
     else delete node.template;
   }
 
+  // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
+  function positionHint(key: string, allowed: Iterable<string>) {
+    if (allowed === LINE_KEYS && LABEL_KEYS.includes(key)) return '콜론 뒤 라벨의 속성에 적으세요.';
+    if (allowed === LABEL_KEYS && LINE_KEYS.includes(key)) return '도착점 뒤 선의 속성에 적으세요.';
+  }
+
   function parseInlineAttrs(
     text: string,
     line: number,
     into: Record<string, SourceValue>,
-    kind?: string,
+    keys: Iterable<string> = STYLE_ATTRS,
   ): void {
     for (const part of text.split(',')) {
       const piece = part.trim();
@@ -192,7 +204,7 @@ export function parse(
           line,
           piece,
           'recoverable',
-          attributeHint(piece, kind ? objectKeys(kind) : STYLE_ATTRS),
+          positionHint(piece.split(/[\s:=]/, 1)[0]!, keys) ?? attributeHint(piece, keys),
         );
         continue;
       }
@@ -277,6 +289,9 @@ export function parse(
     partNodes.has(node) ? 'objects' : useNodes.has(node) ? 'none' : registry.get(node.kind)?.children;
   /** 종류가 자신을 다른 오브젝트로 푸는 일은 스타일을 다 모은 뒤에 한다 */
   const pending: { node: AstNode; siblings: AstNode[] }[] = [];
+
+  // 연결선과 라벨도 나중에 정의한 스타일을 쓸 수 있다.
+  const pendingLines: { connection: Connection; lineNames: string[]; labelNames: string[] }[] = [];
 
   // 스타일: 블록 안에서 이름을 붙여 둔 속성 묶음 (syntax-spec 6절).
   // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
@@ -489,7 +504,8 @@ export function parse(
         }
         continue;
       }
-      const conn = CONNECTION.exec(l.text);
+      const prefix = leadingStyles(l.text);
+      const conn = CONNECTION.exec(prefix.rest);
       if (conn) {
         if (l.indent > 0 && stack[0] && partNodes.has(stack[0].node)) {
           warn('part-connection', l.line);
@@ -502,13 +518,40 @@ export function parse(
           kind: conn[2] as ConnectionKind,
           line: l.line,
         };
-        const label = (conn[4] ?? '').trim();
-        if (label !== '') connection.label = label;
+        if (conn[4] !== undefined)
+          parseInlineAttrs(conn[4], l.line, (connection.lineAttrs = dict()), LINE_KEYS);
+        const label = leadingStyles((conn[5] ?? '').trim());
+        let source = label.rest;
+        const { outside } = scanLine(source);
+        const attrs = /(?:^|\s)\{([^{}]*)\}$/.exec(outside);
+        if (attrs) {
+          const open = outside.lastIndexOf('{');
+          parseInlineAttrs(source.slice(open + 1, -1), l.line, (connection.labelAttrs = dict()), LABEL_KEYS);
+          source = source.slice(0, open).trim();
+        } else if (/(?:^|\s)\{[^}]*$/.test(outside)) {
+          warn('unclosed-brace', l.line);
+          source = source.slice(0, outside.lastIndexOf('{')).trim();
+        }
+        if (source) {
+          const parsed = readText(source, l.line, warn);
+          connection.label = parsed.text;
+          if (parsed.template) connection.template = parsed.template;
+        }
+        pendingLines.push({ connection, lineNames: prefix.names, labelNames: label.names });
         result.connections.push(connection);
         continue;
       }
-      if (OLD_CONNECTION.test(l.text)) {
-        warn('bad-connection', l.line);
+      if (OLD_CONNECTION.test(prefix.rest)) {
+        const open = prefix.rest.indexOf('{');
+        const ends = open > 0 && CONNECTION.exec(prefix.rest.slice(0, open).trimEnd());
+        let problem = '';
+        if (ends && ends[5] === undefined) {
+          const close = prefix.rest.indexOf('}', open);
+          if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
+          else if (close < 0) problem = 'brace';
+          else if (/^[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+        }
+        warn('bad-connection', l.line, problem);
         continue;
       }
       const choices = [...registry.names(), USE_KIND, 'repeat'];
@@ -542,7 +585,7 @@ export function parse(
     if (outside.endsWith('}')) {
       const open = outside.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
-        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, head);
+        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, objectKeys(head));
         rest = rest.slice(0, open).trim();
       }
     } else {
@@ -707,6 +750,25 @@ export function parse(
     }
     return merged;
   };
+  // 한 스타일을 양쪽에서 쓸 수 있다. 해당 자리의 속성만 골라 직접 속성보다 먼저 적용한다.
+  for (const { connection, lineNames, labelNames } of pendingLines) {
+    function apply(key: 'lineAttrs' | 'labelAttrs', names: string[], allowed: string[]) {
+      const direct = connection[key];
+      if (!direct && !names.length) return;
+      const merged: Record<string, SourceValue> = dict();
+      for (const [k, v] of Object.entries(fromStyles(names, connection.line))) {
+        if (allowed.includes(k)) merged[k] = v;
+      }
+      for (const [k, v] of Object.entries(direct ?? {})) {
+        if (allowed.includes(k)) merged[k] = v;
+        else warn('unknown-attr', v.line, k, 'recoverable', positionHint(k, allowed) ?? closest(k, allowed));
+      }
+      connection[key] = merged;
+    }
+    apply('lineAttrs', lineNames, LINE_KEYS);
+    apply('labelAttrs', labelNames, LABEL_KEYS);
+  }
+
   const applyStyles = (nodes: AstNode[], each: Record<string, SourceValue>): void => {
     for (const node of nodes) {
       const own = node.attrs;

@@ -90,6 +90,9 @@ export interface Connection {
   to: string;
   kind: ConnectionKind;
   label?: string;
+  template?: TextPart[];
+  lineAttrs?: Record<string, SourceValue>;
+  labelAttrs?: Record<string, SourceValue>;
   line: number;
 }
 
@@ -234,6 +237,7 @@ export interface SlotPlacement extends Box {
 }
 
 export interface LaidOutBlock {
+  fixedHeight: boolean;
   id: string;
   size: Size;
   roots: PlacedNode[];
@@ -248,7 +252,16 @@ export interface ConnectorLine {
   from: Point;
   to: Point;
   kind: ConnectionKind;
-  label?: { text: string; at: Point; anchor: 'start' | 'middle' };
+  stroke?: string;
+  border?: Border;
+  label?: {
+    fontSize: number;
+    color?: string;
+    bold: boolean;
+    text: string;
+    at: Point;
+    anchor: 'start' | 'middle';
+  };
 }
 
 /** 블록 위쪽 가운데의 제목 */

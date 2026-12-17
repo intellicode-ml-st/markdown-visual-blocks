@@ -240,7 +240,7 @@ export function render(input: RenderInput): RenderResult {
         defaults: DEFAULTS,
         ...(input.images ? { images: input.images } : {}),
       });
-      const connected = connect(laid.roots, block.connections, registry);
+      const connected = connect(laid, block.connections, registry, measurer);
       // 블록의 배경색을 적었으면 그 위에서 읽히는 색을 기본으로 쓴다. 테마를 따르지 않는다 (ADR-015)
       const ink = laid.background ? readableOn(laid.background) : undefined;
       const blockPalette =

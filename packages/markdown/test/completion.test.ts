@@ -123,6 +123,16 @@ it('큰따옴표 안에서 제안을 멈추고 닫으면 기존 제안을 재개
   expect(at('box "{내용}" {fi¦}', true)?.items).toMatchObject([{ label: 'fill' }]);
 });
 
+it('연결선과 라벨에서 해당 위치의 속성만 제안한다', () => {
+  expect(at('.점 #a -> #b {¦}', true)?.items.map((x) => x.label)).toEqual(['stroke', 'border']);
+  expect(at('#a->#b {stroke:red} : .글 "{기호}" {¦}', true)?.items.map((x) => x.label)).toEqual([
+    'color',
+    'font-size',
+    'font-weight',
+  ]);
+  expect(at('#a->#b : "문장 {fo¦"', true)).toBeUndefined();
+});
+
 it.each(['md 15" 모니터', 'md "앞', 'image ./15".png', 'box 5" 모니터'])(
   '%s 뒤에서 크기와 속성을 제안한다',
   (line) => {
@@ -130,3 +140,13 @@ it.each(['md 15" 모니터', 'md "앞', 'image ./15".png', 'box 5" 모니터'])(
     expect(at(line + ' {padd¦}', true)?.items).toMatchObject([{ label: 'padding' }]);
   },
 );
+
+it('연결선과 라벨에서 각 속성의 값만 제안한다', () => {
+  expect(at('#a->#b {border:¦}', true)?.items.map((x) => x.label)).toEqual([
+    'solid',
+    'dashed',
+    'dotted',
+    'none',
+  ]);
+  expect(at('#a->#b : 값 {font-weight:¦}', true)?.items.map((x) => x.label)).toEqual(['normal', 'bold']);
+});
