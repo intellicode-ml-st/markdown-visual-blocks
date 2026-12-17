@@ -137,6 +137,23 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
   });
 });
 
+it('가이드를 켠 상태에서도 저장용 SVG와 변환본에 가이드가 들어가지 않는다', async () => {
+  const page = blockHtml('b', 1, 'cols\n  text 시작 @auto\n  md 내용');
+  document.body.innerHTML = page;
+  mountAll(document);
+  const preview = document.querySelector<HTMLElement>('.mdv-block')!;
+  const { block, slots } = resultOf(preview)!;
+  const before = composeSvg(block, slots);
+  const guides = preview.querySelector('.mdv-guides')!.shadowRoot!;
+  guides.querySelector('button')!.click();
+  expect(guides.querySelector('svg')).toBeTruthy();
+  expect(composeSvg(block, slots)).toBe(before);
+  const { html } = await convertDocument(document, page);
+  expect(html).not.toContain('mdv-guides');
+  expect(html).not.toContain('가이드');
+  expect(html).toContain('시작');
+});
+
 it('같은 문서를 거듭 저장하거나 미리보기를 함께 열어도 칸 제목과 링크가 같은 HTML과 SVG를 만든다', async () => {
   const page = blockHtml('b2', 3, 'md 제목').replace(
     '<p>제목</p>',

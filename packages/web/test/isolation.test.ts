@@ -483,3 +483,26 @@ it('양식의 이미지 비율이 달라져도 같은 묶음의 글 칸 높이�
   expect(height(copy)).toBe(60);
   expect(stats.engineCalls).toBe(before);
 });
+
+it.each(['비우기', '해제'])('영역 %s 뒤에 같은 블록을 다시 붙여도 지난 가이드가 남지 않는다', (action) => {
+  const root = area(40);
+  const other = area(40);
+  const a = block(root);
+  const b = block(other);
+  const toggle = (w: HTMLElement) => w.querySelector('.mdv-guides')!.shadowRoot!.querySelector('button')!;
+  draw(root);
+  draw(other);
+  toggle(a).click();
+  toggle(b).click();
+  if (action === '해제') releaseRoot(root);
+  else {
+    a.remove();
+    draw(root);
+    root.append(a);
+  }
+  expect(resultOf(a)).toBeUndefined();
+  draw(root);
+  draw(other);
+  expect(toggle(a).getAttribute('aria-pressed')).toBe('false');
+  expect(toggle(b).getAttribute('aria-pressed')).toBe('true');
+});

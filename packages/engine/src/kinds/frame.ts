@@ -3,7 +3,7 @@
  * 자식이 있으면 도형의 글자는 위쪽의 제목이 되고, 자식은 그 아래에 놓인다.
  */
 import type { AstNode, Insets, PlacedNode, SizeRequest } from '../model';
-import { ellipsize } from '../text';
+import { ellipsize, fitsText } from '../text';
 import { drawLabel } from './label';
 import type { DrawContext, LayoutContext } from './registry';
 
@@ -22,7 +22,7 @@ export function titleInset(node: AstNode, request: SizeRequest, ctx: LayoutConte
   const lines = node.text.split('\n').map((line) => {
     const width = measurer.measureText(line, textStyle).width;
     minWidth = Math.max(minWidth, Math.min(width, available));
-    return width > available ? ellipsize(line, available, textStyle, measurer) : line;
+    return fitsText(width, available) ? line : ellipsize(line, available, textStyle, measurer);
   });
   const lineHeight = measurer.measureText('가', textStyle).lineHeight;
   return { ...none, top: lines.length * lineHeight + style.padding.top / 2, minWidth, lines, lineHeight };

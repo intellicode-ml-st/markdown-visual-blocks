@@ -6,6 +6,11 @@ import type { Measurer, TextStyle } from './measurer';
 
 export const ELLIPSIS = '…';
 
+/** 여백을 더했다가 뺄 때 생기는 소수 오차는 글자가 넘친 것으로 보지 않는다. */
+export function fitsText(width: number, limit: number): boolean {
+  return width <= limit + 1e-9;
+}
+
 /** 줄의 첫머리에 오면 안 되는 글자. 앞 글자에 붙인다 */
 const CLOSERS = new Set(Array.from(',.!?:;)]}%…、。，．！？：；）］｝」』〉》'));
 /** 줄의 끝에 오면 안 되는 글자. 뒤 글자에 붙인다 */
@@ -74,7 +79,7 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle, measu
     for (const unit of units(paragraph)) {
       const candidate = current === '' ? unit.text : current + (unit.spaced ? ' ' : '') + unit.text;
       const candidateWidth = widthOf(candidate);
-      if (current === '' || candidateWidth <= maxWidth) {
+      if (current === '' || fitsText(candidateWidth, maxWidth)) {
         current = candidate;
         currentWidth = candidateWidth;
       } else {
@@ -93,7 +98,7 @@ export function ellipsize(line: string, maxWidth: number, style: TextStyle, meas
   const chars = Array.from(line);
   while (chars.length > 0) {
     const candidate = chars.join('').trimEnd() + ELLIPSIS;
-    if (measurer.measureText(candidate, style).width <= maxWidth) return candidate;
+    if (fitsText(measurer.measureText(candidate, style).width, maxWidth)) return candidate;
     chars.pop();
   }
   return ELLIPSIS;

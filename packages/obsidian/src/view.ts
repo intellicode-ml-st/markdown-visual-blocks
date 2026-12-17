@@ -1,13 +1,17 @@
 import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
 import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
-import { mountAll, releaseRoot, resultOf } from '@mdv/web';
+import { guideStates, resetGuides, mountAll, releaseRoot, resultOf, type GuideState } from '@mdv/web';
 import type { HiddenBlocks } from './hidden';
+
+// 읽기 화면은 편집할 때 코드 블록 처리기 자체를 교체한다. 같은 창 안의 두 패널도 별도 세션이다.
+const panes = new WeakMap<Element, { path: string; blocks: SourceBlock[]; states: GuideState[] }>();
 
 export const UNMATCHED_ID = 'unmatched';
 
 /** 같은 원문이라도 분할 화면마다 수명과 그리는 시점이 다르다. */
 export class BlockView {
   own: SourceBlock & { open?: number };
+  documentBlocks?: SourceBlock[];
   visible = true;
   dirty = true;
   hasSlots = false;
@@ -19,7 +23,14 @@ export class BlockView {
   private disposed = false;
   private newline: string;
   private marker?: ReturnType<HiddenBlocks['attach']>;
-  private positions: { start: number; current: SourceBlock }[] = [];
+  private positions: { id: string; start: number; current: SourceBlock }[] = [];
+  private guides: GuideState = {
+    enabled: false,
+    locate: (loc) => {
+      const position = this.positions.find((p) => p.id === loc.blockId);
+      return position ? loc.line + position.current.startLine - position.start : loc.line;
+    },
+  };
 
   get host(): Window {
     return this.el.ownerDocument.defaultView ?? window;
@@ -62,13 +73,38 @@ export class BlockView {
     return pre;
   }
 
+  private bindGuides(): void {
+    const pane = this.el.closest('.markdown-preview-view, .markdown-source-view');
+    const blocks = this.documentBlocks;
+    if (!pane || !blocks) return;
+    const path = this.ctx.sourcePath;
+    let session = panes.get(pane);
+    if (session?.path !== path) resetGuides(pane);
+    if (session?.blocks !== blocks || session.path !== path) {
+      session = { path, blocks, states: guideStates(pane, blocks) };
+      panes.set(pane, session);
+    }
+    // 처리기가 새 원문을 먼저 받으면 아직 이전 문서에서 찾을 수 없다.
+    // 이 짧은 동안에도 같은 울타리의 상태를 쓰고, 다음 갱신에서 실제 위치를 반영한다.
+    const index = blocks.indexOf(this.own);
+    const open = index < 0 ? this.line() : undefined;
+    const state =
+      session.states[open === undefined ? index : blocks.findIndex((b) => b.startLine === open + 2)];
+    if (!state) return;
+    this.guides.enabled = state.enabled;
+    this.guides.onToggle = (enabled) => {
+      state.enabled = enabled;
+    };
+  }
+
   private mount(): void {
     const root = this.shown?.containerEl;
     if (!root?.isConnected || root.clientWidth <= 0) return;
     try {
       const own = root.querySelector<HTMLElement>('.mdv-block[data-own]')!;
       const initial = !resultOf(own);
-      mountAll(root.ownerDocument, new Set(), root);
+      if (initial) this.bindGuides();
+      mountAll(root.ownerDocument, new Set(), root, { guides: (w) => (w === own ? this.guides : undefined) });
       // 새 화면에서 재사용한 결과는 사용 블록 기준으로 모든 줄이 이동한다.
       // 정의와 사용 사이의 간격이 다를 수 있으므로 진단이 있는 묶음만 처음 한 번 다시 확인한다.
       if (initial && this.positions.length > 1 && resultOf(own)?.block.warnings.length) {
@@ -128,6 +164,7 @@ export class BlockView {
     if (!root) return;
     const wrapper = root.querySelector<HTMLElement>('.mdv-block[data-own]');
     if (!wrapper) return;
+    if (pairs) this.guides.refresh?.();
     this.syncMarker(root, wrapper);
     const warnings = resultOf(wrapper)?.block.warnings;
     if (!warnings?.length) return;
@@ -204,7 +241,9 @@ export class BlockView {
         if (this.shown) this.release(this.shown);
         this.shown = child;
         child.register(() => this.clearMarker());
-        this.positions = blocks.map((current) => ({ start: current.startLine, current })).reverse();
+        this.positions = blocks
+          .map((current) => ({ id: current.id, start: current.startLine, current }))
+          .reverse();
         this.el.replaceChildren(root);
         this.mount();
       };

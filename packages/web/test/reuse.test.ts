@@ -169,3 +169,29 @@ describe('결과 재사용 (단계 6의 완료 기준: 고치지 않은 블록�
     expect(usesReference('useful: 1\nbox 가')).toBe(false);
   });
 });
+
+it('가이드가 그림과 슬롯, 연결선을 바꾸지 않고 정의와 사용 위치를 따로 옮긴다', () => {
+  const doc = [
+    block('d', 'define 카드\ncols\n  md $내용\n  box 끝', 5),
+    block('u', 'rows\n  use 카드 #a\n    내용: 테스트\n  box #b 끝\na -> b', 20),
+  ];
+  const plain = render({ blocks: doc, mode: 'embedded' }).blocks;
+  const reuse = createReuse();
+  const detailed = reuse.run(
+    doc,
+    (blocks) => render({ blocks, mode: 'embedded', includeLayout: true }).blocks,
+  );
+  expect(detailed).toMatchObject(plain);
+  expect(plain[1]).not.toHaveProperty('layout');
+  const moved = reuse.run(
+    doc.map((b, i) => ({ ...b, id: 'new' + i, startLine: i ? 50 : 8 })),
+    () => {
+      throw Error('다시 그림');
+    },
+  );
+  const cols = moved[1]!.layout![0]!.children[0]!;
+  expect(cols.source).toEqual({ blockId: 'new0', line: 9 });
+  expect(cols.uses).toEqual([{ blockId: 'new1', line: 51 }]);
+  expect(cols.children[0]!.frame.width).toBeGreaterThan(0);
+  expect(cols.flow).toBe('row');
+});

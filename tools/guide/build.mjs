@@ -49,7 +49,7 @@ const playground = await build({
 });
 const playgroundScript = inlineScript(withNotice(playground));
 
-/** 문법 가이드의 예제를 플레이그라운드의 예제 목록으로 쓴다 */
+/** 제목을 선택 항목으로, mdv 블록을 편집할 원문으로 쓴다 */
 function examplesOf(markdown) {
   const lines = markdown.split('\n');
   const found = [];
@@ -114,7 +114,10 @@ ${THEME_SCRIPT}
 }
 
 {
-  const examples = examplesOf(readFileSync(join(out, 'syntax.md'), 'utf8'));
+  const examples = [
+    ...examplesOf(readFileSync(join(out, 'syntax.md'), 'utf8')),
+    ...examplesOf(readFileSync(join(root, 'examples/11-authoring.md'), 'utf8')),
+  ];
   const nav = PAGES.map(
     (p) => `<a class="page${p.playground ? ' on' : ''}" href="${p.file}.html">${esc(p.title)}</a>`,
   ).join('');
