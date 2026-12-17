@@ -182,11 +182,17 @@ export function parse(
     else delete node.template;
   }
 
+  // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
+  function positionHint(key: string, allowed: Iterable<string>) {
+    if (allowed === LINE_KEYS && LABEL_KEYS.includes(key)) return '콜론 뒤 라벨의 속성에 적으세요.';
+    if (allowed === LABEL_KEYS && LINE_KEYS.includes(key)) return '도착점 뒤 선의 속성에 적으세요.';
+  }
+
   function parseInlineAttrs(
     text: string,
     line: number,
     into: Record<string, SourceValue>,
-    kind?: string,
+    keys: Iterable<string> = STYLE_ATTRS,
   ): void {
     for (const part of text.split(',')) {
       const piece = part.trim();
@@ -198,7 +204,7 @@ export function parse(
           line,
           piece,
           'recoverable',
-          attributeHint(piece, kind ? objectKeys(kind) : STYLE_ATTRS),
+          positionHint(piece.split(/[\s:=]/, 1)[0]!, keys) ?? attributeHint(piece, keys),
         );
         continue;
       }
@@ -512,14 +518,15 @@ export function parse(
           kind: conn[2] as ConnectionKind,
           line: l.line,
         };
-        if (conn[4] !== undefined) parseInlineAttrs(conn[4], l.line, (connection.lineAttrs = dict()));
+        if (conn[4] !== undefined)
+          parseInlineAttrs(conn[4], l.line, (connection.lineAttrs = dict()), LINE_KEYS);
         const label = leadingStyles((conn[5] ?? '').trim());
         let source = label.rest;
         const { outside } = scanLine(source);
         const attrs = /(?:^|\s)\{([^{}]*)\}$/.exec(outside);
         if (attrs) {
           const open = outside.lastIndexOf('{');
-          parseInlineAttrs(source.slice(open + 1, -1), l.line, (connection.labelAttrs = dict()));
+          parseInlineAttrs(source.slice(open + 1, -1), l.line, (connection.labelAttrs = dict()), LABEL_KEYS);
           source = source.slice(0, open).trim();
         } else if (/(?:^|\s)\{[^}]*$/.test(outside)) {
           warn('unclosed-brace', l.line);
@@ -535,7 +542,16 @@ export function parse(
         continue;
       }
       if (OLD_CONNECTION.test(prefix.rest)) {
-        warn('bad-connection', l.line);
+        const open = prefix.rest.indexOf('{');
+        const ends = open > 0 && CONNECTION.exec(prefix.rest.slice(0, open).trimEnd());
+        let problem = '';
+        if (ends && ends[5] === undefined) {
+          const close = prefix.rest.indexOf('}', open);
+          if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
+          else if (close < 0) problem = 'brace';
+          else if (/^[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+        }
+        warn('bad-connection', l.line, problem);
         continue;
       }
       const choices = [...registry.names(), USE_KIND, 'repeat'];
@@ -565,11 +581,11 @@ export function parse(
     };
 
     const inline: Record<string, SourceValue> = dict();
-    let { outside } = scanLine(rest);
+    let { outside } = scanLine(rest, def);
     if (outside.endsWith('}')) {
       const open = outside.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
-        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, head);
+        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, objectKeys(head));
         rest = rest.slice(0, open).trim();
       }
     } else {
@@ -745,7 +761,7 @@ export function parse(
       }
       for (const [k, v] of Object.entries(direct ?? {})) {
         if (allowed.includes(k)) merged[k] = v;
-        else warn('unknown-attr', v.line, k, 'recoverable', closest(k, allowed));
+        else warn('unknown-attr', v.line, k, 'recoverable', positionHint(k, allowed) ?? closest(k, allowed));
       }
       connection[key] = merged;
     }

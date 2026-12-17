@@ -178,3 +178,12 @@ describe('가이드에서 설명하는 칸 크기와 속성 우선순위', () =>
     }
   });
 });
+
+it('그림 교체 안내의 한 줄을 그대로 쓰면 표에 이미지 자리가 생긴다', () => {
+  const guide = readFileSync(new URL('../../../docs/guide/syntax.md', import.meta.url), 'utf8');
+  const assignment = /`([^`\n]*image \.\.\/\.\.\/examples\/assets\/fig-a\.png)`/.exec(guide)?.[1];
+  const source = 'table\n  | $그림 |\n  ' + assignment;
+  const b = render({ mode: 'embedded', blocks: [{ id: 'image', source, startLine: 1 }] }).blocks[0]!;
+  expect(b.warnings).toEqual([]);
+  expect(b.slots).toMatchObject([{ source: '../../examples/assets/fig-a.png' }]);
+});

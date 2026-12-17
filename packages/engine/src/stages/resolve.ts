@@ -27,19 +27,28 @@ function clone(node: AstNode): AstNode {
   return copy;
 }
 
+// 인용 안에서 조사까지 이름으로 읽었을 때 가장 긴 기존 이름의 끝을 보여 준다.
+function variableHint(name: string, values: Record<string, SourceValue>): string | undefined {
+  if (name.length > 64) return;
+  for (let end = name.length - 1; end > 0; end--) {
+    const prefix = name.slice(0, end);
+    if (own(values, prefix)) return '${' + prefix + '}' + name.slice(end);
+  }
+}
+
 // 참조 하나를 한 단계만 채운다. 받은 문자열은 다시 식으로 읽지 않는다.
 function fillText(
   parts: TextPart[],
   values: Record<string, SourceValue>,
   used: Set<string>,
-  missing?: (name: string, line?: number) => void,
+  missing?: (name: string, line?: number, hint?: string) => void,
   body = false,
 ): TextPart[] {
   return parts.map((part) => {
     if (typeof part === 'string') return part;
     const entry = own(values, part.name);
     if (!entry) {
-      missing?.(part.name, part.line);
+      missing?.(part.name, part.line, part.unbraced ? variableHint(part.name, values) : undefined);
       return part;
     }
     used.add(part.name);
@@ -57,7 +66,7 @@ function substitute(
   node: AstNode,
   values: Record<string, SourceValue>,
   used: Set<string>,
-  missing?: (name: string, line?: number) => void,
+  missing?: (name: string, line?: number, hint?: string) => void,
 ): void {
   if (!node.template) return;
   node.template = fillText(node.template, values, used, missing, node.body !== undefined);
@@ -350,23 +359,23 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     // $이름 자리에 값을 채운다
     const used = new Set<string>();
     const fill = (node: AstNode): void => {
-      substitute(node, block.values, used, (name, line) =>
-        warn('missing-value', definition ? block.line : (line ?? node.line), name),
+      substitute(node, block.values, used, (name, line, hint) =>
+        warn('missing-value', definition ? block.line : (line ?? node.line), name, 'recoverable', hint),
       );
       node.children.forEach(fill);
     };
     roots.forEach(fill);
     connections = connections.map((conn) => {
       if (!conn.template) return conn;
-      const parts = fillText(conn.template, block.values, used, (name) =>
-        warn('missing-value', definition ? block.line : conn.line, name),
+      const parts = fillText(conn.template, block.values, used, (name, _line, hint) =>
+        warn('missing-value', definition ? block.line : conn.line, name, 'recoverable', hint),
       );
       return { ...conn, label: joinText(parts) };
     });
     const title = attrs['title'];
     if (title?.template) {
-      const parts = fillText(title.template, block.values, used, (name) =>
-        warn('missing-value', definition ? block.line : title.line, name),
+      const parts = fillText(title.template, block.values, used, (name, _line, hint) =>
+        warn('missing-value', definition ? block.line : title.line, name, 'recoverable', hint),
       );
       attrs = { ...attrs, title: { ...title, value: joinText(parts) } };
     }
