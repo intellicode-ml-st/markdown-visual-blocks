@@ -562,6 +562,28 @@ cols {gap: 60}
 #b <-> #c : 양쪽
 ```
 
+### 선과 라벨의 색을 따로 바꾸기
+
+```mdv
+style 실패선 {stroke:orange,border:dashed}
+style 강조 {font-weight:bold,font-size:16}
+cols {gap:150}
+  box #요청 요청
+  box #응답 응답
+.실패선 #요청 -> #응답 {stroke:red} : .강조 "오류 ${코드}" {color:navy}
+---
+$코드 = 403
+```
+
+`.실패선`은 선 맨 앞에, `.강조`는 `:` 뒤에 적었습니다. 선은 직접 적은 `stroke:red`가 적용되어 화살촉까지 빨간색이 됩니다. 라벨은 남색으로 **오류 403**을 표시합니다.
+
+| 어디에 쓰나요 | 속성 | 효과 |
+|---|---|---|
+| 도착점 뒤 | `stroke`, `border` | 선과 화살촉의 색, 실선 `solid`, 파선 `dashed`, 점선 `dotted`, 숨김 `none` |
+| 글자 뒤 | `color`, `font-size`, `font-weight` | 글자색, 크기, 굵기 |
+
+선과 글자에 같은 스타일을 쓰려면 두 자리에 각각 적으세요. 각 자리에서는 뒤에 쓴 스타일이 이기며 직접 적은 속성이 가장 우선합니다. `border:none`은 글자를 남깁니다. 큰 글자는 선에서 더 띄웁니다. 긴 라벨이 도형과 겹치면 `gap`을 늘리세요. 선은 다른 도형을 자동으로 피해 가지 않습니다.
+
 ## 10. 양식: 모양과 내용을 따로 적기
 
 ### 한 블록 안에서
@@ -871,6 +893,7 @@ divider: solid | dashed | dotted | none
 
 // 연결
 #a -> #b    #a -- #b    #a <-> #b : 라벨
+.선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}
 
 // 스타일
 style 이름 {속성}       // 정의

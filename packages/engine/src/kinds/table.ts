@@ -1,4 +1,5 @@
 import { ASSIGNMENT, PLACEHOLDER, readText } from '../display-text';
+import { STYLE_USE } from '../block-syntax';
 import { splitRow } from '../pipe-row';
 /**
  * 표. 스스로 그리지 않는 편의 표기다. 한 줄에 한 행을 적은 본문을 rows, cols, text 로 푼다.
@@ -25,7 +26,6 @@ interface Cell {
   line: number;
 }
 
-const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
 /** 칸에 넣은 오브젝트의 기본 여백 */
 const CELL_PADDING = '8 12';
 /** 표가 스스로 쓰는 속성. 나머지는 바깥 틀에 넘긴다 */

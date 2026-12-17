@@ -74,6 +74,8 @@ export const ALIGNS = ['left', 'center', 'right'] as const;
 export const OVERFLOWS = ['clip', 'grow'] as const;
 export const ARRANGES = ['pack', 'split'] as const;
 export const WEIGHTS = ['normal', 'bold'] as const;
+export const LINE_KEYS = ['stroke', 'border'];
+export const LABEL_KEYS = ['color', 'font-size', 'font-weight'];
 export const BORDERS = ['solid', 'dashed', 'dotted', 'none'] as const;
 /** 어느 오브젝트에나 적을 수 있는 속성 */
 export const COMMON_ATTRS = new Set([
@@ -188,7 +190,7 @@ export const MESSAGES = {
   'quote-text': () => '기호나 변수가 섞인 글 전체를 큰따옴표로 감싸세요. 예) "안녕 $이름"',
   'bad-escape': () => '알 수 없는 이스케이프입니다. \\" 또는 \\$ 또는 \\\\를 쓰세요.',
   'bad-variable': () => '변수 이름은 문자나 밑줄로 시작합니다. 달러 기호는 \\$로 적으세요.',
-  'bad-connection': () => '연결 양쪽에 #이름을 쓰세요. 예) #시작 -> #끝',
+  'bad-connection': () => '양쪽 이름에 #을 붙이고 선 스타일은 맨 앞에 쓰세요. 예) .선 #시작 -> #끝',
   'repeat-style': (arg: string) => `스타일 "${arg}" 앞에 점을 붙이세요. 예) .강조`,
   'repeat-empty': () => 'repeat에 값 행이 없음.',
   'repeat-columns': (arg: string) => `repeat의 칸 수가 다름 (${arg}). 이 행을 건너뜀.`,
@@ -275,6 +277,7 @@ export const HELP_SUMMARY = [
   '줄의 종류',
   '  종류 #이름 .스타일 내용 @크기 {속성}    오브젝트 (종류만 필수)',
   '  키: 값                                  속성 (들여쓰면 위 오브젝트의, 아니면 블록의)',
+  '  .선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}',
   '  #a -> #b : 라벨   #a -- #b   #a <-> #b      연결 (#이름끼리. 들여쓰지 않음)',
   '',
   '놓기      rows(위아래)  cols(좌우)   들여쓴 줄은 위 오브젝트의 자식',

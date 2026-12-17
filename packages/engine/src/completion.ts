@@ -1,9 +1,17 @@
-import { inspectBlock, isNoise, TEXT_FENCE } from './block-syntax';
+import { CONNECTION, leadingStyles, inspectBlock, isNoise, TEXT_FENCE } from './block-syntax';
 import { ASSIGNMENT, scanLine } from './display-text';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
-import { ATTRIBUTE_CHOICES, BLOCK_ATTRS, COMMON_ATTRS, CONFIG_KEYS, STYLE_ATTRS } from './tables';
+import {
+  LABEL_KEYS,
+  LINE_KEYS,
+  ATTRIBUTE_CHOICES,
+  BLOCK_ATTRS,
+  COMMON_ATTRS,
+  CONFIG_KEYS,
+  STYLE_ATTRS,
+} from './tables';
 
 export interface SyntaxItem {
   label: string;
@@ -87,11 +95,13 @@ export function completeSyntax(
   }
   const brace = outside.lastIndexOf('{');
   const inline = brace >= 0;
+  const conn = inline ? CONNECTION.exec(leadingStyles(outside.slice(0, brace).trim()).rest) : null;
   const head = inline ? line.split(/\s+/, 1)[0] : parent;
   const def = head ? registry.get(head) : undefined;
   if (
     inline &&
-    (!/\s$/.test(line.slice(0, brace)) || (!def && head !== 'style' && head !== 'use' && head !== 'repeat'))
+    (!/\s$/.test(line.slice(0, brace)) ||
+      (!conn && !def && head !== 'style' && head !== 'use' && head !== 'repeat'))
   )
     return [];
   const fragment = inline ? line.slice(Math.max(brace, line.lastIndexOf(',')) + 1).trimStart() : line;
@@ -100,10 +110,20 @@ export function completeSyntax(
   const [, key, typed = ''] = match;
   const items: SyntaxItem[] = [];
   const config = hasFirst && role === 'config' && !inline && !parent;
-  const keys = new Set(config ? [...CONFIG_KEYS, 'hide'] : head === 'style' ? STYLE_ATTRS : COMMON_ATTRS);
+  const keys = new Set(
+    conn
+      ? conn[5] === undefined
+        ? LINE_KEYS
+        : LABEL_KEYS
+      : config
+        ? [...CONFIG_KEYS, 'hide']
+        : head === 'style'
+          ? STYLE_ATTRS
+          : COMMON_ATTRS,
+  );
   if (!config && !inline && !parent) {
     for (const name of BLOCK_ATTRS) if (name !== 'hide' || role === 'define') keys.add(name);
-  } else if (!config && head !== 'style') {
+  } else if (!conn && !config && head !== 'style') {
     for (const name of objectAttributes(def)) keys.add(name);
   }
   if (key) {

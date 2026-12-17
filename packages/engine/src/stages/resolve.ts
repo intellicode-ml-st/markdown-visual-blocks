@@ -356,6 +356,13 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
       node.children.forEach(fill);
     };
     roots.forEach(fill);
+    connections = connections.map((conn) => {
+      if (!conn.template) return conn;
+      const parts = fillText(conn.template, block.values, used, (name) =>
+        warn('missing-value', definition ? block.line : conn.line, name),
+      );
+      return { ...conn, label: joinText(parts) };
+    });
     const title = attrs['title'];
     if (title?.template) {
       const parts = fillText(title.template, block.values, used, (name) =>
