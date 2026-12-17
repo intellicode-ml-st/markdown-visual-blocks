@@ -1,13 +1,14 @@
 /**
  * artifact 페이지 빌드: main 의 한 판(태그)에서 가이드 두 쪽과 플레이그라운드를 HTML 한 파일로 묶는다.
  *
- * 태그를 임시 폴더에 꺼내 그 안에서 npm ci 를 하고, 이 폴더의 브라우저 파일(page.ts, app.ts, ids.mts)만 복사해
+ * 태그를 임시 폴더에 꺼내 그 안에서 npm ci 를 하고, 이 폴더의 브라우저 파일(BROWSER_FILES)만 복사해
  * 묶는다. 패키지가 서로를 @mdv/engine 같은 이름으로 가져오므로, dev 체크아웃의 node_modules 로 묶으면 dev 의
  * 엔진이 섞인다. 그래서 묶인 파일이 하나라도 그 폴더 밖이면 멈춘다. 엔진, 화면 실행부, 가이드 원고, 고지 모듈은
  * 모두 태그의 것이다.
  *
  * 실행: npm run artifact [-- <태그>] [-- --out <파일>]
- *   태그를 주지 않으면 origin/main 의 가장 최근 태그. 결과는 release/artifact/index.html (git 이 무시한다)
+ *   태그는 origin 의 판 번호 태그만 받는다(release-tag.mts). 주지 않으면 origin/main 에 가장 가까운 것.
+ *   그 태그가 가리키는 커밋으로 빌드한다. 결과는 release/artifact/index.html (git 이 무시한다)
  * 올리기는 이 도구가 하지 않는다. Claude 세션이 확인받고 올린다 (docs/workflow.md 2절)
  */
 import { build } from 'esbuild';
@@ -25,14 +26,15 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { composePage, examplesOf, pageFingerprint } from './compose.mts';
+import { composePage, examplesOf, pageFingerprint, usageForArtifact } from './compose.mts';
 import { readExampleFiles } from './examples.mts';
 import { outsideInputs } from './inputs.mts';
 import { introMarkdown, introSource } from './intro.mts';
+import { pickTag, remoteVersionTags } from './release-tag.mts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** 태그 폴더로 복사해 묶는 브라우저 쪽 파일. dev 에서 오는 것은 이것뿐이다 */
-const BROWSER_FILES = ['page.ts', 'app.ts', 'hero.ts', 'ids.mts'];
+const BROWSER_FILES = ['page.ts', 'app.ts', 'hero.ts', 'ids.mts', 'definitions.mts'];
 /** artifact 한 페이지의 한도 */
 const MAX_BYTES = 16 * 1024 * 1024;
 
@@ -61,15 +63,20 @@ out ??= join(root, 'release', 'artifact', 'index.html');
 
 const fetched = git('fetch', '--quiet', 'origin', 'main', '--tags');
 if (fetched.status !== 0) stop(`origin 에서 main 과 태그를 받지 못했다\n${fetched.stderr}`);
-if (tag === undefined) {
-  const latest = git('describe', '--tags', '--abbrev=0', 'origin/main');
-  if (latest.status !== 0) stop('origin/main 에 태그가 없다. 판을 공개한 뒤에 만든다');
-  tag = latest.stdout.trim();
-}
-if (git('rev-parse', '--verify', '--quiet', `${tag}^{commit}`).status !== 0) stop(`태그 ${tag} 가 없다`);
-if (git('merge-base', '--is-ancestor', tag, 'origin/main').status !== 0) {
-  stop(`태그 ${tag} 는 origin/main 에 없다. artifact 에는 main 의 내용만 올린다`);
-}
+const remote = git('ls-remote', '--tags', 'origin');
+if (remote.status !== 0) stop(`origin 의 태그 목록을 받지 못했다\n${remote.stderr}`);
+/** 커밋에서 origin/main 까지의 커밋 수. main 에 없으면 null */
+const distance = (commit) =>
+  git('merge-base', '--is-ancestor', commit, 'origin/main').status === 0
+    ? Number(git('rev-list', '--count', `${commit}..origin/main`).stdout.trim())
+    : null;
+const picked = pickTag(remoteVersionTags(remote.stdout), tag, distance);
+if ('error' in picked) stop(picked.error);
+tag = picked.tag;
+/** 빌드할 커밋. 같은 이름의 로컬 태그가 다른 곳을 가리켜도 origin 의 태그를 따른다 */
+const commit = picked.commit;
+if (git('cat-file', '-e', `${commit}^{commit}`).status !== 0)
+  stop(`태그 ${tag} 의 커밋 ${commit} 을 받지 못했다`);
 
 /** 묶은 결과에 태그 폴더 밖의 파일이 있으면 멈춘다 */
 function checkInputs(result, work, what) {
@@ -85,7 +92,7 @@ function checkInputs(result, work, what) {
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'mdv-artifact-')));
 let code = 0;
 try {
-  const archive = spawnSync('sh', ['-c', 'git archive "$0" | tar -x -C "$1"', tag, work], {
+  const archive = spawnSync('sh', ['-c', 'git archive "$0" | tar -x -C "$1"', commit, work], {
     cwd: root,
     encoding: 'utf8',
   });
@@ -163,6 +170,8 @@ try {
     exampleFiles,
   });
   for (const warning of landing.warnings) console.warn(warning);
+  const usage = usageForArtifact(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8'));
+  for (const warning of usage.warnings) console.warn(warning);
   const parts = {
     tag,
     banner: own.sourceBanner(tag),
@@ -170,7 +179,7 @@ try {
     intro: renderGuide(landing.text),
     readme: renderGuide(intro.text),
     syntax: renderGuide(syntax),
-    usage: renderGuide(readFileSync(join(work, 'docs', 'guide', 'usage.md'), 'utf8')),
+    usage: renderGuide(usage.text),
     examples,
     heroCases: landing.cases,
     script: `${own.licenseComment()}\n${notices.attachNotice(page.outputFiles[0].text, notice)}`,
