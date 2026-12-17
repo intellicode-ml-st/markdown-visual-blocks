@@ -128,6 +128,15 @@ describe('쪽 고르기', () => {
 });
 
 describe('그리기', () => {
+  it('첫 예제 그림의 경로를 입력 칸에 남기고 출력에는 판에 든 그림을 넣는다', () => {
+    const source = 'image ../../examples/assets/fig-a.png';
+    const sample = 'data:image/png;base64,iVBORw0KGgo=';
+    vi.stubGlobal('GUIDE_SAMPLE_PNG', sample);
+    start('playground', { ...PARTS, examples: [{ label: '그림', source }] });
+    expect(input().value).toBe(source);
+    expect($(IDS.output).querySelector('img')?.getAttribute('src')).toBe(sample);
+  });
+
   it('숨긴 쪽은 그리지 않고, 보일 때 그린다', () => {
     start();
     expect($('syntax').querySelector('.mdv-view')).toBeNull();
@@ -196,7 +205,7 @@ describe('그리기', () => {
 
 describe('양식 예제', () => {
   const DEFINE = 'define 회의록\nrows\n  box $제목';
-  const USE = 'use 회의록\n제목: 주간';
+  const USE = 'use 회의록\n$제목 = 주간';
   const MARKDOWN = `## 양식\n\`\`\`mdv\n${DEFINE}\n\`\`\`\n\n\`\`\`mdv\n${USE}\n\`\`\`\n`;
   /** 가이드 빌드처럼 원문은 줄바꿈으로 끝난다 */
   const block = (id: string, source: string): string =>

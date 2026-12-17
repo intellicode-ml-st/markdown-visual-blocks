@@ -6,7 +6,8 @@
  *   나누기: 자리를 칸으로 나누고 자식을 칸에 넣는다.
  *   모으기: 자식을 내용 크기대로 나열해 가운데에 둔다. 자식이 모두 도형이고 @크기가 없을 때의 기본이다.
  */
-import { parseAmount, parseAmounts, parseColor, parseRatio, parseSize, type Amount } from '../attrs';
+import { shift } from '../geometry';
+import { attributeReaders, parseAmounts, parseRatio, parseSize, type Amount } from '../attrs';
 import {
   objectAttributes,
   type ImageTable,
@@ -40,11 +41,9 @@ import {
   ARRANGES,
   BLOCK_ATTRS,
   BORDERS,
-  COLOR_VALUES,
   COMMON_ATTRS,
   OVERFLOWS,
   WEIGHTS,
-  COLORS,
   type Defaults,
   type MessageCode,
 } from '../tables';
@@ -66,23 +65,6 @@ type Axis = 'width' | 'height';
 const EPSILON = 0.01;
 const uniform = (value: number): Insets => ({ top: value, right: value, bottom: value, left: value });
 const sum = (values: number[]): number => values.reduce((a, b) => a + b, 0);
-
-function shift(placed: PlacedNode, dx: number, dy: number): void {
-  placed.box.x += dx;
-  placed.box.y += dy;
-  for (const extra of [placed.content, placed.frame]) {
-    if (!extra) continue;
-    extra.x += dx;
-    extra.y += dy;
-  }
-  for (const line of placed.dividers ?? []) {
-    line.x1 += dx;
-    line.x2 += dx;
-    line.y1 += dy;
-    line.y2 += dy;
-  }
-  for (const child of placed.children) shift(child, dx, dy);
-}
 
 /** 배치가 끝나 모든 좌표가 확정된 뒤에만 가이드 영역을 추출한다. */
 export function describeLayout(
@@ -173,33 +155,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
 
   // ── 속성 읽기 ──────────────────────────────────────────
 
-  function amountOf(attrs: Attrs, key: string): Amount | undefined {
-    const attr = attrs[key];
-    if (!attr) return undefined;
-    const amount = parseAmount(attr.value);
-    if (!amount) warn('bad-value', attr.line, `${key}: ${attr.value}`);
-    return amount;
-  }
-
-  /** 기준값에 속성을 적용한다. 0보다 작아지면 0으로 두고 경고한다 (syntax-spec 4절) */
-  function applied(attrs: Attrs, key: string, base: number): number {
-    const amount = amountOf(attrs, key);
-    if (!amount) return base;
-    const value = amount.delta ? base + amount.value : amount.value;
-    if (value < 0) {
-      warn('negative-size', attrs[key]!.line, `${key}: ${attrs[key]!.value}`);
-      return 0;
-    }
-    return value;
-  }
-
-  function choice<T extends string>(attrs: Attrs, key: string, allowed: readonly T[]): T | undefined {
-    const attr = attrs[key];
-    if (!attr) return undefined;
-    if ((allowed as readonly string[]).includes(attr.value)) return attr.value as T;
-    warn('bad-value', attr.line, `${key}: ${attr.value}`, closest(attr.value, allowed));
-    return undefined;
-  }
+  const { amountOf, applied, choice, colorOf } = attributeReaders(warn);
 
   function paddingOf(attrs: Attrs, base: Insets): Insets | undefined {
     const attr = attrs['padding'];
@@ -222,14 +178,6 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       left: side(horizontal, base.left),
       right: side(horizontal, base.right),
     };
-  }
-
-  function colorOf(attrs: Attrs, key: string): string | undefined {
-    const attr = attrs[key];
-    if (!attr) return undefined;
-    const color = parseColor(attr.value, COLORS);
-    if (!color) warn('bad-value', attr.line, `${key}: ${attr.value}`, closest(attr.value, COLOR_VALUES));
-    return color;
   }
 
   function paintOf(attrs: Attrs, base: Paint): Paint {
@@ -1038,7 +986,14 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
   };
   flowed.children.forEach(collect);
 
-  const result: LaidOutBlock = { id: block.id, size: flowed.size, roots: flowed.children, slots, warnings };
+  const result: LaidOutBlock = {
+    id: block.id,
+    fixedHeight: fixedHeight !== undefined,
+    size: flowed.size,
+    roots: flowed.children,
+    slots,
+    warnings,
+  };
   if (title) result.title = title;
   if (background) result.background = background;
   return result;

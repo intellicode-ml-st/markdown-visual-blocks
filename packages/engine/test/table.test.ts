@@ -92,8 +92,8 @@ describe('표 (table)', () => {
       'table',
       '  | 화면 | 설명 |',
       '  | $그림 | $글 |',
-      '  그림: image ./a.png',
-      '  글: md',
+      '  $그림 = image ./a.png',
+      '  $글 = md',
       '    **굵게**',
       '    둘째 줄',
     ].join('\n');
@@ -106,13 +106,13 @@ describe('표 (table)', () => {
   });
 
   it('아래에 정의가 없는 $이름 칸은 보통의 자리다. 쓰이지 않은 정의는 알린다', () => {
-    const block = draw('table\n  | $제목 | 가 |\n  남음: box 나\n---\n제목: 채운 값');
+    const block = draw('table\n  | $제목 | 가 |\n  $남음 = box 나\n---\n$제목 = 채운 값');
     expect(block.svg).toContain('>채운 값</text>');
     expect(block.codes).toEqual([['unused-value', 3]]);
   });
 
   it('표에 적은 이름과 크기, 색은 바깥 틀이 갖는다', () => {
-    const block = draw('cols\n  table #t @30% {stroke: red}\n    | 가 |\n  box #b 나\nt -> b');
+    const block = draw('cols\n  table #t @30% {stroke: red}\n    | 가 |\n  box #b 나\n#t -> #b');
     expect(block.codes).toEqual([]);
     expect(block.svg).toContain('stroke="#d9534f"');
   });

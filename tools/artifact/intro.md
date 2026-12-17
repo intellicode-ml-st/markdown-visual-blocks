@@ -24,8 +24,8 @@ cols {gap: 36}
   round #web 웹 {height: 56}
   box #api 결제 API {height: 64}
   circle #db DB
-web -> api : 요청
-api -> db : 기록
+#web -> #api : 요청
+#api -> #db : 기록
 ```
 
 ```mdv
@@ -37,8 +37,8 @@ cols {gap: 36}
   rows
     circle #db DB
     box #mq 알림 큐 {border: dashed}
-web -> api : 요청
-api -> db : 기록
+#web -> #api : 요청
+#api -> #db : 기록
 ```
 
 ```mdv
@@ -50,9 +50,9 @@ cols {gap: 36}
   rows
     circle #db DB
     box #mq 알림 큐 {border: dashed}
-web -> api : 요청
-api -> db : 기록
-api -> mq : 알림
+#web -> #api : 요청
+#api -> #db : 기록
+#api -> #mq : 알림
 ```
 
 ```mdv
@@ -64,9 +64,9 @@ cols {gap: 36}
   rows
     circle #db DB
     box #mq 알림 큐 {border: dashed}
-web -> api : 요청
-api -> db : 기록
-api -> mq : 알림
+#web -> #api : 요청
+#api -> #db : 기록
+#api -> #mq : 알림
 ```
 
 ```mdv
@@ -82,9 +82,9 @@ cols {gap: 36}
     ### 정한 것
     - 결제는 **API 하나**로 받는다
     - 알림은 큐로 넘기고 바로 답한다
-web -> api : 요청
-api -> db : 기록
-api -> mq : 알림
+#web -> #api : 요청
+#api -> #db : 기록
+#api -> #mq : 알림
 ```
 
 - 01-flow 2

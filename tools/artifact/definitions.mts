@@ -14,8 +14,9 @@ import { fenced, isDocument } from './fences.mts';
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
 /** 조각을 쓰는 줄의 첫 낱말. repeat 은 표의 행마다 조각을 쓴다(0.1.0-rc.1 뒤의 엔진) */
 const USING = new Set(['use', 'repeat']);
-/** 이름: 값 줄 (엔진 block-syntax.ts 의 VALUE) */
-const VALUE = /^([^\s:][^:]*?)\s*:(?:\s+(.*))?$/;
+/** 새 판의 $이름 = 값과 예전 태그의 이름: 값 모두 여러 줄 글을 열 수 있다. */
+const ASSIGNMENT = /^\$[\p{L}_][\p{L}\p{N}_]*\s*=\s*(.*)$/u;
+const LEGACY_FENCE = /^[^\s:][^:]*?\s*:\s+"""$/;
 /** 아래의 들여쓴 줄을 해석하지 않고 글로 받는 종류 (엔진 종류 정의에서 children: 'body') */
 const BODY_KINDS = new Set(['md', 'table']);
 const TEXT_FENCE = '"""';
@@ -102,7 +103,8 @@ function needs(source: string): string[] {
     while (open.length > 0 && open[open.length - 1]!.indent >= l.indent) open.pop();
     // 조각을 쓰는 줄 아래는 조각에 넘기는 값이다. 값이 """ 이면 여러 줄 값이 열린다(그 밖의 줄 끝 """ 는 글자다)
     if (open.at(-1)?.using) {
-      inText = VALUE.exec(l.text)?.[2] === TEXT_FENCE;
+      const assignment = ASSIGNMENT.exec(l.text);
+      inText = assignment ? assignment[1] === TEXT_FENCE : LEGACY_FENCE.test(l.text);
       continue;
     }
     const [word = '', target] = l.text.split(/\s+/);

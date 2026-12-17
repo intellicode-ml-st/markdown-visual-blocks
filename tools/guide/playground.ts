@@ -2,6 +2,7 @@
  * 플레이그라운드. 왼쪽에 적으면 오른쪽에 바로 그린다.
  * 미리보기와 같은 연결부(Markdown 처리)와 화면 실행부를 브라우저 안에서 그대로 돌린다.
  */
+import { embedSample } from './sample-image';
 import MarkdownIt from 'markdown-it';
 import {
   convertDocument,
@@ -31,17 +32,20 @@ const examples = JSON.parse($('pg-examples').textContent ?? '[]') as Example[];
 /** 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다 */
 const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
 
+const renderSource = (source: string) => embedSample(md.render(source));
+
 function draw(): void {
   const text = input.value;
   try {
     if (isDocument(text)) {
-      output.innerHTML = md.render(text);
+      output.innerHTML = renderSource(text);
       status.textContent = 'Markdown 문서로 읽었습니다. 줄 번호는 문서 기준입니다.';
     } else {
       // 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다
-      output.innerHTML = md
-        .render('`````mdv\n' + text + '\n`````\n')
-        .replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
+      output.innerHTML = renderSource('`````mdv\n' + text + '\n`````\n').replace(
+        /data-mdv-line="(\d+)"/g,
+        (_, n: string) => `data-mdv-line="${Number(n) - 1}"`,
+      );
       status.textContent = '블록 하나의 내용으로 읽었습니다. ```mdv 울타리를 적으면 문서로 읽습니다.';
     }
     mountAll(document);
@@ -119,7 +123,7 @@ $('pg-convert').addEventListener('click', () => {
   const text = input.value;
   const source = isDocument(text) ? text : '`````mdv\n' + text + '\n`````\n';
   status.textContent = '변환하는 중입니다.';
-  convertDocument(document, md.render(source))
+  convertDocument(document, renderSource(source))
     .then(({ html, warnings }) => {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([convertedPage('playground', html)], { type: 'text/html' }));

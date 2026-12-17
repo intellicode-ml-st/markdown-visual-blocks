@@ -76,7 +76,7 @@ describe('소개 쪽 링크', () => {
 
 describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 합치기', () => {
   const EXAMPLES = [
-    { label: '9. 연결선', source: 'a -> b' },
+    { label: '9. 연결선', source: '#a -> #b' },
     { label: '표: table', source: 'table\n  | 가 |' },
   ];
   const README = [
@@ -106,7 +106,7 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
     const { text, warnings } = merge(
       '# 이름\n\n## 무엇을 그릴 수 있나\n\n- **흐름** 9. 연결선\n- **표** 표: table\n',
     );
-    expect(text).toContain('### 흐름\n\n```mdv\na -> b\n```');
+    expect(text).toContain('### 흐름\n\n```mdv\n#a -> #b\n```');
     expect(text).toContain('### 표\n\n```mdv\ntable\n  | 가 |\n```');
     expect(text).not.toContain('- **흐름**');
     expect(warnings).toEqual([]);
@@ -114,7 +114,7 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
 
   it('첫 그림 구역도 같은 방식으로 판의 예시를 가져온다', () => {
     const { text } = merge('# 이름\n\n## 첫 그림\n\n- **한 장** 9. 연결선\n');
-    expect(text).toContain('## 첫 그림\n\n### 한 장\n\n```mdv\na -> b\n```');
+    expect(text).toContain('## 첫 그림\n\n### 한 장\n\n```mdv\n#a -> #b\n```');
   });
 
   it('판에 없는 예시 이름은 빼고 경고한다', () => {
@@ -126,12 +126,12 @@ describe('소개 전용 문구 (tools/artifact/intro.md) 를 판의 예시와 �
   });
 
   it('정의 블록과 함께 여는 예시(여러 블록 문서)는 그림 하나로 넣지 못해 빼고 경고한다. 다음 예시는 남는다', () => {
-    const doc = '```mdv\ndefine 회의록\nbox $제목\n```\n\n```mdv\nuse 회의록\n제목: 가\n```\n';
+    const doc = '```mdv\ndefine 회의록\nbox $제목\n```\n\n```mdv\nuse 회의록\n$제목 = 가\n```\n';
     const { text, warnings } = introMarkdown(
       '## 무엇을 그릴 수 있나\n\n- **회의** 회의록\n- **흐름** 9. 연결선\n',
       { examples: [{ label: '회의록', source: doc }, ...EXAMPLES], readme: README },
     );
-    expect(mdvFences(text)).toEqual([{ heading: '흐름', source: 'a -> b' }]);
+    expect(mdvFences(text)).toEqual([{ heading: '흐름', source: '#a -> #b' }]);
     expect(warnings).toEqual([
       '소개 문구의 예시가 다른 블록의 정의를 써서 그림 하나로 넣지 못해 뺐다: 회의록',
     ]);
@@ -189,7 +189,7 @@ describe('첫 그림 단계 (mdv 울타리 여러 개)', () => {
   const STEPS: [string, string, string] = [
     'ratio: 16:9\nbox 가',
     'ratio: 16:9\nbox 가\nbox 나',
-    'ratio: 16:9\nbox 가\nbox 나\n가 -> 나',
+    'ratio: 16:9\nbox #가 가\nbox #나 나\n#가 -> #나',
   ];
   const COPY = `# 이름\n\n제목\n\n## 첫 그림\n\n${STEPS.map(fence).join('\n')}\n## 끝\n\n마지막\n`;
   const merge = (copy: string, check?: (source: string) => string[]) =>
@@ -226,11 +226,11 @@ describe('첫 그림 단계 (mdv 울타리 여러 개)', () => {
 
   it('울타리도 예제 참조도 없으면 예시 이름 방식 그대로', () => {
     const { text, cases } = introMarkdown('## 첫 그림\n\n- **흐름** 9. 연결선\n', {
-      examples: [{ label: '9. 연결선', source: 'a -> b' }],
+      examples: [{ label: '9. 연결선', source: '#a -> #b' }],
       readme: '# 이름\n',
     });
     expect(cases).toEqual([]);
-    expect(text).toContain('### 흐름\n\n```mdv\na -> b\n```');
+    expect(text).toContain('### 흐름\n\n```mdv\n#a -> #b\n```');
   });
 });
 
@@ -384,6 +384,7 @@ describe('저장소의 소개 문구 (tools/artifact/intro.md)', () => {
       examples: examplesOf(read('../../docs/guide/syntax.md')),
       readme: introSource(read('../../README.md')).text,
       exampleFiles,
+      check: heroCheck(diagnose),
     });
     expect(warnings).toEqual([]);
   });

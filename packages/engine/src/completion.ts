@@ -1,8 +1,17 @@
-import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from './block-syntax';
+import { CONNECTION, leadingStyles, inspectBlock, isNoise, TEXT_FENCE } from './block-syntax';
+import { ASSIGNMENT, scanLine } from './display-text';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
-import { ATTRIBUTE_CHOICES, BLOCK_ATTRS, COMMON_ATTRS, CONFIG_KEYS, STYLE_ATTRS } from './tables';
+import {
+  LABEL_KEYS,
+  LINE_KEYS,
+  ATTRIBUTE_CHOICES,
+  BLOCK_ATTRS,
+  COMMON_ATTRS,
+  CONFIG_KEYS,
+  STYLE_ATTRS,
+} from './tables';
 
 export interface SyntaxItem {
   label: string;
@@ -58,7 +67,7 @@ export function completeSyntax(
     if (last && registry.get(last.head)?.children === 'body') continue;
     if (
       text === TEXT_FENCE ||
-      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && VALUE.exec(text)?.[2] === TEXT_FENCE)
+      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && ASSIGNMENT.exec(text)?.[2] === TEXT_FENCE)
     ) {
       fenced = true;
       continue;
@@ -76,19 +85,23 @@ export function completeSyntax(
   const parent = scope.at(-1)?.head;
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
+  const kind = line.split(/\s+/, 1)[0]!;
+  const { outside, inside } = scanLine(line, registry.get(kind), kind.length);
+  if (inside) return [];
   const size = /\s@([a-z]*)$/i.exec(line);
-  if (size && !line.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
-    const kind = line.split(/\s+/, 1)[0]!;
+  if (size && !outside.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
     if (registry.get(kind) || kind === 'use' || kind === 'repeat')
       return [{ label: 'auto', insert: 'auto', example: '@auto · 내용 크기', kind: 'value' }];
   }
-  const brace = line.lastIndexOf('{');
+  const brace = outside.lastIndexOf('{');
   const inline = brace >= 0;
+  const conn = inline ? CONNECTION.exec(leadingStyles(outside.slice(0, brace).trim()).rest) : null;
   const head = inline ? line.split(/\s+/, 1)[0] : parent;
   const def = head ? registry.get(head) : undefined;
   if (
     inline &&
-    (!/\s$/.test(line.slice(0, brace)) || (!def && head !== 'style' && head !== 'use' && head !== 'repeat'))
+    (!/\s$/.test(line.slice(0, brace)) ||
+      (!conn && !def && head !== 'style' && head !== 'use' && head !== 'repeat'))
   )
     return [];
   const fragment = inline ? line.slice(Math.max(brace, line.lastIndexOf(',')) + 1).trimStart() : line;
@@ -97,10 +110,20 @@ export function completeSyntax(
   const [, key, typed = ''] = match;
   const items: SyntaxItem[] = [];
   const config = hasFirst && role === 'config' && !inline && !parent;
-  const keys = new Set(config ? [...CONFIG_KEYS, 'hide'] : head === 'style' ? STYLE_ATTRS : COMMON_ATTRS);
+  const keys = new Set(
+    conn
+      ? conn[5] === undefined
+        ? LINE_KEYS
+        : LABEL_KEYS
+      : config
+        ? [...CONFIG_KEYS, 'hide']
+        : head === 'style'
+          ? STYLE_ATTRS
+          : COMMON_ATTRS,
+  );
   if (!config && !inline && !parent) {
     for (const name of BLOCK_ATTRS) if (name !== 'hide' || role === 'define') keys.add(name);
-  } else if (!config && head !== 'style') {
+  } else if (!conn && !config && head !== 'style') {
     for (const name of objectAttributes(def)) keys.add(name);
   }
   if (key) {
@@ -117,7 +140,7 @@ export function completeSyntax(
         for (const name of registry.names()) keyword(name, registry.get(name)!.helpExample);
         if (!single || parts.size) {
           keyword('use', 'use 카드');
-          keyword('repeat', 'repeat 카드\n  | 제목 |\n  | 안내 |');
+          keyword('repeat', 'repeat 카드\n  | $제목 |\n  | 안내 |');
         }
         if (!indent) keyword('define', 'define 카드\n  box $제목');
       }

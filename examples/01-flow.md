@@ -9,8 +9,8 @@ cols
   box #a 요청
   box #b 처리
   box #c 응답
-a -> b
-b -> c
+#a -> #b
+#b -> #c
 ```
 
 그려진 모습:
@@ -19,7 +19,7 @@ b -> c
 
 ## 묶음과 선의 글자
 
-`group`으로 묶고, 화살표 뒤에 `: 글자`를 적으면 선에 글자가 붙습니다.
+`group`으로 묶고, 화살표 뒤에 `: 글자`를 적으면 선에 글자가 붙습니다. 아래 마지막 줄을 `#order -> #db {stroke:red} : 저장 {color:navy}`로 바꾸면 선과 화살촉은 빨강, 글자는 남색이 됩니다.
 
 ```mdv
 title: 주문 처리 흐름
@@ -29,9 +29,9 @@ cols
     box #auth 인증
     box #order 주문 처리
   circle #db DB
-user -> auth
-auth -> order
-order -> db : 저장
+#user -> #auth
+#auth -> #order
+#order -> #db : 저장
 ```
 
 그려진 모습:
@@ -45,8 +45,8 @@ cols {gap: 60}
   box #a 가
   box #b 나
   box #c 다
-a -- b : 선
-b <-> c : 양쪽
+#a -- #b : 선
+#b <-> #c : 양쪽
 ```
 
 그려진 모습:

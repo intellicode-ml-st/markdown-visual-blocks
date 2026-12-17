@@ -16,9 +16,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = process.argv[2] ? resolve(process.argv[2]) : join(root, 'docs', 'guide');
 const cache = join(root, 'node_modules', '.cache', 'mdv-guide');
 mkdirSync(cache, { recursive: true });
+const sample = readFileSync(join(root, 'examples/assets/fig-a.png')).toString('base64');
+const define = { GUIDE_SAMPLE_PNG: JSON.stringify('data:image/png;base64,' + sample) };
 
 await build({
   entryPoints: [join(root, 'tools/guide/render.ts')],
+  define,
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -40,6 +43,7 @@ const withNotice = (result) => attachNotice(result.outputFiles[0].text, noticeCo
 const script = inlineScript(withNotice(page));
 const playground = await build({
   entryPoints: [join(root, 'tools/guide/playground.ts')],
+  define,
   bundle: true,
   platform: 'browser',
   format: 'iife',

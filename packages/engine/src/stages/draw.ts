@@ -33,14 +33,19 @@ function connector(line: ConnectorLine, ctx: DrawContext): string {
   const size = Math.min(d.arrowSize, heads > 0 ? length / heads : length);
   const endTrim = heads >= 1 ? size : 0;
   const startTrim = heads === 2 ? size : 0;
-  const color = ctx.palette.stroke;
-  let out =
-    `<line x1="${num(from.x + ux * startTrim)}" y1="${num(from.y + uy * startTrim)}" ` +
-    `x2="${num(to.x - ux * endTrim)}" y2="${num(to.y - uy * endTrim)}" stroke="${color}" stroke-width="${num(d.strokeWidth)}"/>`;
-  if (heads >= 1) out += head(to, ux, uy, size, color);
-  if (heads === 2) out += head(from, -ux, -uy, size, color);
+  const color = line.stroke ?? ctx.palette.stroke;
+  let out = '';
+  if (line.border !== 'none' && color !== 'none') {
+    const dash = own(DASHES, line.border ?? 'solid') ?? '';
+    out =
+      `<line x1="${num(from.x + ux * startTrim)}" y1="${num(from.y + uy * startTrim)}" ` +
+      `x2="${num(to.x - ux * endTrim)}" y2="${num(to.y - uy * endTrim)}" stroke="${color}" stroke-width="${num(d.strokeWidth)}"${dash}/>`;
+    if (heads >= 1) out += head(to, ux, uy, size, color);
+    if (heads === 2) out += head(from, -ux, -uy, size, color);
+  }
   if (line.label) {
-    out += `<text x="${num(line.label.at.x)}" y="${num(line.label.at.y)}" text-anchor="${line.label.anchor}" dominant-baseline="central" font-size="${num(d.fontSize + d.labelFontDelta)}" fill="${ctx.palette.text}">${esc(line.label.text)}</text>`;
+    const weight = line.label.bold ? ' font-weight="bold"' : '';
+    out += `<text x="${num(line.label.at.x)}" y="${num(line.label.at.y)}" text-anchor="${line.label.anchor}" dominant-baseline="central" font-size="${num(line.label.fontSize)}"${weight} fill="${line.label.color ?? ctx.palette.text}">${esc(line.label.text)}</text>`;
   }
   return out;
 }

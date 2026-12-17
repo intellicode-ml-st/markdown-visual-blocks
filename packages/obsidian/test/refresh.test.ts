@@ -707,10 +707,10 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     draw(source, path, line, document, parent);
 
   it('Config는 Label의 설정 줄만 유지한다. 전환으로 그림을 다시 그리지 않는다', async () => {
-    app.open(path, doc(setup, card, 'use 명함\n이름: 민수'));
+    app.open(path, doc(setup, card, 'use 명함\n$이름 = 민수'));
     const a = await show(setup);
     const b = await show(card);
-    const c = await show('use 명함\n이름: 민수');
+    const c = await show('use 명함\n$이름 = 민수');
     const calls = stats.engineCalls;
     expect(picker().value).toBe('config');
     const first = tag(a.el);

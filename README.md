@@ -23,12 +23,14 @@ cols
   round #w 구조를 적는다
   round #p 미리보기에서 본다
   round #e 이미지로 내보낸다
-w -> p
-p -> e
+#w -> #p
+#p -> #e
 ```
 ````
 
 ![위 블록이 그려진 모습](examples/images/overview.svg)
+
+연결 양쪽에는 `#이름`을 붙입니다. 양식의 값은 `$이름 = 지민`처럼 적고, 문장 안에서는 `text "안녕 $이름"`으로 씁니다. [문법 안내서](docs/guide/syntax.md)에서 표와 반복 예제도 볼 수 있습니다.
 
 ## 무엇이 좋아지나
 
@@ -184,7 +186,7 @@ VS Code와 Obsidian은 변환본이 있는 문서를 저장할 때 변환본을 
 ## 더 읽을 것
 
 - [사용 가이드](docs/guide/usage.md): 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
-- [문법 가이드](docs/guide/syntax.md): 종류, 속성, 표, 양식, 진단 번호
+- [문법 가이드](docs/guide/syntax.md): 한눈에 보기, 오브젝트 한 줄, 칸과 도형 크기, 속성 순서, 표와 양식
 - [예제](examples/README.md): 문서 11개. [주문 처리 예제](examples/11-authoring.md)에서 가이드, `repeat`, `@auto`를 함께 써 볼 수 있습니다.
 
 ## 라이선스

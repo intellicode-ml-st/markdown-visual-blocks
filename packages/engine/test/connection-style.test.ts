@@ -1,0 +1,165 @@
+import { describe, it, expect } from 'vitest';
+import { render } from '../src';
+const renderAll = (...sources: string[]) =>
+  render({
+    mode: 'embedded',
+    colors: 'fixed',
+    blocks: sources.map((source, i) => ({ source, id: String(i), startLine: 1 })),
+  }).blocks;
+const pair = 'cols {gap:120}\n  box #a 왼쪽\n  box #b 오른쪽\n';
+const draw = (s: string) => renderAll(pair + s)[0]!;
+describe('연결선과 라벨', () => {
+  it('같은 스타일을 두 곳에서 골라 쓰고 오른쪽 스타일과 직접 속성을 우선한다', () => {
+    const b = draw(
+      '.공통 .점 #a<->#b {stroke:red}: .공통 .굵게 "오류 ${코드}: {기호}" {color:navy}\nstyle 공통 {stroke:green,border:solid,color:red,font-size:17}\nstyle 점 {border:dotted,stroke:blue}\nstyle 굵게 {font-weight:bold,color:green}\n---\n$코드=42',
+    );
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).toMatch(/<line [^>]*stroke="#d9534f"[^>]*stroke-dasharray="2 3"/);
+    expect(b.svg!.match(/<polygon [^>]*fill="#d9534f"/g)).toHaveLength(2);
+    expect(b.svg).toMatch(
+      /<text [^>]*font-size="17"[^>]*font-weight="bold"[^>]*fill="#1f3a5f">오류 42: {기호}/,
+    );
+  });
+  it('선 스타일은 라벨에 영향을 주지 않는다', () => {
+    const b = draw('style 혼합 {color:red,stroke:green,border:dashed}\n.혼합 #a -- #b : ".혼합 @auto"');
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).toContain('stroke-dasharray="6 4"');
+    expect(b.svg).toContain('fill="#222222">.혼합 @auto');
+    expect(b.svg).not.toContain('<polygon');
+  });
+  it('선이 없어도 라벨은 남는다', () => {
+    const b = draw('#a -> #b {border:none} : "가격 \\$100" {font-size:+2}');
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).not.toMatch(/<line |<polygon/);
+    expect(b.svg).toContain('font-size="14" fill="#222222">가격 $100');
+  });
+  it('선 뒤 스타일, 다른 쪽 속성과 잘못된 값은 경고하며 나머지를 그린다', () => {
+    const b = draw(
+      '#a -> #b .선 : 실패\n.없음 #a->#b {color:blue,border:x,stroke:y} : 성공 {stroke:red,font-size:x,font-weight:x,color:x}',
+    );
+    expect(b.warnings.map((w) => w.code).sort()).toEqual(
+      [
+        'bad-connection',
+        'unknown-style',
+        'unknown-attr',
+        'unknown-attr',
+        ...Array(5).fill('bad-value'),
+      ].sort(),
+    );
+    expect(b.svg).toContain('>성공</text>');
+    expect(b.svg).not.toContain('실패');
+  });
+  it('문서 정의의 라벨과 공유 스타일을 여러 번 채운다', () => {
+    const result = renderAll(
+      'config\nstyle 선 {stroke:blue}',
+      'define 틀\n' + pair + '.선 #a->#b: "승인 $값"',
+      'use 틀\n$값=$다음',
+      'use 틀\n$값=완료',
+      'use 틀',
+    );
+    for (const [i, label] of ['$값', '$다음', '완료', '$값'].entries()) {
+      const b = result[i + 1]!;
+      expect(b.svg).toContain('>승인 ' + label + '</text>');
+      expect(b.svg).toContain('stroke="#337ab7"');
+      expect(b.warnings.map((w) => w.code)).toEqual(i === 3 ? ['missing-value'] : []);
+    }
+  });
+  it.each([pair, 'rows {gap:110}\n  box #a\n  box #b\n', 'cols\n  box #a\n  rows\n    box 위\n    box #b\n'])(
+    '크게 쓴 글은 선에서 더 멀리 둔다 (%s)',
+    (start) => {
+      const pos = (extra: string) => {
+        const b = renderAll(start + '#a->#b: 값' + extra)[0]!;
+        expect(b.warnings).toEqual([]);
+        const [, x, y] = /<text x="([^"]+)" y="([^"]+)" [^>]*>값</.exec(b.svg!)!;
+        return [Number(x), Number(y)];
+      };
+      const small = pos(''),
+        big = pos(' {font-size:28}');
+      expect(Math.hypot(big[0]! - small[0]!, big[1]! - small[1]!)).toBeGreaterThan(6);
+    },
+  );
+});
+
+describe('라벨의 높이와 연결 줄 진단', () => {
+  const diagram = (source: string) =>
+    render({
+      mode: 'embedded',
+      includeLayout: true,
+      blocks: [{ source, id: 'a', startLine: 1 }],
+    }).blocks[0]!;
+  const position = (svg: string, text: string) =>
+    Number(new RegExp('<text [^>]*y="([^"]+)"[^>]*>' + text + '</text>').exec(svg)![1]);
+
+  it.each([48, 64])('크기 %i인 라벨의 줄 전체를 자동 높이에 포함한다', (size) => {
+    const source = 'cols {gap:150}\n  box #a 요청\n  box #b 응답\n#a->#b: OK {font-size:' + size + '}';
+    const result = render({ mode: 'standalone', blocks: [{ source, id: 'a', startLine: 1 }] }).blocks[0]!;
+    expect(result.warnings).toEqual([]);
+    const y = position(result.svg!, 'OK');
+    expect(y).toBeGreaterThanOrEqual(size * 0.7 - 0.001);
+    expect(y + size * 0.7).toBeLessThanOrEqual(result.height + 0.001);
+    expect(position(result.svg!, '요청') - y).toBeGreaterThan(size * 0.7);
+    expect(diagram('ratio:16:9\n' + source).height).toBe(450);
+  });
+
+  it('제목 아래의 라벨 공간만큼 도형, 선, 가이드와 Markdown 자리를 함께 내린다', () => {
+    const start = 'title:제목\n' + pair + 'md 다음\n#a->#b: OK';
+    const small = diagram(start);
+    const big = diagram(start + ' {font-size:80}');
+    const delta = big.height - small.height;
+    expect(delta).toBeGreaterThan(0);
+    expect(position(big.svg!, 'OK') - 56).toBeGreaterThan(position(big.svg!, '제목'));
+    expect(big.slots[0]!.y - small.slots[0]!.y).toBeCloseTo(delta);
+    expect(big.layout![0]!.children[0]!.box.y - small.layout![0]!.children[0]!.box.y).toBeCloseTo(delta);
+    const lineY = (svg: string) => Number(/<line [^>]*y1="([^"]+)"/.exec(svg)![1]);
+    expect(lineY(big.svg!) - lineY(small.svg!)).toBeCloseTo(delta);
+  });
+
+  it('음수와 선택 값 오타는 도형과 같은 경고와 힌트를 남긴다', () => {
+    const b = draw('style 작게 {font-size:-20}\n#a -> #b {border:dased} : .작게 값 {font-weight:bld}');
+    expect(b.warnings.map((w) => [w.ref, w.line])).toEqual([
+      ['MDV3001', 4],
+      ['MDV2003', 5],
+      ['MDV2003', 5],
+    ]);
+    expect(b.warnings[1]!.message).toContain('dashed');
+    expect(b.warnings[2]!.message).toContain('bold');
+    expect(draw('#a -> #b : 값 {font-size:-20}').warnings).toMatchObject([{ ref: 'MDV3001', line: 4 }]);
+    expect(b.svg).toContain('font-size="1"');
+  });
+
+  it.each([' ', ':'])('반대 위치의 키는 올바른 자리를 알려 준다 (%s)', (sep) => {
+    const b = draw('#a -> #b {color' + sep + 'red} : 값 {stroke' + sep + 'red}');
+    expect(b.warnings).toHaveLength(2);
+    expect(b.warnings[0]!.message).toContain('라벨');
+    expect(b.warnings[1]!.message).toContain('도착점');
+    const good = draw('#a->#b {stroke red} : 글 {color red}');
+    expect(good.warnings[0]!.message).toContain('stroke: red');
+    expect(good.warnings[1]!.message).toContain('color: red');
+  });
+
+  it.each([
+    ['#a->#b{stroke:red} : 값', '공백'],
+    ['#a -> #b {stroke:red : 값', '}'],
+    ['#a -> #b {stroke:red} 값', '콜론'],
+  ])('연결 줄에 빠진 기호나 공백을 알려 준다 (%s)', (input, clue) => {
+    const b = draw(input);
+    expect(b.warnings).toMatchObject([{ line: 4, message: expect.stringContaining(clue) }]);
+  });
+
+  it('점으로 시작하는 라벨과 숨긴 선, 맞닿은 도형을 구별한다', () => {
+    expect(draw('#a->#b: .env').warnings).toMatchObject([{ ref: 'MDV4011' }]);
+    const b = draw('#a->#b {stroke:none}: ".env 파일" {color:none}');
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).not.toMatch(/<line |<polygon/);
+    expect(b.svg).toContain('fill="#222222">.env 파일');
+    for (const border of ['solid', 'none']) {
+      const s = pair + '#a->#b {border:' + border + '}: 완료';
+      expect(diagram(s.replace('120', '0')).svg).not.toContain('완료');
+      expect(diagram(s.replace('120', '1')).svg).toContain('완료');
+    }
+  });
+});
+it('라벨 뒤의 변수 경계도 도형과 같이 안내한다', () => {
+  const b = draw('#a -> #b : "담당 $이름님"\n---\n$이름 = 홍');
+  expect(b.warnings.find((w) => w.code === 'missing-value')?.message).toContain('${이름}님');
+});
