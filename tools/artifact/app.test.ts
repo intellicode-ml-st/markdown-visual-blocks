@@ -128,6 +128,15 @@ describe('쪽 고르기', () => {
 });
 
 describe('그리기', () => {
+  it('첫 예제 그림의 경로를 입력 칸에 남기고 출력에는 판에 든 그림을 넣는다', () => {
+    const source = 'image ../../examples/assets/fig-a.png';
+    const sample = 'data:image/png;base64,iVBORw0KGgo=';
+    vi.stubGlobal('GUIDE_SAMPLE_PNG', sample);
+    start('playground', { ...PARTS, examples: [{ label: '그림', source }] });
+    expect(input().value).toBe(source);
+    expect($(IDS.output).querySelector('img')?.getAttribute('src')).toBe(sample);
+  });
+
   it('숨긴 쪽은 그리지 않고, 보일 때 그린다', () => {
     start();
     expect($('syntax').querySelector('.mdv-view')).toBeNull();

@@ -186,7 +186,7 @@ VS Code와 Obsidian은 변환본이 있는 문서를 저장할 때 변환본을 
 ## 더 읽을 것
 
 - [사용 가이드](docs/guide/usage.md): 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
-- [문법 가이드](docs/guide/syntax.md): 종류, 속성, 표, 양식, 진단 번호
+- [문법 가이드](docs/guide/syntax.md): 한눈에 보기, 오브젝트 한 줄, 칸과 도형 크기, 속성 순서, 표와 양식
 - [예제](examples/README.md): 문서 11개. [주문 처리 예제](examples/11-authoring.md)에서 가이드, `repeat`, `@auto`를 함께 써 볼 수 있습니다.
 
 ## 라이선스

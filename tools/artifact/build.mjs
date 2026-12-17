@@ -105,7 +105,12 @@ try {
 
   mkdirSync(join(work, 'tools', 'artifact'), { recursive: true });
   for (const file of BROWSER_FILES) copyFileSync(join(here, file), join(work, 'tools', 'artifact', file));
+  // 예전 태그에는 예제 그림이 없을 수 있다. 현재 작업 트리의 그림으로 대신하지 않는다.
+  const png = join(work, 'examples', 'assets', 'fig-a.png');
+  const sample = existsSync(png) ? 'data:image/png;base64,' + readFileSync(png).toString('base64') : '';
+  const define = { GUIDE_SAMPLE_PNG: JSON.stringify(sample) };
   const page = await build({
+    define,
     entryPoints: [join(work, 'tools', 'artifact', 'page.ts')],
     absWorkingDir: work,
     bundle: true,
@@ -121,6 +126,7 @@ try {
   // 가이드 원고는 태그의 그리기 코드로 그린다
   const renderFile = join(work, '.artifact-render.mjs');
   const render = await build({
+    define,
     entryPoints: [join(work, 'tools', 'guide', 'render.ts')],
     absWorkingDir: work,
     bundle: true,

@@ -27,6 +27,9 @@ import { fenced, isDocument } from './fences.mts';
 import { startHero, type HeroCase, type HeroPlayer } from './hero.ts';
 import { ACT, IDS, PAGES, STORE_KEY, type PageName } from './ids.mts';
 
+// 예전 태그에는 가이드의 sample-image 모듈이 없어 그 모듈을 직접 가져올 수 없다.
+declare const GUIDE_SAMPLE_PNG: string;
+
 interface Example {
   label: string;
   source: string;
@@ -65,10 +68,14 @@ export function startApp(doc: Document): () => void {
 
   /** 입력을 그린 HTML. 블록 하나의 내용이면 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다(미리보기와 변환이 같이 쓴다) */
   function rendered(text: string): string {
-    if (isDocument(text)) return md.render(text);
-    return md
-      .render(asDocument(text))
-      .replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
+    const html = md.render(asDocument(text));
+    const embedded =
+      typeof GUIDE_SAMPLE_PNG !== 'undefined' && GUIDE_SAMPLE_PNG
+        ? html.replaceAll('<img src="../../examples/assets/fig-a.png"', `<img src="${GUIDE_SAMPLE_PNG}"`)
+        : html;
+    return isDocument(text)
+      ? embedded
+      : embedded.replace(/data-mdv-line="(\d+)"/g, (_, n: string) => `data-mdv-line="${Number(n) - 1}"`);
   }
 
   function draw(): void {
