@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
+import { GUIDE_EXAMPLE_FILES, examplesOf } from './examples.mts';
 import { inlineScript } from './inline-script.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -49,23 +50,6 @@ const playground = await build({
 });
 const playgroundScript = inlineScript(withNotice(playground));
 
-/** 제목을 선택 항목으로, mdv 블록을 편집할 원문으로 쓴다 */
-function examplesOf(markdown) {
-  const lines = markdown.split('\n');
-  const found = [];
-  let heading = '';
-  for (let i = 0; i < lines.length; i++) {
-    const h = /^#{2,3}\s+(.*)$/.exec(lines[i]);
-    if (h) heading = h[1];
-    if (!/^```mdv\s*$/.test(lines[i])) continue;
-    const end = lines.indexOf('```', i + 1);
-    const source = lines.slice(i + 1, end).join('\n');
-    const nth = found.filter((f) => f.heading === heading).length;
-    found.push({ heading, label: nth ? `${heading} (${nth + 1})` : heading, source });
-    i = end;
-  }
-  return found.map(({ label, source }) => ({ label, source }));
-}
 const { renderGuide } = await import(pathToFileURL(join(cache, 'render.mjs')).href + `?t=${Date.now()}`);
 
 /** 화면 모드. 그리기 전에 정해서 깜빡이지 않게 하고, 단추로 바꾼 것은 기억한다 */
@@ -114,10 +98,12 @@ ${THEME_SCRIPT}
 }
 
 {
-  const examples = [
-    ...examplesOf(readFileSync(join(out, 'syntax.md'), 'utf8')),
-    ...examplesOf(readFileSync(join(root, 'examples/11-authoring.md'), 'utf8')),
-  ];
+  // 제목을 선택 항목으로, mdv 블록을 편집할 원문으로 쓴다. 가이드 원고(docs/guide)는 결과를 쓰는 폴더에서 읽는다
+  const examples = GUIDE_EXAMPLE_FILES.flatMap((parts) => {
+    const file =
+      parts[0] === 'docs' && parts[1] === 'guide' ? join(out, ...parts.slice(2)) : join(root, ...parts);
+    return examplesOf(readFileSync(file, 'utf8'));
+  });
   const nav = PAGES.map(
     (p) => `<a class="page${p.playground ? ' on' : ''}" href="${p.file}.html">${esc(p.title)}</a>`,
   ).join('');

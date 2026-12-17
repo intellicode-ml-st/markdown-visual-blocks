@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
-import { guideExampleSources, readExampleFiles } from './examples.mts';
+import { GUIDE_EXAMPLE_FILES, guideExampleSources, readExampleFiles } from './examples.mts';
+import { mdvFences } from './fences.mts';
+import * as guide from '../guide/examples.mts';
 
 describe('판의 예제 파일 읽기', () => {
   it('번호 붙은 예제만, 열쇠는 .md 를 뺀 이름', () => {
@@ -51,5 +53,36 @@ describe('플레이그라운드 예제 목록의 원고', () => {
         labels.some((label) => label.startsWith(name)),
         name,
       ).toBe(true);
+  });
+});
+
+// #46: 저장소 가이드 빌드(tools/guide)는 main 에도 가므로 dev 전용인 이 폴더를 가져다 쓰지 못한다.
+// artifact 는 옛 판도 읽어야 해서 자기 목록과 읽기를 둔다. 그래서 두 쪽이 같은지 여기서 대조한다
+describe('저장소 가이드 빌드와 같은 예제 목록', () => {
+  const FENCE = '```';
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  /** artifact 가 플레이그라운드에 넣는 이름과, 정의 블록으로 감싸기 전의 원문 */
+  const artifactExamples = (md: string) => {
+    const sources = mdvFences(md).map((f) => f.source);
+    return examplesOf(md).map(({ label }, i) => ({ label, source: sources[i] }));
+  };
+
+  it('원고 목록이 같다', () => {
+    expect(GUIDE_EXAMPLE_FILES).toEqual(guide.GUIDE_EXAMPLE_FILES);
+  });
+
+  it.each([
+    ['닫는 울타리가 없는 원고', `## 가\n${FENCE}mdv\nbox a\n`],
+    ['닫는 줄 뒤 빈칸', `## 가\n${FENCE}mdv\nbox a\n${FENCE} \n${FENCE}mdv\nbox b\n${FENCE}\n`],
+    ['백틱 네 개 울타리', `## 글\n${FENCE}\`mdv\nmd\n  ${FENCE}mdv\n  box 가\n  ${FENCE}\n${FENCE}\`\n`],
+    ['코드 예시 안의 울타리', `## 예\n${FENCE}\`markdown\n${FENCE}mdv\nbox 안\n${FENCE}\n${FENCE}\`\n`],
+    ['같은 제목 아래 여러 블록', `## 가\n${FENCE}mdv\nbox 1\n${FENCE}\n${FENCE}mdv\nbox 2\n${FENCE}\n`],
+  ])('%s: 두 쪽이 같은 이름과 원문을 모은다', (_, md) => {
+    expect(guide.examplesOf(md)).toEqual(artifactExamples(md));
+  });
+
+  it('저장소의 원고에서도 두 쪽이 같다', () => {
+    for (const text of guideExampleSources(root))
+      expect(guide.examplesOf(text)).toEqual(artifactExamples(text));
   });
 });

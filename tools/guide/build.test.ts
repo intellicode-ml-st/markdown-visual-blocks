@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,8 +19,13 @@ function guideWith(...files: string[]): string {
   for (const file of files) copyFileSync(join(REPO, 'docs/guide', file), join(dir, file));
   return dir;
 }
+// 멈추지 않는 빌드가 시험을 붙잡지 않게 시간을 건다
 const buildGuide = (dir: string) =>
-  spawnSync(process.execPath, ['tools/guide/build.mjs', dir], { cwd: REPO, encoding: 'utf8' });
+  spawnSync(process.execPath, ['tools/guide/build.mjs', dir], {
+    cwd: REPO,
+    encoding: 'utf8',
+    timeout: 45000,
+  });
 
 describe('가이드 빌드', () => {
   it('원고가 다 있으면 세 쪽을 쓴다', () => {
@@ -43,5 +48,17 @@ describe('가이드 빌드', () => {
     expect(run.status).not.toBe(0);
     expect(run.stderr).toMatch(/usage\.md/);
     expect(readdirSync(dir)).toEqual(['syntax.md']);
+  }, 60000);
+
+  // #46: 닫는 울타리를 빠뜨린 원고에서 같은 블록을 끝없이 다시 읽었다
+  it('원고의 mdv 울타리가 닫히지 않아도 빌드가 끝나고, 문서 끝까지를 예제로 모은다', () => {
+    const dir = guideWith('usage.md');
+    writeFileSync(join(dir, 'syntax.md'), '# 문법\n\n## 끝나지 않는 예\n\n```mdv\nbox 닫지 않음\n');
+    const run = buildGuide(dir);
+    expect(run.signal, '빌드가 시간 안에 끝나지 않았다').toBeNull();
+    expect(run.status, run.stderr).toBe(0);
+    const page = readFileSync(join(dir, 'playground.html'), 'utf8');
+    const json = /<script type="application\/json" id="pg-examples">(.*?)<\/script>/s.exec(page)?.[1] ?? '[]';
+    expect(JSON.parse(json)[0]).toEqual({ label: '끝나지 않는 예', source: 'box 닫지 않음' });
   }, 60000);
 });
