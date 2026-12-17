@@ -305,8 +305,12 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     if (owned === 'width' && node.size === 'auto')
       style.autoWidth = widthsByNode.get(node) === undefined ? 'shared' : 'natural';
     else if (inherited.autoWidth) style.autoWidth = inherited.autoWidth;
+    // 높이를 직접 정한 묶음 안에서는 그 높이를 기준으로 다시 나눈다.
+    const fixedHeight =
+      request.explicitHeight ||
+      (inherited.autoHeight && def.flow && amountOf(node.attrs, 'height')?.delta === false);
     if (owned === 'height' && node.size === 'auto') style.autoHeight = 'fit';
-    else if (inherited.autoHeight) style.autoHeight = inherited.autoHeight;
+    else if (inherited.autoHeight && !fixedHeight) style.autoHeight = inherited.autoHeight;
     const req: CellRequest = { ...request };
     const make = (): PlacedNode => produce(node, def, req, style);
 
@@ -678,7 +682,9 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     });
     // 고유 폭이 없어 나눈 몫에 증감한 자동 칸도 고정 칸을 밀어내지 않는다.
     if (axis === 'width' && fixedTotal + adjustedTotal > available + EPSILON) {
-      const shared = kids.flatMap((kid, i) => (kid.size === 'auto' && deltas[i] !== undefined ? [i] : []));
+      const shared = kids.flatMap((kid, i) =>
+        (style.autoWidth || kid.size === 'auto') && deltas[i] !== undefined ? [i] : [],
+      );
       const needed = sum(shared.map((i) => fixed[i]!));
       if (needed > 0) {
         const space = Math.max(0, available - fixedTotal - (adjustedTotal - needed));
@@ -828,14 +834,23 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
     } else {
       // 높이가 정해진 자리에서만 높이를 비율로 나눌 수 있다 (syntax-spec 7절)
       let heights: (number | undefined)[];
-      // 자동 행 아래 어느 깊이에서든 세로 비율을 적은 묶음만 내용으로부터 높이를 역산한다.
       let available = innerHeight === undefined ? undefined : Math.max(0, innerHeight - gaps);
-      if (
-        available === undefined &&
-        style.autoHeight &&
-        kids.some((k) => k.size && parseSize(k.size)?.percent)
-      )
-        available = proportionalHeight(kids, defs, innerWidth, style);
+      if (style.autoHeight) {
+        const hasRatio = kids.some((kid) => kid.size && parseSize(kid.size)?.percent);
+        if (hasRatio && available === undefined) {
+          // 남는 몫을 받을 자식이 없어도 역산한 높이가 비율의 기준이다.
+          available = proportionalHeight(kids, defs, innerWidth, style);
+          contentHeight = available + gaps;
+        } else if (!hasRatio && available !== undefined) {
+          // 증감 뒤에도 내용이 들어가면 원래 높이를 유지한다. 다시 균등 분할하면 긴 쪽이 잘린다.
+          const needed = kids.map(
+            (kid, i) =>
+              (kid.size ? parseSize(kid.size)?.value : undefined) ??
+              naturalSize(kid, defs[i]!, 'height', innerWidth, style)!,
+          );
+          if (sum(needed) <= available + EPSILON) available = undefined;
+        }
+      }
       if (available !== undefined) {
         heights = divide(kids, defs, available, 'height', line, style, innerWidth);
       } else {
@@ -876,7 +891,7 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
         y += cellHeight + gap;
         children.push(item);
       });
-      contentHeight = y - gap - pad.top;
+      contentHeight = Math.max(contentHeight, y - gap - pad.top);
       if (
         style.autoHeight === 'natural' &&
         innerHeight !== undefined &&

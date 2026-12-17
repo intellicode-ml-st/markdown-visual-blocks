@@ -594,3 +594,97 @@ it('고정 높이 Markdown도 한 줄이 들어갈 때부터 그린다', () => {
   expect(b.svg).not.toMatch(/첫째|둘째/);
   expect(b.svg).toContain('셋째');
 });
+
+describe.each(['embedded', 'standalone'] as const)('자동 영역 안의 증감 (%s)', (mode) => {
+  const show = (source: string) =>
+    render({ mode, blocks: [sourceBlock(source)], includeLayout: true }).blocks[0]!;
+  const screen = (rows: string, last = 50) =>
+    show(`ratio: 16:9\nrows {gap: 0}\n  ${rows}\n  box 끝 @${last}`);
+
+  it.each(['@auto', '@50'])('남는 높이를 쓸 칸이 없어도 40퍼센트의 기준을 유지한다 (%s)', (size) => {
+    for (const delta of [0, 20]) {
+      const b = screen(`rows @auto {height: +${delta}}
+    box 가나다라마바사 @40% {width: 60, height: +20}
+    box B ${size}`);
+      const row = b.layout![0]!.children[0]!;
+      expect(row.frame.height).toBeCloseTo(306 + delta);
+      expect(row.children[0]!.box.height).toBeCloseTo(row.frame.height * 0.4);
+      expect(b.svg).not.toContain('…');
+      expect(b.warnings).toEqual([]);
+    }
+  });
+
+  it('비율에 필요한 빈 공간과 여백을 포함해 높이를 구한 뒤 가용 높이까지만 줄인다', () => {
+    const b = screen(
+      `rows @auto {padding: 5, gap: 8}
+    box 가나다라마바사 @40% {width: 60, height: +20}
+    box B @auto`,
+      100,
+    );
+    const row = b.layout![0]!.children[0]!;
+    expect(row.frame.height).toBeCloseTo(318);
+    expect(row.children[0]!.box.height).toBeCloseTo(120);
+    expect(b.warnings.map((w) => w.code)).toEqual(['auto-shrunk']);
+  });
+
+  it.each(['box B', 'md 본문'])('비율이 없으면 높이를 늘려도 각 행의 내용 높이를 보존한다 (%s)', (next) => {
+    const rows = (attr: string) =>
+      `rows @auto {${next === 'box B' ? 'arrange: split, ' : ''}gap: 0${attr}}
+    box 가나다라마바사 {width: 60}
+    ${next}`;
+    const original = screen(rows(''));
+    const children = original.layout![0]!.children[0]!.children;
+    expect(children[0]!.box.height).toBeCloseTo(102.4);
+    for (const delta of [0, 20]) {
+      const b = screen(rows(`, height: +${delta}`));
+      const row = b.layout![0]!.children[0]!;
+      expect(row.box.height).toBeCloseTo(original.layout![0]!.children[0]!.box.height + delta);
+      expect(row.children).toEqual(children);
+      expect(b.svg).not.toContain('…');
+      if (!delta) expect(b.svg).toBe(original.svg);
+    }
+  });
+
+  it.each(['rows @200', 'rows {height: 200}'])(
+    '안쪽 %s의 증감은 고정 높이에서 나눈 몫을 기준으로 한다',
+    (inner) => {
+      for (const delta of ['-20', '+20']) {
+        const rows = (outer: string) => `rows ${outer}
+    ${inner}
+      cols {height: ${delta}}
+        box 가나다라 {width: 60}
+      box 아래`;
+        const b = screen(rows('@auto'));
+        const fixed = screen(rows('@200'));
+        const group = b.layout![0]!.children[0]!.children[0]!;
+        expect(group.children.map((c) => c.frame.height)).toEqual([100 + Number(delta), 100 - Number(delta)]);
+        expect(b.svg).toBe(fixed.svg);
+        expect(b.svg).not.toContain('…');
+      }
+    },
+  );
+
+  it.each(['md 본문', 'image a.png'])('자동 폭을 물려받은 %s의 증가가 옆의 고정 칸을 밀지 않는다', (body) => {
+    const b = show(`cols {gap: 0}
+  cols @auto
+    ${body} {width: +100}
+    box 옆 @50
+  box 끝 @50`);
+    const [group, end] = b.layout![0]!.children;
+    const [first, next] = group!.children;
+    expect(first!.frame.width).toBe(668);
+    expect(next!.frame.x + next!.frame.width).toBe(end!.frame.x);
+    expect(b.warnings.filter((w) => w.code === 'auto-shrunk').map((w) => w.line)).toEqual([2]);
+  });
+});
+
+it('고정 Markdown 행의 한 줄 기준은 삽입용 슬롯 크기를 바꾸지 않는다', () => {
+  const source = 'ratio: 16:9\nrows {gap: 0}\n  md 첫째 @10\n  md 둘째 @19.6';
+  expect(draw(source).slots.map((s) => [s.height, s.clip])).toEqual([
+    [10, true],
+    [19.6, true],
+  ]);
+  const b = render({ mode: 'standalone', blocks: [sourceBlock(source)] }).blocks[0]!;
+  expect(b.svg).not.toContain('첫째');
+  expect(b.svg).toContain('둘째');
+});
