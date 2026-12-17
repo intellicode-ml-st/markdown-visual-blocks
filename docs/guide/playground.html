@@ -379,6 +379,10 @@ body.pg {
   color: var(--fg);
   text-decoration: none;
 }
+/* 위 규칙이 .pages a.on 과 우선순위가 같고 뒤에 있어, 현재 탭의 글자색을 다시 정한다 */
+.pg-bar .pages a.on {
+  color: var(--on-warm);
+}
 .pg-bar select,
 .pg-bar button {
   font: 500 12.5px/1.4 var(--mono);
