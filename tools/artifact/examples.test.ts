@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { examplesOf } from './compose.mts';
+import { withDefinitions } from './definitions.mts';
 import { GUIDE_EXAMPLE_FILES, guideExampleSources, readExampleFiles } from './examples.mts';
 import { mdvFences } from './fences.mts';
 import * as guide from '../guide/examples.mts';
@@ -61,10 +62,13 @@ describe('플레이그라운드 예제 목록의 원고', () => {
 describe('저장소 가이드 빌드와 같은 예제 목록', () => {
   const FENCE = '```';
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  /** artifact 가 플레이그라운드에 넣는 이름과, 정의 블록으로 감싸기 전의 원문 */
+  /**
+   * artifact 가 플레이그라운드에 넣는 이름과 원문. 저장소 빌드는 다른 블록의 정의를 덧붙이지 않으므로, 그 덧붙이기만
+   * 뺀(같은 문서의 블록을 넘기지 않은) withDefinitions 의 결과와 비교한다. 문서로 읽힐 원문을 감싸는 것은 비교에 든다
+   */
   const artifactExamples = (md: string) => {
     const sources = mdvFences(md).map((f) => f.source);
-    return examplesOf(md).map(({ label }, i) => ({ label, source: sources[i] }));
+    return examplesOf(md).map(({ label }, i) => ({ label, source: withDefinitions(sources[i] ?? '', []) }));
   };
 
   it('원고 목록이 같다', () => {

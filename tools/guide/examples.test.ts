@@ -27,10 +27,18 @@ describe('플레이그라운드 예제 모으기 (가이드를 그리는 markdow
     ]);
   });
 
-  it('백틱 네 개로 연 mdv 블록(md 본문에 울타리를 적은 예)도 모은다', () => {
+  // PR #51 리뷰 1: 벗긴 원문을 그대로 열면 플레이그라운드가 안쪽 울타리를 보고 문서로 읽어 바깥 블록을 잃었다
+  it('백틱 네 개로 연 mdv 블록(md 본문에 울타리를 적은 예)도 모으고, 안쪽보다 긴 울타리로 감싸 블록 하나로 연다', () => {
     const body = `md\n  ${FENCE}mdv\n  box 가\n  ${FENCE}\n  끝`;
     expect(examplesOf(`## 글\n${FENCE}\`mdv\n${body}\n${FENCE}\`\n`)).toEqual([
-      { label: '글', source: body },
+      { label: '글', source: `${FENCE}\`mdv\n${body}\n${FENCE}\`\n` },
+    ]);
+  });
+
+  it('원문에 백틱이 더 긴 줄이 있으면 그보다 긴 울타리로 감싼다', () => {
+    const body = `md\n  ${FENCE}\`\`mdv\n  box 가\n  ${FENCE}\`\``;
+    expect(examplesOf(`## 글\n${FENCE}\`\`\`mdv\n${body}\n${FENCE}\`\`\`\n`)).toEqual([
+      { label: '글', source: `${FENCE}\`\`\`mdv\n${body}\n${FENCE}\`\`\`\n` },
     ]);
   });
 
