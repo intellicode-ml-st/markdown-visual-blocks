@@ -158,7 +158,7 @@ export const MESSAGES = {
     `"${arg}"의 계산 결과가 0 미만임. ${arg.startsWith('font-size:') ? 1 : 0}을 적용함.`,
   'bad-ratio': (arg: string) => `ratio 형식 오류: "${arg}". "16:9" 형식이어야 함.`,
   'height-ratio-without-ratio': () =>
-    '나눌 높이가 없어 내용 높이를 적용함. 블록에 ratio 또는 부모 영역에 height를 지정하세요.',
+    '나눌 높이가 없어 내용 높이를 적용함. 블록에 ratio 또는 부모 영역에 height를 지정해야 함.',
   'ratio-broken': () => '내용이 화면보다 커서 ratio 를 유지하지 못함.',
   'auto-shrunk': (axis: string) =>
     axis === 'width'
@@ -193,12 +193,15 @@ export const MESSAGES = {
     const quoted = /^"(?:[^"\\]|\\.)*"/.exec(arg)?.[0];
     if (quoted && quoted.length < arg.length) {
       return /[@{]/.test(arg[quoted.length]!)
-        ? '닫는 큰따옴표와 크기 또는 속성 사이에 공백을 넣으세요.'
-        : '닫는 큰따옴표 뒤에 글자가 남았습니다. 내용 전체를 큰따옴표 안에 넣으세요.';
+        ? '닫는 큰따옴표와 크기 또는 속성 사이에 공백이 필요함.'
+        : '닫는 큰따옴표 뒤에 글자가 남음. 내용 전체를 큰따옴표 안에 넣어야 함.';
     }
-    const start = Math.max(0, arg.search(/["$]/) - 24);
-    const excerpt = (start ? '…' : '') + arg.slice(start, start + 64) + (arg.length > start + 64 ? '…' : '');
-    return `‘${excerpt}’처럼 기호나 변수가 섞인 글 전체를 큰따옴표로 감싸세요. 예) "안녕 $이름"`;
+    // UTF-16 대리 쌍의 한가운데에 걸린 경계는 한 칸 앞으로 옮긴다.
+    const boundary = (at: number) => (/[\uDC00-\uDFFF]/.test(arg.charAt(at)) ? at - 1 : at);
+    const start = boundary(Math.max(0, arg.search(/["$]/) - 24));
+    const end = boundary(start + 64);
+    const excerpt = (start ? '…' : '') + arg.slice(start, end) + (arg.length > end ? '…' : '');
+    return `‘${excerpt}’처럼 기호나 변수가 섞인 글 전체를 큰따옴표로 감싸야 함. 예) "안녕 $이름"`;
   },
   'bad-escape': () => '알 수 없는 이스케이프입니다. \\" 또는 \\$ 또는 \\\\를 쓰세요.',
   'bad-variable': () => '변수 이름은 문자나 밑줄로 시작합니다. 달러 기호는 \\$로 적으세요.',

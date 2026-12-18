@@ -5,10 +5,12 @@
  */
 import {
   ASSIGNMENT,
+  assignmentFence,
+  ATTRIBUTE,
   CONNECTION,
   STYLE_USE,
   STYLE_DEFINITION,
-  localStyleNames,
+  blockContext,
   objectPrefix,
   leadingStyles,
   inspectBlock,
@@ -42,7 +44,6 @@ import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
-const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
@@ -159,13 +160,9 @@ export function parse(
       return i;
     }
     const value = match[2]!;
-    let opener = i;
-    if (!value) {
-      opener++;
-      while (lines[opener]?.text === '') opener++;
-    }
+    const opener = assignmentFence(lines, i, value);
     const entry: SourceValue = { value, line: l.line };
-    if (lines[opener]?.text === TEXT_FENCE || value === TEXT_FENCE) {
+    if (opener >= 0) {
       const fenced = collectFenced(opener);
       if (fenced.end < 0) {
         warn('unclosed-text', lines[opener]!.line, '', 'fatal');
@@ -308,7 +305,7 @@ export function parse(
   // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
   const hasStyleKind = registry.get('style') !== undefined;
   const styles = new Map<string, Record<string, SourceValue>>(Object.entries(shared));
-  const styleNames = hasStyleKind ? new Set<string>() : localStyleNames(lines.slice(start), registry);
+  const styleNames = hasStyleKind ? new Set<string>() : blockContext(lines.slice(start), registry).styles;
   for (const name of styles.keys()) styleNames.add(name);
   const localStyles = new Set<string>();
   const applied = new Map<AstNode, string[]>();

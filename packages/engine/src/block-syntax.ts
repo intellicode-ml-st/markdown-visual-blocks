@@ -3,6 +3,7 @@ import type { BlockRole } from './model';
 
 export const VARIABLE_NAME = /[\p{L}_][\p{L}\p{N}_]*/u;
 export const ASSIGNMENT = new RegExp('^\\$(' + VARIABLE_NAME.source + ')\\s*=\\s*(.*)$', 'u');
+export const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 export const TEXT_FENCE = '"""';
 
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
@@ -13,6 +14,15 @@ interface SourceLine {
 }
 
 export const isNoise = (l: SourceLine): boolean => l.text === '' || l.text.startsWith('//');
+
+/** 값의 여는 울타리는 등호 옆이나 빈 줄을 건너뛴 다음 줄에 올 수 있다. */
+export function assignmentFence(lines: readonly SourceLine[], index: number, value: string): number {
+  if (value === TEXT_FENCE) return index;
+  if (value) return -1;
+  let next = index + 1;
+  while (lines[next]?.text === '') next++;
+  return lines[next]?.text === TEXT_FENCE ? next : -1;
+}
 
 /** 조각은 쓰는 줄보다 뒤에 정의할 수 있어 해석과 완성 모두 블록 전체에서 먼저 찾는다. */
 export function inspectBlock(lines: SourceLine[], registry: KindRegistry, fragment = false) {
@@ -67,34 +77,54 @@ export function leadingStyles(source: string) {
 
 export const STYLE_DEFINITION = /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/;
 
-/** 뒤에서 정의한 이름도 허용한다. 할당 영역의 style 모양 글자는 제외한다. */
-export function localStyleNames(lines: readonly SourceLine[], registry: KindRegistry): Set<string> {
-  const names = new Set<string>();
+/** 해석과 완성에서 같은 줄을 건너뛴다. 커서 뒤에 정의된 스타일도 찾는다. */
+export function blockContext(lines: readonly SourceLine[], registry: KindRegistry, index = -1) {
+  const styles = new Set<string>();
+  const parents: { indent: number; head: string; skip: boolean }[] = [];
+  let cursor: { parent?: string } | undefined;
   let fenced = false;
-  let bodyIndent: number | undefined;
-  for (const line of lines) {
-    if (isNoise(line)) continue;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const { text, indent } = line;
     if (fenced) {
-      if (line.text === TEXT_FENCE) fenced = false;
+      if (text === TEXT_FENCE) fenced = false;
       continue;
     }
-    // Markdown·표 본문에 적힌 따옴표는 바깥 줄에 영향을 주지 않는다.
-    if (bodyIndent !== undefined && line.indent > bodyIndent) continue;
-    bodyIndent = undefined;
-    if (
-      line.text === TEXT_FENCE ||
-      (line.indent && line.text.endsWith(TEXT_FENCE) && ASSIGNMENT.exec(line.text)?.[2] === TEXT_FENCE)
-    ) {
+    if (i !== index && isNoise(line)) continue;
+    while (parents.length && parents.at(-1)!.indent >= indent) parents.pop();
+    const parent = parents.at(-1);
+    // 본문, 반복 자료와 해석이 무시한 하위 줄에서는 따옴표가 울타리를 열지 않는다.
+    if (parent?.skip) continue;
+    if (parent?.head === 'use') {
+      // 값 줄은 들여쓰기가 달라도 다음 값의 부모가 되지 않는다.
+      const value = ASSIGNMENT.exec(text)?.[2];
+      const opener = value === undefined ? -1 : assignmentFence(lines, i, value);
+      if (opener >= 0) {
+        fenced = true;
+        i = opener;
+      }
+      continue;
+    }
+    if (!indent && text === '---') break;
+    if (i === index) cursor = { parent: parent?.head };
+    if (isNoise(line) || parent?.head === 'style') continue;
+    if (text === TEXT_FENCE) {
       fenced = true;
       continue;
     }
-    if (registry.get(line.text.split(/\s+/, 1)[0]!)?.children === 'body') bodyIndent = line.indent;
-    if (line.indent) continue;
-    if (line.text === '---') break;
-    const name = STYLE_DEFINITION.exec(line.text)?.[1];
-    if (name) names.add(name);
+    const head = text.split(/\s+/, 1)[0]!;
+    const kind = registry.get(head);
+    if (!kind && !indent && head === 'style') {
+      const name = STYLE_DEFINITION.exec(text)?.[1];
+      if (name) styles.add(name);
+    }
+    if (!kind && ATTRIBUTE.test(text)) continue;
+    const skip = kind
+      ? kind.children === 'body' || (!!parent && registry.get(parent.head)?.children === 'none')
+      : head !== 'use' && head !== 'define' && head !== 'style';
+    parents.push({ indent, head, skip });
   }
-  return names;
+  return { styles, cursor };
 }
 
 /** #이름 하나와 실제로 정의한 스타일까지만 건너뛴다. 모르는 .이름부터는 일반 글자다. */

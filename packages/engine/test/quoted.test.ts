@@ -209,3 +209,47 @@ it('닫힌 인용 뒤에 글자가 남으면 그 위치를 알리고 긴 내용�
   expect(warnings[1]!.message.length).toBeLessThan(160);
   expect(warnings[1]!.message).toContain('$name');
 });
+
+it.each([
+  ['bogus\n  """', 1],
+  ['box A\n  $x = """', 2],
+  ['rows\n  bogus\n    """', 2],
+] as const)('무시한 줄의 따옴표가 이후 스타일을 가리지 않는다 (%s)', (bad, line) => {
+  const b = draw(bad + '\nstyle done {fill:red}\nbox .done OK');
+  expect(b.warnings).toMatchObject([{ ref: 'MDV1001', line }]);
+  expect(b.svg).toContain('fill="#d9534f"');
+  expect(b.svg).toContain('>OK</text>');
+});
+
+it.each([
+  ['😀' + '나'.repeat(23) + '$value', '$value'],
+  ['$x' + '나'.repeat(61) + '😀', '$x'],
+  ['😀'.repeat(30) + ' $name', '$name'],
+])('MDV1012의 발췌 양 끝에서 이모지를 자르지 않는다 (%s)', (value, variable) => {
+  const { warnings } = draw('box ' + value);
+  expect(warnings).toMatchObject([{ ref: 'MDV1012' }]);
+  const message = warnings[0]!.message;
+  expect(message).not.toMatch(/[\uD800-\uDFFF\uFFFD]/u);
+  expect(message).toContain(variable);
+});
+
+it('MDV1012는 큰따옴표 오류와 고치는 방법을 명세의 종결형으로 안내한다', () => {
+  const { warnings } = draw('box "가" 나\nbox "가"@auto\nbox 가 $name');
+  expect(warnings.map((w) => w.message)).toEqual([
+    expect.stringMatching(/뒤에 글자가 남음\..*함\.$/),
+    expect.stringMatching(/공백.*함\.$/),
+    expect.stringMatching(/큰따옴표.*함\./),
+  ]);
+});
+
+it('use 줄의 스타일 오타는 새 경고를 내지 않고 고친 이름만 조각에 적용한다', () => {
+  const source = 'define 카드\n  box 가\nstyle done {fill:red}\ncols\n  use 카드 #a .don';
+  const before = draw(source);
+  expect(before.warnings).toEqual([]);
+  expect(before.svg).toContain('>가</text>');
+  expect(before.svg).not.toContain('.don');
+  expect(before.svg).not.toContain('fill="#d9534f"');
+  const after = draw(source + 'e');
+  expect(after.warnings).toEqual([]);
+  expect(after.svg).toContain('fill="#d9534f"');
+});

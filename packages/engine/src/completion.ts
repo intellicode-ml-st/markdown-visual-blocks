@@ -1,13 +1,11 @@
 import {
-  ASSIGNMENT,
+  blockContext,
   CONNECTION,
   leadingStyles,
   inspectBlock,
   isNoise,
-  TEXT_FENCE,
   STYLE_USE,
   STYLE_DEFINITION,
-  localStyleNames,
   objectPrefix,
 } from './block-syntax';
 import { scanLine } from './display-text';
@@ -74,12 +72,12 @@ function styleCorrection(line: string, caret: number, styles: ReadonlySet<string
       insert: '.' + match,
       kind: 'value',
       replace: '.' + name,
-      example: `‘.${name}’ 스타일이 없어 글자로 보입니다. 선택하면 ‘.${match}’ 스타일을 적용합니다.`,
+      example: `‘.${name}’ 스타일이 정의되지 않았습니다. 선택하면 ‘.${match}’ 스타일을 적용합니다.`,
     },
   ];
 }
 
-/** 블록 전체로 조각을 찾고 커서 앞까지 읽어 글자와 값 영역을 건너뛴다. */
+/** 블록 전체에서 조각과 스타일을 찾고 글자와 값 영역에서는 완성을 멈춘다. */
 export function completeSyntax(
   source: string[],
   index: number,
@@ -97,49 +95,23 @@ export function completeSyntax(
   const { start, role, parts } = inspectBlock(lines, registry);
   const hasFirst = start >= 0 && start < index;
   if (hasFirst && (role === 'use' || lines[start]!.text === '/help')) return [];
-  const parents: { indent: number; head: string }[] = [];
-  let fenced = false;
-  for (let i = 0; i < index; i++) {
-    const line = lines[i]!;
-    if (isNoise(line)) continue;
-    const { text, indent } = line;
-    if (fenced) {
-      if (text === TEXT_FENCE) fenced = false;
-      continue;
-    }
-    // 본문에 있는 따옴표는 다음 오브젝트의 완성 여부에 영향을 주지 않는다.
-    while (parents.length && parents.at(-1)!.indent >= indent) parents.pop();
-    const last = parents.at(-1);
-    if (last && registry.get(last.head)?.children === 'body') continue;
-    if (
-      text === TEXT_FENCE ||
-      (last?.head === 'use' && text.endsWith(TEXT_FENCE) && ASSIGNMENT.exec(text)?.[2] === TEXT_FENCE)
-    ) {
-      fenced = true;
-      continue;
-    }
-    if (!indent && text === '---') return [];
-    // use 아래의 줄은 들여쓰기가 달라도 모두 값이다. 다음 줄의 부모가 되지 않는다.
-    if (last?.head === 'use' || last?.head === 'repeat') continue;
-    parents.push({ indent, head: text.split(/\s+/, 1)[0]! });
-  }
-  if (fenced) return [];
-  const indent = prefix.length - prefix.trimStart().length;
-  const scope = parents.filter((p) => p.indent < indent);
-  if (scope.some((p) => registry.get(p.head)?.children === 'body' || p.head === 'use' || p.head === 'repeat'))
-    return [];
-  const parent = scope.at(-1)?.head;
+  const { styles, cursor } = blockContext(lines, registry, index);
+  if (!cursor) return [];
+  const { parent } = cursor;
+  const indent = current.indent;
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
   const kind = line.split(/\s+/, 1)[0]!;
   const object = registry.get(kind);
   const body = line.slice(kind.length);
-  const styles = new Set<string>();
-  if (object && !object.slot && object.children !== 'body' && role !== 'config' && body.includes('.')) {
-    for (const name of localStyleNames(lines, registry)) styles.add(name);
+  // 조각은 이름을 먼저 읽는다. 문서 전체를 쓰는 use 블록에는 스타일 자리가 없다.
+  const part = !object && (kind === 'use' || kind === 'repeat') && role !== 'use';
+  const canStyle = part || (object && !object.slot && object.children !== 'body');
+  if (canStyle && role !== 'config' && body.includes('.')) {
     for (const name of sharedStyles(blocks)) styles.add(name);
     const full = current.text.slice(kind.length);
-    const correction = styleCorrection(full, body.length, styles);
+    const target = part ? (/^\s+\S+/.exec(full)?.[0].length ?? full.length) : 0;
+    const correction = styleCorrection(full.slice(target), body.length - target, styles);
     if (correction) return correction;
   }
   const scanned = object ? scanLine(body, object, styles) : scanLine(line);

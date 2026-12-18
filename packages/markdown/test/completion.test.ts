@@ -159,7 +159,7 @@ describe('오브젝트 앞의 스타일 오타', () => {
       start: 8,
       end: 8 + word.length,
       query: word,
-      items: [{ label: '.done', insert: '.done', example: expect.stringContaining('글자') }],
+      items: [{ label: '.done', insert: '.done', example: expect.stringContaining('정의') }],
     });
     expect(diagnose(doc.replace('¦', ''))).toEqual([]);
   });
@@ -232,4 +232,54 @@ it('여러 줄 글자 속의 선언과 불완전한 정의는 스타일 후보�
   expect(at('text\n  """\nstyle done\n  """\nbox .don¦', true)).toBeUndefined();
   expect(at('style done {fill:red\nbox .don¦', true)).toBeUndefined();
   expect(at('style done\nbox .don¦\n' + 'style other\n'.repeat(2), true)?.items[0]?.label).toBe('.done');
+});
+
+describe('스타일 제안을 적용할 수 있는 위치', () => {
+  const card = 'define 카드\n  box 가\nstyle done {fill:red}\ncols\n  ';
+  it.each(['rows', 'cols', 'use 카드', 'use 카드 #a', 'repeat 카드'])(
+    '%s의 후보는 글자가 표시된다고 단정하지 않고 스타일 이름만 바꾼다',
+    (head) => {
+      const line = head + ' .do¦n @auto';
+      const result = at(card + line, true);
+      const start = 2 + head.length + 1;
+      expect(result).toMatchObject({
+        start,
+        end: start + 4,
+        items: [{ insert: '.done', example: expect.stringContaining('‘.done’ 스타일을 적용') }],
+      });
+      expect(result!.items[0]!.example).not.toContain('글자로 보입니다');
+    },
+  );
+
+  it('조각 이름과 값, 반복 자료, 문서 사용 블록은 스타일 자리가 아니다', () => {
+    for (const line of ['use .don¦', 'repeat .don¦', 'use 카드\n    $값=.don¦', 'repeat 카드\n    | .don¦ |'])
+      expect(at(card + line, true)).toBeUndefined();
+    expect(at('~~~mdv\nconfig\nstyle done\n~~~\n~~~mdv\nuse 카드 .don¦\n~~~')).toBeUndefined();
+  });
+
+  it.each(['bogus\n  """', 'box A\n  $x = """'])('무시한 줄 %s 뒤에서 스타일 완성을 계속한다', (bad) => {
+    expect(at(bad + '\nstyle done\nbox .don¦', true)?.items).toMatchObject([{ insert: '.done' }]);
+  });
+
+  it.each(['$값 = """', '$값 =\n    """'])('조각의 여러 줄 값 %s 안의 선언은 적용하지 않는다', (open) => {
+    const source = 'cols\n  use 카드\n    ' + open + '\nstyle done\n    """\nbox .don¦';
+    expect(at(source, true)).toBeUndefined();
+    expect(at(source + '\nstyle done', true)?.items).toMatchObject([{ insert: '.done' }]);
+  });
+
+  it('짧은 이름은 제안만 하며 점 표기를 인용하면 제안하지 않는다', () => {
+    expect(at('style 완료\ntext .완성¦', true)?.items).toMatchObject([{ insert: '.완료' }]);
+    expect(at('style 완료\ntext ".완성¦"', true)).toBeUndefined();
+  });
+});
+
+it.each(['cols\n  use 카드\n    """', 'text\n  box\n    """'])(
+  '해석에서 무시하는 %s 아래 따옴표 뒤에는 스타일을 찾는다',
+  (bad) => {
+    expect(at(bad + '\nstyle done\nbox .don¦', true)?.items).toMatchObject([{ insert: '.done' }]);
+  },
+);
+
+it('속성 아래에 들여쓴 여러 줄 글자에서도 스타일을 가져오지 않는다', () => {
+  expect(at('text\n  color:red\n    """\nstyle done\n    """\nbox .don¦', true)).toBeUndefined();
 });

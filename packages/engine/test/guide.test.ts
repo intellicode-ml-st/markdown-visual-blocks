@@ -169,7 +169,9 @@ describe('가이드의 진단과 칸 크기, 속성 우선순위', () => {
     expect(block.warnings).toEqual([]);
     expect(block.layout![0]!.children.map((n) => n.frame.height)).toEqual([120, 180]);
     const missing = last(source!.replace('height:300, ', ''));
-    expect(missing.warnings).toMatchObject([{ ref: 'MDV3002', message: expect.stringContaining('height') }]);
+    expect(missing.warnings).toMatchObject([
+      { ref: 'MDV3002', message: expect.stringMatching(/ratio.*height.*함\.$/) },
+    ]);
   });
 
   it('고정 높이에서 도형이 칸보다 크면 남은 행에 따라 넘침이 달라진다', () => {
