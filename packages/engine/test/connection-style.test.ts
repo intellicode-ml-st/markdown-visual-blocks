@@ -191,4 +191,27 @@ it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜�
   // 선 뒤에 스타일을 쓴 줄과 선 속성 뒤 라벨은 지금 안내를 지킨다
   expect(message('#a -> #b .선 : 실패')).toContain('선 스타일은 출발점 앞에');
   expect(message('#a -> #b {color:red} 값')).toContain('선 속성 뒤에 라벨을 쓸 때는 콜론');
+  // PR #55 리뷰: 도착점 뒤가 화살표나 #이름이면 라벨이 아니다. 안내대로 콜론을 넣으면 "-> #c"가 라벨로 그려진다
+  for (const line of ['#a -> #b -> #c', '#a -> #b #c', '#a->#b--#c']) {
+    expect(message(line), line).toContain('#이름을 쓰세요');
+    expect(message(line), line).not.toContain('라벨 앞에 콜론');
+  }
+  // 도착점 뒤의 스타일 다음에 글자가 오면 라벨 스타일이다. 콜론은 스타일 앞에 넣는다
+  for (const line of ['#a -> #b .강조 실패', '#a -> #b .강조 .굵게 실패']) {
+    expect(message('style 강조 {color:red}\nstyle 굵게 {font-weight:bold}\n' + line), line).toContain(
+      '라벨 앞에 콜론(:)',
+    );
+  }
+});
+it('맞닿은 상자 사이의 선과 화살촉은 상자 글자와 상관없이 그리지 않는다', () => {
+  // PR #55 리뷰: 라벨만 길이 기준(MIN_LENGTH)으로 빼고, 선은 길이가 정확히 0일 때만 뺐다
+  for (const [a, b] of [
+    ['a', 'b'],
+    ['요청', '응답'],
+  ]) {
+    for (const kind of ['->', '<->', '--']) {
+      const svg = renderAll(`cols {gap:0}\n  box #a ${a}\n  box #b ${b}\n#a ${kind} #b : OK`)[0]!.svg!;
+      expect(svg, `${a}/${b} ${kind}`).not.toMatch(/<line |<polygon/);
+    }
+  }
 });

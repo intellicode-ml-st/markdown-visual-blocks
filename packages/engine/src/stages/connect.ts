@@ -13,7 +13,7 @@ import { makeWarning, pushUnique } from '../warn';
 
 /** 연결선과 라벨 사이의 거리 */
 const LABEL_OFFSET = 10;
-/** 이보다 짧은 선은 길이 0으로 본다. 맞닿은 끝점의 거리가 계산 오차로 0이 아니게 나와도 라벨을 생략한다 */
+/** 이보다 짧은 선은 길이 0으로 본다. 맞닿은 끝점의 거리가 계산 오차로 0이 아니게 나와도 선과 라벨을 그리지 않는다 */
 const MIN_LENGTH = 1e-6;
 const BASE_FONT = DEFAULTS.fontSize + DEFAULTS.labelFontDelta;
 
@@ -87,8 +87,15 @@ export function connect(
     const ink = colorOf(attrs, 'color');
     const bold = choice(attrs, 'font-weight', WEIGHTS) === 'bold';
     const fontSize = Math.max(1, applied(attrs, 'font-size', BASE_FONT));
-    const line: ConnectorLine = { from: start, to: end, kind: conn.kind, stroke, border };
     const length = Math.hypot(end.x - start.x, end.y - start.y);
+    // 짧은 선은 끝점을 시작점에 맞춘다. 그리기 단계는 길이가 0인 선을 건너뛴다
+    const line: ConnectorLine = {
+      from: start,
+      to: length > MIN_LENGTH ? end : start,
+      kind: conn.kind,
+      stroke,
+      border,
+    };
     if (conn.label && length > MIN_LENGTH) {
       // 라벨은 선의 가운데에서 선과 직각으로 조금 띄운다. 위쪽을 고른다
       let nx = -(end.y - start.y) / length;
