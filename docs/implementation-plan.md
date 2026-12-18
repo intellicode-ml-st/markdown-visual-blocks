@@ -110,7 +110,7 @@ cols
 
 ### 인터페이스
 
-아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다. 그 뒤에 더해진 것(`RenderInput.includeLayout`, `BlockResult.layout`과 `LayoutNode`, `completeSyntax`, 종류 정의의 `attributeExamples`)은 2026-12-18에 넣었다.
+아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `completion.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다. 그 뒤에 더해진 것(`RenderInput.includeLayout`, `BlockResult.layout`과 `LayoutNode`, `completeSyntax`, 종류 정의의 `attributeExamples`)은 2026-12-18에 넣었다.
 
 **측정기 인터페이스** (엔진 → 바깥)
 
@@ -139,8 +139,16 @@ export function findSlots(blocks: SourceBlock[]): SlotSource[];
 /** 블록 하나의 역할과 참조 여부. 해석 단계만 돈다. 화면 공통부의 결과 재사용과 Obsidian 어댑터가 원문을 따로 읽어 짐작하지 않고 이것을 쓴다 */
 export function describeBlock(source: string): BlockTraits;
 
+export interface BlockTraits {
+  role: 'draw' | 'define' | 'use' | 'config' | 'help';
+  shared: boolean;                         // 문서의 다른 블록이 기대는 블록인가 (문서의 정의, 문서 설정)
+  refers: boolean;                         // 문서의 정의 블록과 한 묶음으로 봐야 하는가
+}
+
 /** 편집기의 자동 완성. 블록의 줄들과 커서 위치로 종류·속성·값 후보를 낸다. 해석의 규칙만 쓰고 그리지 않는다.
- *  index는 커서가 있는 줄, prefix와 suffix는 커서 앞뒤의 글자. single은 단독 .mdv 파일(파일 전체가 블록 하나) */
+ *  index는 블록 안에서 0부터 센 커서의 줄, prefix는 그 줄의 처음부터 커서까지,
+ *  suffix는 커서 뒤에서 바꿀 낱말(영문자와 -)이 끝난 다음부터의 글자. 예) `box {fi¦ll: navy}`(¦는 커서)면 prefix는 `box {fi`, suffix는 `: navy}`.
+ *  single은 단독 .mdv 파일(파일 전체가 블록 하나) */
 export function completeSyntax(source: string[], index: number, prefix: string, suffix: string, single: boolean): SyntaxItem[];
 
 export interface SyntaxItem {
@@ -148,12 +156,6 @@ export interface SyntaxItem {
   insert: string;                   // 넣을 글자
   example: string;                  // 후보 옆에 보이는 예시
   kind: 'keyword' | 'attribute' | 'value';
-}
-
-export interface BlockTraits {
-  role: 'draw' | 'define' | 'use' | 'config' | 'help';
-  shared: boolean;                         // 문서의 다른 블록이 기대는 블록인가 (문서의 정의, 문서 설정)
-  refers: boolean;                         // 문서의 정의 블록과 한 묶음으로 봐야 하는가
 }
 
 export interface SlotSource {
@@ -217,6 +219,12 @@ export interface LayoutNode {
   source: Location;                 // 정의 안의 실제 줄
   uses: Location[];                 // 바깥에서 안쪽 순서의 사용 위치
   children: LayoutNode[];
+}
+
+/** 어느 블록의 몇째 줄인가. line은 Warning.line과 같은 문서 기준 줄 번호. 문서의 정의 블록처럼 그리는 블록이 아닌 다른 블록을 가리킬 수 있다 */
+export interface Location {
+  blockId: string;
+  line: number;
 }
 
 export interface SlotPlacement {
