@@ -136,13 +136,14 @@ export function render(input: RenderInput): RenderResult;
 /** 미리보기 연결부가 영역 안 Markdown의 원문을 찾을 때 쓴다. 해석과 채우기 단계까지 돈다 */
 export function findSlots(blocks: SourceBlock[]): SlotSource[];
 
-/** 블록 하나의 역할과 참조 여부. 해석 단계만 돈다. 화면 공통부의 결과 재사용과 Obsidian 어댑터가 원문을 따로 읽어 짐작하지 않고 이것을 쓴다 */
+/** 블록 하나의 역할, 참조 여부, 정의 이름. 해석 단계만 돈다. 화면 공통부의 결과 재사용과 Obsidian 어댑터가 원문을 따로 읽어 짐작하지 않고 이것을 쓴다 */
 export function describeBlock(source: string): BlockTraits;
 
 export interface BlockTraits {
   role: 'draw' | 'define' | 'use' | 'config' | 'help';
   shared: boolean;                         // 문서의 다른 블록이 기대는 블록인가 (문서의 정의, 문서 설정)
   refers: boolean;                         // 문서의 정의 블록과 한 묶음으로 봐야 하는가
+  name?: string;                           // 정의 블록의 이름. 같은 이름이면 먼저 나온 것만 쓰고 뒤의 것은 중복이다. Obsidian 어댑터가 다시 그리기 전에 숨김 표시를 맞출 때 쓴다
 }
 
 /** 편집기의 자동 완성. 블록의 줄들과 커서 위치로 종류·속성·값 후보를 낸다. 해석의 규칙만 쓰고 그리지 않는다.

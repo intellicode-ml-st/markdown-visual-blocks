@@ -13,6 +13,8 @@ interface Snapshot {
   shared: FoundBlock[];
   configs: string[];
   definitions: string[];
+  /** 원문마다 문서에 몇 번 나오는가 */
+  copies: Map<string, number>;
 }
 
 function scan(text: string, previous?: Snapshot): Snapshot {
@@ -27,11 +29,32 @@ function scan(text: string, previous?: Snapshot): Snapshot {
     if (role.role === 'define') definitions.push(source);
     return role.shared;
   });
-  return { text, blocks, traits, shared, configs, definitions };
+  const copies = new Map<string, number>();
+  for (const { source } of blocks) copies.set(source, (copies.get(source) ?? 0) + 1);
+  return { text, blocks, traits, shared, configs, definitions, copies };
 }
 
 function changed(before: string[], after: string[]): boolean {
   return before.length !== after.length || before.some((source, i) => source !== after[i]);
+}
+
+/** 문서에서 쓰이는 선언: 첫 설정 블록과 이름마다 첫 정의 블록. 나머지는 엔진이 중복으로 보고 숨기지 않는다 */
+function liveDeclarations(snapshot: Snapshot | undefined): Set<SourceBlock> {
+  const live = new Set<SourceBlock>();
+  if (!snapshot) return live;
+  const names = new Set<string>();
+  let config = false;
+  for (const block of snapshot.shared) {
+    const { role, name } = snapshot.traits.get(block.source)!;
+    if (role === 'config' && !config) {
+      config = true;
+      live.add(block);
+    } else if (role === 'define' && name !== undefined && !names.has(name)) {
+      names.add(name);
+      live.add(block);
+    }
+  }
+  return live;
 }
 
 // 울타리 앞에 본문이 추가되거나 다른 블록이 사라져도 원래 자리와 연결한다.
@@ -232,6 +255,7 @@ class DocumentViews {
       blocks.splice(index < 0 ? blocks.length : index, 0, own);
     }
     view.documentBlocks = snapshot.blocks;
+    view.copies = snapshot.copies.get(own.source) ?? 0;
     await view.render(this.path, blocks, initial ? undefined : (job) => this.queue(view).put(view, job));
   }
 
@@ -271,6 +295,10 @@ class DocumentViews {
     const prepared = new Set<SourceBlock>(next.blocks);
     const config = changed(old?.configs ?? [], next.configs);
     const definitions = changed(old?.definitions ?? [], next.definitions);
+    const live = { before: liveDeclarations(old), after: liveDeclarations(next) };
+    // 지난 그림에 쓴 블록은 원문이 같은 짝으로만 옮긴다. 역할만 같은 짝(내용이 바뀐 정의)으로 옮기면
+    // 그 정의 안의 경고 줄이 엉뚱한 곳을 가리킨다. 그런 자리는 다시 그린 뒤에 맞춘다
+    const moved = new Map([...pairs].filter(([before, after]) => before.source === after.source));
     for (const view of this.views) {
       const prior = view.own;
       const line = view.line();
@@ -292,6 +320,7 @@ class DocumentViews {
         view.dirty = true;
       }
       const own = view.own;
+      view.copies = next.copies.get(own.source) ?? 0;
       if (current === prior && own === prior) {
         view.move();
         continue;
@@ -308,7 +337,13 @@ class DocumentViews {
         (definitions && (next.traits.get(own.source) ?? describeBlock(own.source)).refers)
       ) {
         view.dirty = true;
-      } else view.move(pairs, prior);
+        if (replaced) continue;
+        // 여기 오는 자리는 원문이 같고 설정이나 정의 목록이 바뀌었다. 앞에 같은 이름의 정의가 생기거나 없어지면
+        // 중복 여부가 바뀐다. 다시 그리기(느린 조각)를 기다리지 않고 옛 숨김 표시를 없애고,
+        // 그대로인 표시는 줄 이동만 반영한다 (#57)
+        if (live.before.has(prior) !== live.after.has(own)) view.clearMarker();
+        view.move(moved, prior);
+      } else view.move(moved, prior);
     }
   }
 
