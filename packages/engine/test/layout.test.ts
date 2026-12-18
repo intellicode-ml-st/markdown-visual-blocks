@@ -351,3 +351,78 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
     expect(unexpected / total).toBeLessThanOrEqual(0.02);
   }, 30000);
 });
+
+describe('가로 칸의 폭 증감 (#54)', () => {
+  it.each(['md 본문', 'image ./a.png', 'rows', 'cols', 'box 본문'])(
+    '%s의 폭을 늘려도 끝 칸이 그림 안에 남는다',
+    (kind) => {
+      const { block } = lay(['cols {gap: 0}', '  ' + kind + ' {width: +80}', '  box 끝 @50']);
+      const [first, end] = block.roots[0]!.children;
+      expect(first!.box.width).toBe(718);
+      expect(end!.box).toMatchObject({ x: 734, width: 50 });
+      expect(block.warnings.map((w) => [w.ref, w.line])).toEqual(kind === 'box 본문' ? [] : [['MDV3005', 1]]);
+    },
+  );
+
+  it('중첩된 칸은 바깥 형제 앞에서 끝나고 안쪽 배치 줄에 한 번만 경고한다', () => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  cols @300',
+      '    md 본문 {width: +100}',
+      '    box 옆 @50',
+      '  box 끝',
+    ]);
+    const [group, end] = block.roots[0]!.children;
+    expect(group!.children.map((c) => c.box.width)).toEqual([250, 50]);
+    expect(group!.children[1]!.box.x + 50).toBe(end!.box.x);
+    expect(codes).toEqual([['auto-shrunk', 2]]);
+  });
+
+  it.each(['', '@auto'])('일반 칸과 md %s의 증감 후 요청 폭에 비례해 줄인다', (size) => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  md 본문 {width: +80}',
+      '  md 다음 ' + size + ' {width: -20}',
+      '  box 끝 @568',
+    ]);
+    expect(block.slots.map((s) => s.width)).toEqual([
+      expect.closeTo((200 * 180) / 260),
+      expect.closeTo((200 * 80) / 260),
+    ]);
+    expect(codes).toEqual([['auto-shrunk', 1]]);
+  });
+
+  it('공간이 충분하면 증감 뒤 남은 폭을 크기 없는 칸에 준다', () => {
+    const { block, codes } = lay(['cols {gap: 0}', '  md 본문 {width: +80}', '  md 다음', '  md 끝 @50%']);
+    expect(block.slots.map((s) => s.width)).toEqual([272, 112, 384]);
+    expect(codes).toEqual([]);
+  });
+
+  it('여백과 간격을 뺀 중첩 영역에서 비율 칸의 위치와 폭을 지킨다', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 200, max: 700 }),
+        fc.integer({ min: 0, max: 20 }),
+        fc.integer({ min: 0, max: 20 }),
+        fc.integer({ min: 1, max: 90 }),
+        fc.integer({ min: -100, max: 500 }),
+        (width, pad, gap, percent, delta) => {
+          const { block } = lay([
+            'cols {gap: 0}',
+            '  cols @' + width + ' {padding: ' + pad + ', gap: ' + gap + '}',
+            '    md 본문 {width: ' + (delta >= 0 ? '+' : '') + delta + '}',
+            '    md 다음',
+            '    md 끝 @' + percent + '%',
+            '  box 바깥',
+          ]);
+          const [first, middle, last] = block.slots;
+          const fixed = ((width - 2 * pad - 2 * gap) * percent) / 100;
+          expect(last!.width).toBeCloseTo(fixed);
+          expect(last!.x + fixed).toBeCloseTo(16 + width - pad);
+          expect(first!.width).toBeGreaterThanOrEqual(0);
+          expect(middle!.width).toBeGreaterThanOrEqual(0);
+        },
+      ),
+    );
+  });
+});
