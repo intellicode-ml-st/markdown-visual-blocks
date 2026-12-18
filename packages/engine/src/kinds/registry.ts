@@ -70,6 +70,8 @@ export interface KindDefinition {
   defaultStack?: boolean;
   /** 바깥이 채우는 빈자리의 종류 */
   slot?: 'md' | 'image';
+  /** grow로 높이를 늘린 뒤에도 빈자리 밖의 내용은 가린다 */
+  clipSlot?: boolean;
   /**
    * 편의 표기인 종류: 자신을 다른 종류의 오브젝트들로 푼다. 해석 단계가 부르고, 돌려준 것이 그 자리에 들어간다.
    * 뒤 단계는 풀린 결과만 본다.

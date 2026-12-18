@@ -964,12 +964,12 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
 
   const slots: SlotPlacement[] = [];
   const collect = (placed: PlacedNode): void => {
-    const kind = registry.get(placed.node.kind)?.slot;
-    if (placed.slot && kind && placed.node.slotId) {
+    const def = registry.get(placed.node.kind);
+    if (placed.slot && def?.slot && placed.node.slotId) {
       const slot: SlotPlacement = {
         slotId: placed.node.slotId,
-        kind,
-        clip: !!placed.style.autoWidth || placed.style.overflow !== 'grow',
+        kind: def.slot,
+        clip: !!def.clipSlot || !!placed.style.autoWidth || placed.style.overflow !== 'grow',
         source: placed.node.body ?? placed.node.text,
         ...(placed.content ?? placed.box),
       };

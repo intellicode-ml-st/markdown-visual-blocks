@@ -200,11 +200,13 @@ describe('줄바꿈과 넘침 (ADR-007, ADR-008)', () => {
     expect(lay(['box #a abcdefghijkl {width: 74}']).named('a').lines).toEqual(['abcd…']);
   });
 
-  it('md 영역은 자리를 넘으면 자르기만 한다', () => {
+  it('md는 grow로 늘린 높이에서도 경계를 지키고 이미지는 기존 처리를 유지한다', () => {
     const { block } = lay(['rows', '  md @60'], 300);
     expect(block.slots[0]).toMatchObject({ height: 60, clip: true });
     const grown = lay(['rows', '  md @60 {overflow: grow}'], 300).block;
-    expect(grown.slots[0]).toMatchObject({ height: 300, clip: false });
+    expect(grown.slots[0]).toMatchObject({ height: 300, clip: true });
+    const image = lay(['rows', '  image a.png @60 {overflow: grow}'], 300).block;
+    expect(image.slots[0]).toMatchObject({ height: 60, clip: false });
   });
 
   it('단독 파일의 md 는 폭 안에서 줄을 바꾼다', () => {
@@ -424,5 +426,47 @@ describe('가로 칸의 폭 증감 (#54)', () => {
         },
       ),
     );
+  });
+});
+
+describe('Markdown 가로 넘침 (#53)', () => {
+  const word = 'W'.repeat(20);
+
+  it.each(['', ' @68', ' @auto', ' @8%'])('단독 그림의 md%s는 들어가는 글자만 그린다', (size) => {
+    const source = `cols {gap: 0}
+  box 첫째 @650
+  md ${word}${size}
+  text 끝 @50`;
+    const blocks = [{ id: 'b', source, startLine: 1 }];
+    const b = render({ blocks, mode: 'standalone', includeLayout: true }).blocks[0]!;
+    const cell = b.layout![0]!.children[1]!;
+    expect(cell.frame.width).toBeCloseTo(size === ' @8%' ? 61.44 : 68);
+    expect(b.svg).toContain(size === ' @8%' ? '>WWWW</text>' : '>WWWWW</text>');
+    expect(b.svg).not.toContain('…');
+  });
+
+  it('grow는 줄을 먼저 나눈 뒤 넘친 단어만 자르고 높이를 늘린다', () => {
+    const lines = [
+      'cols {gap: 0}',
+      '  md 가나 ' + word + ' 다음 @50 {height: 20, overflow: grow}',
+      '  box 끝',
+    ];
+    const { block } = lay(lines, 100, 'standalone');
+    const cell = block.roots[0]!.children[0]!;
+    expect(cell.box).toMatchObject({ width: 50, height: 60 });
+    expect(cell.lines).toEqual(['가나', 'WWWWW', '다음']);
+    expect(lay(lines).block.slots[0]).toMatchObject({
+      width: 50,
+      height: 100,
+      clip: true,
+      source: '가나 ' + word + ' 다음',
+    });
+  });
+
+  it.each([0, 9, 10])('폭 %i에서 한 글자보다 좁아도 이모지와 한글을 쪼개지 않는다', (width) => {
+    const { block } = lay(['cols {gap: 0}', '  md 😀😀 한 @' + width, '  box 끝'], 100, 'standalone');
+    const cell = block.roots[0]!.children[0]!;
+    expect(cell.box).toMatchObject({ x: 16, width });
+    expect(cell.lines).toEqual(width < 10 ? ['', ''] : ['😀', '한']);
   });
 });
