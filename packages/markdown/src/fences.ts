@@ -3,7 +3,10 @@
  * 미리보기는 호스트의 Markdown 처리가 찾아 주므로 이것을 쓰지 않는다. 둘이 같은 블록을 찾아야 한다:
  * 인용문(`>`)과 목록 안에 있는 블록도 찾고, 그 안의 내용은 미리보기가 받는 것과 같게 앞머리를 떼어 돌려준다.
  *
- * 다루지 않는 것: 목록 안의 인용문 안에 있는 블록 (인용문 안의 목록은 다룬다).
+ * 다루지 않는 것:
+ * - 목록 안의 인용문 안에 있는 블록 (인용문 안의 목록은 다룬다).
+ * - 번호 목록이 앞 문단을 끊을 수 있는지의 판정. 빈 줄 없이 문단 바로 뒤에 2) 등으로 시작하면
+ *   미리보기는 문단을 이어 가지만 여기서는 목록으로 보고 울타리를 찾을 수 있다.
  */
 import type { SourceBlock } from '@mdv/engine';
 import { LANGUAGE } from './hook';
@@ -20,7 +23,7 @@ export interface FoundBlock extends SourceBlock {
   rawSource?: string;
 }
 
-const QUOTE = /^([ \t]{0,3})>([ \t]?)/;
+const QUOTE = /^([ \t]*)>([ \t]?)/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)/;
 const OPEN = /^(`{3,}|~{3,})[ \t]*([^\s`]*)/;
 
@@ -29,11 +32,14 @@ const indentOf = (text: string): number => text.length - text.trimStart().length
 // Markdown의 인용·목록과 울타리 위치를 찾을 때만 탭을 다음 네 칸 경계까지 펼친다.
 const tabWidth = (column: number): number => 4 - (column % 4);
 
-function expand(text: string, base: number): string {
+function expand(text: string, base: number, previous = 0): string {
   if (!text.includes('\t')) return text;
+  // markdown-it은 인용 표시 직후의 들여쓰기에만 바로 앞 표시의 폭도 더한다.
+  // 목록 표시 뒤부터는 앞에서 센 칸을 이어 가되 마지막 인용 표시만 기준으로 삼는다.
+  const leading = previous ? /^[ \t]*/.exec(text)![0].length : 0;
   let extra = 0;
   return text.replace(/\t/g, (_, index: number) => {
-    const width = tabWidth(base + index + extra);
+    const width = tabWidth(base + index + extra + (index < leading ? previous : 0));
     extra += width - 1;
     return ' '.repeat(width);
   });
@@ -42,46 +48,49 @@ function expand(text: string, base: number): string {
 interface Peeled {
   quotes: number;
   quoted: string;
-  /** 마지막 인용 표시가 차지한 칸 수. markdown-it은 이 칸부터 탭 너비를 잰다. */
+  /** 마지막 인용 표시가 차지한 칸 수. 본문을 떼어 낼 때 탭 너비의 기준이다. */
   base: number;
   /** 앞머리를 벗긴 원문과 Markdown 위치 판정용 사본 */
   raw: string;
   text: string;
 }
 
-function peelQuotes(line: string, max = Infinity): Peeled {
+function peelQuotes(line: string, continuing: number, inFence = false): Peeled {
   let raw = line;
   let quoted = '';
   let quotes = 0;
   let base = 0;
-  while (quotes < max) {
+  let previous = 0;
+  // 울타리 안에서는 열린 인용만 벗긴다. 그 뒤의 >는 본문이다.
+  while (!inFence || quotes < continuing) {
     const match = QUOTE.exec(raw);
     if (!match) break;
-    const spaces = expand(match[1]!, base);
-    if (spaces.length > 3) break;
+    const spaces = expand(match[1]!, base + previous);
+    // 세 칸 제한은 새 인용을 여는 줄에만 적용한다.
+    if (quotes >= continuing && spaces.length > 3) break;
     // > 바로 뒤의 탭은 한 칸에 들어갈 때만 인용 표시와 함께 떼어 낸다.
     const keepTab = match[2] === '\t' && tabWidth(base + spaces.length + 1) > 1;
     const marker = spaces + '>' + (match[2] ? ' ' : '');
     quoted += marker;
+    previous = base;
     base = marker.length;
     raw = raw.slice(match[0].length - (keepTab ? 1 : 0));
     quotes++;
   }
-  return { quotes, quoted, base, raw, text: expand(raw, base) };
+  return { quotes, quoted, base, raw, text: expand(raw, base, previous) };
 }
 
 /** 울타리만큼 들여쓴 부분을 떼고 MDV 본문은 탭을 포함해 원문 그대로 둔다. */
-function bodyText({ raw, base, text }: Peeled, indent: number): string {
+function bodyText({ raw, base }: Peeled, indent: number): string {
   if (!indent) return raw;
-  const skip = Math.min(indentOf(text), indent);
   let index = 0;
   let column = 0;
-  while (column < skip) {
+  while (column < indent && (raw[index] === ' ' || raw[index] === '\t')) {
     column += raw[index] === '\t' ? tabWidth(base + column) : 1;
     index++;
   }
   // 들여쓰기 경계가 탭 안에 있으면 경계 뒤의 칸만 공백으로 남긴다.
-  return ' '.repeat(column - skip) + raw.slice(index);
+  return ' '.repeat(Math.max(0, column - indent)) + raw.slice(index);
 }
 
 export function findBlocks(markdown: string): FoundBlock[] {
@@ -92,12 +101,12 @@ export function findBlocks(markdown: string): FoundBlock[] {
   let quotesBefore = 0;
 
   for (let i = 0; i < lines.length; i++) {
-    const peeled = peelQuotes(lines[i]!);
-    let text = peeled.text;
-    if (text.trim() === '') continue;
-    // 인용의 깊이가 달라지면 목록도 새로 시작한다
+    const peeled = peelQuotes(lines[i]!, quotesBefore);
+    // 빈 줄이라도 인용의 깊이가 달라지면 앞 인용의 목록은 끝난다.
     if (peeled.quotes !== quotesBefore) items = [];
     quotesBefore = peeled.quotes;
+    let text = peeled.text;
+    if (text.trim() === '') continue;
 
     // 들여쓰기가 모자란 줄은 그 목록 항목을 닫는다
     let indent = indentOf(text);
@@ -131,7 +140,7 @@ export function findBlocks(markdown: string): FoundBlock[] {
     let close = lines.length;
     let closed = false;
     for (let j = i + 1; j < lines.length; j++) {
-      const inner = peelQuotes(lines[j]!, peeled.quotes);
+      const inner = peelQuotes(lines[j]!, peeled.quotes, true);
       // 인용이 끝나거나 목록 항목이 끝나면 블록도 거기서 끝난다
       if (inner.quotes < peeled.quotes) {
         close = j;
