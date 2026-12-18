@@ -82,6 +82,19 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
     ).toEqual([{ gap: '4' }, {}]);
   });
 
+  it('덮어쓴 정의와 같은 정의 안에서 반복한 each 도 줄마다 경고한다', () => {
+    // PR #55 리뷰: 다 읽은 뒤에 남은 each 만 경고해서, 뒤의 정의나 줄이 덮은 앞 줄은 경고 없이 사라졌다
+    expect(attrs('style p {each: 강조}\nstyle p {fill: red}\nbox .p 가').codes).toEqual([
+      ['unknown-attr', 1],
+      ['duplicate-style', 2],
+    ]);
+    expect(attrs('style p\n  each: 가\n  each: 강조\nbox .p 가').codes).toEqual([
+      ['unknown-attr', 2],
+      ['unknown-attr', 3],
+    ]);
+    expect(attrs('style p {each: 가}\nstyle p\n  each: 나\nbox .p 가').flat).toEqual([{}]);
+  });
+
   it('잘못 적은 정의와 중복은 그 줄에 경고한다', () => {
     expect(attrs('style\nbox 가').codes).toEqual([['bad-style', 1]]);
     expect(attrs('style a {fill: red}\nstyle a {fill: blue}\nbox .a 가').flat).toEqual([{ fill: 'blue' }]);
