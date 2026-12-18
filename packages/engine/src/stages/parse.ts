@@ -3,8 +3,19 @@
  * 틀린 줄은 건너뛰고 계속 해석한다. 건너뛴 줄 아래에서 비롯된 경고는 내지 않는다 (ADR-012).
  * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
  */
-import { CONNECTION, STYLE_USE, leadingStyles, inspectBlock, isNoise, TEXT_FENCE } from '../block-syntax';
-import { ASSIGNMENT, PLACEHOLDER, readText, scanLine } from '../display-text';
+import {
+  ASSIGNMENT,
+  CONNECTION,
+  STYLE_USE,
+  STYLE_DEFINITION,
+  localStyleNames,
+  objectPrefix,
+  leadingStyles,
+  inspectBlock,
+  isNoise,
+  TEXT_FENCE,
+} from '../block-syntax';
+import { PLACEHOLDER, readText, scanLine } from '../display-text';
 import { splitRow } from '../pipe-row';
 import { dict } from '../dict';
 import { objectAttributes, type KindRegistry } from '../kinds/registry';
@@ -238,7 +249,7 @@ export function parse(
         continue;
       }
       open = undefined;
-      const style = l.indent === 0 ? /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/.exec(l.text) : null;
+      const style = l.indent === 0 ? STYLE_DEFINITION.exec(l.text) : null;
       if (style) {
         if (result.styles[style[1]!]) warn('duplicate-style', l.line, style[1]!);
         open = {};
@@ -297,15 +308,9 @@ export function parse(
   // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
   const hasStyleKind = registry.get('style') !== undefined;
   const styles = new Map<string, Record<string, SourceValue>>(Object.entries(shared));
-  const styleNames = new Set<string>(Object.keys(shared));
+  const styleNames = hasStyleKind ? new Set<string>() : localStyleNames(lines.slice(start), registry);
+  for (const name of styles.keys()) styleNames.add(name);
   const localStyles = new Set<string>();
-  if (!hasStyleKind) {
-    for (const l of lines.slice(start)) {
-      if (l.indent === 0 && l.text === SEPARATOR) break;
-      const name = l.indent === 0 ? /^style\s+([^\s{]+)/.exec(l.text)?.[1] : undefined;
-      if (name) styleNames.add(name);
-    }
-  }
   const applied = new Map<AstNode, string[]>();
   let openStyle: Record<string, SourceValue> | undefined;
   let skipDeeperThan = -1;
@@ -424,8 +429,7 @@ export function parse(
     }
     const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
     if (styleLine) {
-      const body = (styleLine[1] ?? '').trim();
-      const parts = /^([^\s{]+)\s*(?:\{(.*)\})?$/.exec(body);
+      const parts = STYLE_DEFINITION.exec(l.text);
       if (!parts) {
         warn('bad-style', l.line, l.text);
         continue;
@@ -581,7 +585,7 @@ export function parse(
     };
 
     const inline: Record<string, SourceValue> = dict();
-    let { outside } = scanLine(rest, def);
+    let { outside } = scanLine(rest, def, styleNames);
     if (outside.endsWith('}')) {
       const open = outside.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
@@ -602,15 +606,6 @@ export function parse(
       else warn('bad-size', l.line, size[1]!);
       rest = rest.slice(0, size.index).trim();
     }
-    // .스타일 은 정의된 이름일 때만 스타일로 읽는다. 아니면 글자다 (".env 파일" 같은 내용)
-    const takeStyles = (): void => {
-      for (;;) {
-        const use = STYLE_USE.exec(rest);
-        if (!use || !styleNames.has(use[1]!)) return;
-        applied.set(node, [...(applied.get(node) ?? []), use[1]!]);
-        rest = rest.slice(use[0].length).trim();
-      }
-    };
     // 조각을 쓰는 줄은 조각의 이름이 먼저 온다: use 이름 #이름 .스타일
     let partName = '';
     if (isUse) {
@@ -619,7 +614,6 @@ export function parse(
       rest = (target?.[2] ?? '').trim();
       if (partName === '') warn('missing-ref-name', l.line, head);
     }
-    takeStyles();
     if (isRepeat && rest) {
       for (const token of rest.split(/\s+/)) {
         if (token.startsWith('.')) {
@@ -630,12 +624,11 @@ export function parse(
         else warn('bad-attr', l.line, token);
       }
       rest = '';
-    }
-    const named = /^#(\S+)\s*(.*)$/.exec(rest);
-    if (named) {
-      node.name = named[1]!;
-      rest = named[2]!.trim();
-      takeStyles();
+    } else {
+      const prefix = objectPrefix(rest, styleNames);
+      if (prefix.name) node.name = prefix.name;
+      if (prefix.names.length) applied.set(node, prefix.names);
+      rest = prefix.rest;
     }
 
     if (def.children === 'body') {

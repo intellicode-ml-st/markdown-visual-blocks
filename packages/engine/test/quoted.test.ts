@@ -175,3 +175,37 @@ it('조사 앞에서 정의된 이름의 끝과 닫는 따옴표 뒤 공백을 �
     ['$100', '$200', '$300'].map((v) => expect.stringContaining(v)),
   );
 });
+
+it('정의되지 않은 점 표기 뒤의 인치 기호가 크기와 속성을 가리지 않는다', () => {
+  const result = draw('cols\n  box .env "파일 @30% {fill:red}\n  box 다음');
+  expect(result.warnings.map((w) => w.ref)).toEqual(['MDV1012']);
+  expect(result.svg).toContain('.env &quot;파일');
+  expect(result.svg).toContain('fill="#d9534f"');
+  expect(result.svg).not.toContain('@30%');
+});
+
+it('이름만 적은 줄, 기호를 인용한 줄과 스타일처럼 보이는 일반 글자를 구분한다', () => {
+  const b = draw(
+    'style done {fill:red}\ntext #해시태그\ntext "#해시태그"\ntext "담당 @kim"\ntext "집합 {a, b}"\ntext ".done 설계"\nround .don 설계',
+  );
+  expect(b.warnings).toEqual([]);
+  expect(b.svg!.match(/#해시태그/g)).toHaveLength(1);
+  for (const word of ['담당 @kim', '집합 {a, b}', '.done 설계', '.don 설계']) expect(b.svg).toContain(word);
+  expect(b.svg).not.toContain('fill="#d9534f"');
+});
+
+it('조각의 값 이름도 조사 앞 경계로 안내하되 바깥 블록에서 채워지면 알리지 않는다', () => {
+  const source = 'define 명찰\n  box "$이름님"\nuse 명찰\n  $이름=홍';
+  expect(draw(source).warnings.find((w) => w.ref === 'MDV4004')?.message).toContain('${이름}님');
+  const outer = draw(source + '\n---\n$이름님=별명');
+  expect(outer.warnings.filter((w) => w.ref === 'MDV4004')).toEqual([]);
+  expect(outer.svg).toContain('별명');
+});
+
+it('닫힌 인용 뒤에 글자가 남으면 그 위치를 알리고 긴 내용은 잘라서 알려 준다', () => {
+  const long = '가'.repeat(300) + ' $name';
+  const warnings = draw('box "가" 나\nbox ' + long).warnings.filter((w) => w.ref === 'MDV1012');
+  expect(warnings[0]!.message).toContain('닫는 큰따옴표 뒤');
+  expect(warnings[1]!.message.length).toBeLessThan(160);
+  expect(warnings[1]!.message).toContain('$name');
+});

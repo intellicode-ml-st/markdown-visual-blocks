@@ -7,12 +7,20 @@ export class MdvSuggest extends EditorSuggest<SyntaxItem> {
 
   override onTrigger(cursor: EditorPosition, editor: Editor): EditorSuggestTriggerInfo | null {
     // 일반 문장을 쓰는 동안에는 문서 전체를 읽지 않는다.
-    const before = editor.getLine(cursor.line).slice(0, cursor.ch);
-    if (!/(?:^\s*(?:>\s*)*|[{:,]\s*)\/?[a-z-]+$|[{:,/]$|\s@[a-z]*$/i.test(before)) return null;
+    const line = editor.getLine(cursor.line);
+    const before = line.slice(0, cursor.ch);
+    if (
+      !/(?:^\s*(?:>\s*)*|[{:,]\s*)\/?[a-z-]+$|[{:,/]$|\s@[a-z]*$/i.test(before) &&
+      !/\s\.[\p{L}\p{N}_-]+$/u.test(before)
+    )
+      return null;
     const text = editor.getValue();
     if (!text.includes('mdv')) return null;
     const result = completeAt(text, cursor.line, cursor.ch);
-    if (!result || (result.items.length === 1 && result.items[0]!.insert === result.query)) return null;
+    if (!result) return null;
+    // 커서 뒤에 오타가 남아 있으면 앞부분이 후보와 같아도 제안한다.
+    if (result.items.length === 1 && result.items[0]!.insert === line.slice(result.start, result.end))
+      return null;
     this.items = result.items;
     return {
       start: { line: cursor.line, ch: result.start },

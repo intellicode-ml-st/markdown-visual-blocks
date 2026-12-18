@@ -15,7 +15,8 @@ export function completeAt(
   column: number,
   single = false,
 ): Completion | undefined {
-  const block = single ? undefined : findBlocks(text).find((b) => b.open < line && line <= b.close);
+  const blocks = single ? [] : findBlocks(text);
+  const block = blocks.find((b) => b.open < line && line <= b.close);
   if (!single && !block) return;
   const raw = text.split(/\r?\n/)[line];
   if (raw === undefined || column > raw.length) return;
@@ -28,8 +29,13 @@ export function completeAt(
   if (offset < 0) return;
   const prefix = current.slice(0, offset);
   const tail = /^[a-z-]*/i.exec(after)![0].length;
-  const items = completeSyntax(lines, index, prefix, after.slice(tail), single);
+  const items = completeSyntax(lines, index, prefix, after.slice(tail), single, blocks);
   if (!items.length) return;
+  const word = items[0]?.replace;
+  if (word) {
+    const start = column - (prefix.length - prefix.lastIndexOf('.'));
+    return { start, end: start + word.length, query: raw.slice(start, column), items };
+  }
   let start = prefix.length;
   while (start > 0 && /[a-z-]/i.test(prefix[start - 1]!)) start--;
   if (prefix[start - 1] === '/') start--;

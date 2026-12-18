@@ -150,3 +150,86 @@ it('연결선과 라벨에서 각 속성의 값만 제안한다', () => {
   ]);
   expect(at('#a->#b : 값 {font-weight:¦}', true)?.items.map((x) => x.label)).toEqual(['normal', 'bold']);
 });
+
+describe('오브젝트 앞의 스타일 오타', () => {
+  const done = 'style done {fill:lightgreen}\n';
+  it.each(['.don', '.dnoe', '.Done'])('입력한 %s만 바꿀 수 있고 진단은 없다', (word) => {
+    const doc = '~~~mdv\n' + done + 'cols\n  round ' + word + '¦ 설계\n~~~';
+    expect(at(doc)).toMatchObject({
+      start: 8,
+      end: 8 + word.length,
+      query: word,
+      items: [{ label: '.done', insert: '.done', example: expect.stringContaining('글자') }],
+    });
+    expect(diagnose(doc.replace('¦', ''))).toEqual([]);
+  });
+
+  it('뒤에 오는 설정의 한글 이름도 찾고 인용문 안의 실제 교체 범위를 준다', () => {
+    const line = '>   box .기본 #이름 .페¦료2-강조 설계';
+    const doc =
+      '> ~~~mdv\r\n> style 기본\r\n> cols\r\n' +
+      line +
+      '\r\n> ~~~\r\n~~~mdv\r\n// 문서 설정\r\nconfig\r\nstyle 완료2-강조 {fill:blue}\r\n~~~';
+    const start = line.indexOf('.페');
+    expect(at(doc)).toMatchObject({
+      start,
+      end: start + '.페료2-강조'.length,
+      items: [{ insert: '.완료2-강조' }],
+    });
+  });
+
+  it('블록 안의 나중 정의, 이름 뒤의 여러 스타일과 조각 안에서도 제안한다', () => {
+    const doc = 'define 카드\n  box #카드 .기본 .추가 .don¦ 글자\nstyle 기본\nstyle 추가\n' + done;
+    expect(at(doc, true)?.items.map((i) => i.label)).toEqual(['.done']);
+  });
+
+  it.each([
+    'box .done¦ 설계',
+    'box .env¦ 파일',
+    'box .don¦.txt',
+    'box ./don¦',
+    'box "글 .don¦"',
+    'box ".don¦"',
+    'box 앞 .don¦',
+    'box .미정 .don¦',
+    'box #a #b .don¦',
+    'box {fill:.don¦}',
+    'image .don¦',
+    'md .don¦',
+    'md\n  box .don¦',
+    'table\n  | .don¦ |',
+    'box\n  """\n  box .don¦\n  """',
+    'box $x\n---\n$x=box .don¦',
+    '#a -> #b : .don¦',
+    'box .d¦',
+    'box .don¦\nstyle dons',
+    'box .don¦\nstyle don',
+    'cols\n  use 카드\n    $제목 = .don¦',
+    'box // .don¦',
+  ])('%s에서 추측하지 않는다', (line) => {
+    expect(at(done + line, true)).toBeUndefined();
+  });
+
+  it('다른 그림, 두 번째 설정, 들여쓴 글, 할당 뒤에서 이름을 가져오지 않는다', () => {
+    const use = '~~~mdv\nbox .don¦\n~~~';
+    for (const source of [done + 'box 예', 'config\n~~~\n~~~mdv\nconfig\n' + done, 'config\n  ' + done]) {
+      expect(at('~~~mdv\n' + source + '\n~~~\n' + use)).toBeUndefined();
+    }
+    expect(at('box .don¦\n---\n' + done, true)).toBeUndefined();
+    expect(at('box .don¦\nmd\n  ' + done, true)).toBeUndefined();
+    expect(at('config\n' + done + 'box .don¦', true)).toBeUndefined();
+  });
+
+  it('알 수 없는 점 표기 뒤 따옴표는 내용이고 실제 스타일 뒤에서만 인용을 연다', () => {
+    const end = 'box .env "파일 {fi¦';
+    expect(at(end, true)?.items.map((i) => i.label)).toContain('fill');
+    expect(at('style env\n' + end, true)).toBeUndefined();
+    expect(at('~~~mdv\nconfig\nstyle env\n~~~\n~~~mdv\n' + end)).toBeUndefined();
+  });
+});
+
+it('여러 줄 글자 속의 선언과 불완전한 정의는 스타일 후보를 만들지 않는다', () => {
+  expect(at('text\n  """\nstyle done\n  """\nbox .don¦', true)).toBeUndefined();
+  expect(at('style done {fill:red\nbox .don¦', true)).toBeUndefined();
+  expect(at('style done\nbox .don¦\n' + 'style other\n'.repeat(2), true)?.items[0]?.label).toBe('.done');
+});

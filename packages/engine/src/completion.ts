@@ -1,5 +1,18 @@
-import { CONNECTION, leadingStyles, inspectBlock, isNoise, TEXT_FENCE } from './block-syntax';
-import { ASSIGNMENT, scanLine } from './display-text';
+import {
+  ASSIGNMENT,
+  CONNECTION,
+  leadingStyles,
+  inspectBlock,
+  isNoise,
+  TEXT_FENCE,
+  STYLE_USE,
+  STYLE_DEFINITION,
+  localStyleNames,
+  objectPrefix,
+} from './block-syntax';
+import { scanLine } from './display-text';
+import { referenceHints } from './suggest';
+import type { SourceBlock } from './model';
 import { own } from './dict';
 import { createDefaultRegistry } from './kinds';
 import { objectAttributes } from './kinds/registry';
@@ -18,6 +31,8 @@ export interface SyntaxItem {
   insert: string;
   example: string;
   kind: 'keyword' | 'attribute' | 'value';
+  /** 오타를 고칠 때만 커서 뒤까지 포함한 기존 토큰을 준다. */
+  replace?: string;
 }
 
 const examples: Record<string, string> = {
@@ -34,6 +49,36 @@ const examples: Record<string, string> = {
   widths: '30% *',
 };
 
+/** 실제 해석처럼 첫 설정 블록만 다른 그림에 스타일을 제공한다. */
+function sharedStyles(blocks: readonly SourceBlock[]): string[] {
+  for (const block of blocks) {
+    const lines = block.source.split(/\r?\n/);
+    const first = lines.find((line) => !isNoise({ text: line.trim(), indent: 0 }));
+    if (first?.trimEnd() !== 'config') continue;
+    return lines.flatMap((line) => STYLE_DEFINITION.exec(line.trimEnd())?.[1] ?? []);
+  }
+  return [];
+}
+
+function styleCorrection(line: string, caret: number, styles: ReadonlySet<string>): SyntaxItem[] | undefined {
+  const rest = objectPrefix(line, styles).rest;
+  const name = STYLE_USE.exec(rest)?.[1];
+  if (!name || !/^[\p{L}\p{N}_-]+$/u.test(name)) return;
+  const offset = caret - (line.length - rest.length);
+  if (offset <= 1 || offset > name.length + 1) return;
+  const match = referenceHints([styles])(name);
+  if (!match || !STYLE_USE.test('.' + match)) return;
+  return [
+    {
+      label: '.' + match,
+      insert: '.' + match,
+      kind: 'value',
+      replace: '.' + name,
+      example: `‘.${name}’ 스타일이 없어 글자로 보입니다. 선택하면 ‘.${match}’ 스타일을 적용합니다.`,
+    },
+  ];
+}
+
 /** 블록 전체로 조각을 찾고 커서 앞까지 읽어 글자와 값 영역을 건너뛴다. */
 export function completeSyntax(
   source: string[],
@@ -41,6 +86,7 @@ export function completeSyntax(
   prefix: string,
   suffix: string,
   single: boolean,
+  blocks: readonly SourceBlock[] = [],
 ): SyntaxItem[] {
   const registry = createDefaultRegistry();
   const lines = source.map((raw) => ({ text: raw.trim(), indent: raw.length - raw.trimStart().length }));
@@ -86,7 +132,19 @@ export function completeSyntax(
   const line = prefix.trimStart();
   if (line.startsWith('//')) return [];
   const kind = line.split(/\s+/, 1)[0]!;
-  const { outside, inside } = scanLine(line, registry.get(kind), kind.length);
+  const object = registry.get(kind);
+  const body = line.slice(kind.length);
+  const styles = new Set<string>();
+  if (object && !object.slot && object.children !== 'body' && role !== 'config' && body.includes('.')) {
+    for (const name of localStyleNames(lines, registry)) styles.add(name);
+    for (const name of sharedStyles(blocks)) styles.add(name);
+    const full = current.text.slice(kind.length);
+    const correction = styleCorrection(full, body.length, styles);
+    if (correction) return correction;
+  }
+  const scanned = object ? scanLine(body, object, styles) : scanLine(line);
+  const outside = object ? kind + scanned.outside : scanned.outside;
+  const inside = scanned.inside;
   if (inside) return [];
   const size = /\s@([a-z]*)$/i.exec(line);
   if (size && !outside.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {

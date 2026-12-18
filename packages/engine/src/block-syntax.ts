@@ -1,6 +1,8 @@
 import type { KindRegistry } from './kinds/registry';
 import type { BlockRole } from './model';
 
+export const VARIABLE_NAME = /[\p{L}_][\p{L}\p{N}_]*/u;
+export const ASSIGNMENT = new RegExp('^\\$(' + VARIABLE_NAME.source + ')\\s*=\\s*(.*)$', 'u');
 export const TEXT_FENCE = '"""';
 
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
@@ -61,4 +63,56 @@ export function leadingStyles(source: string) {
     rest = rest.slice(match[0].length);
   }
   return { names, rest };
+}
+
+export const STYLE_DEFINITION = /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/;
+
+/** 뒤에서 정의한 이름도 허용한다. 할당 영역의 style 모양 글자는 제외한다. */
+export function localStyleNames(lines: readonly SourceLine[], registry: KindRegistry): Set<string> {
+  const names = new Set<string>();
+  let fenced = false;
+  let bodyIndent: number | undefined;
+  for (const line of lines) {
+    if (isNoise(line)) continue;
+    if (fenced) {
+      if (line.text === TEXT_FENCE) fenced = false;
+      continue;
+    }
+    // Markdown·표 본문에 적힌 따옴표는 바깥 줄에 영향을 주지 않는다.
+    if (bodyIndent !== undefined && line.indent > bodyIndent) continue;
+    bodyIndent = undefined;
+    if (
+      line.text === TEXT_FENCE ||
+      (line.indent && line.text.endsWith(TEXT_FENCE) && ASSIGNMENT.exec(line.text)?.[2] === TEXT_FENCE)
+    ) {
+      fenced = true;
+      continue;
+    }
+    if (registry.get(line.text.split(/\s+/, 1)[0]!)?.children === 'body') bodyIndent = line.indent;
+    if (line.indent) continue;
+    if (line.text === '---') break;
+    const name = STYLE_DEFINITION.exec(line.text)?.[1];
+    if (name) names.add(name);
+  }
+  return names;
+}
+
+/** #이름 하나와 실제로 정의한 스타일까지만 건너뛴다. 모르는 .이름부터는 일반 글자다. */
+export function objectPrefix(source: string, styles: ReadonlySet<string>) {
+  let rest = source.trimStart();
+  const names: string[] = [];
+  let name: string | undefined;
+  for (;;) {
+    const id = !name && /^#(\S+)\s*/.exec(rest);
+    if (id) {
+      name = id[1]!;
+      rest = rest.slice(id[0].length);
+      continue;
+    }
+    const style = STYLE_USE.exec(rest);
+    if (!style || !styles.has(style[1]!)) break;
+    names.push(style[1]!);
+    rest = rest.slice(style[0].length);
+  }
+  return { name, names, rest };
 }

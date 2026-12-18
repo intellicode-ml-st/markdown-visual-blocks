@@ -161,6 +161,30 @@ describe('가이드의 진단과 칸 크기, 속성 우선순위', () => {
     }
   });
 
+  it('화면 비율이 없어도 부모가 직접 정한 높이를 나눈다', () => {
+    const { blocks } = blocksOf('docs/guide/syntax.md');
+    const source = blocks.find((b) => b.source.startsWith('rows {height:300, gap:0}'))?.source;
+    expect(source).toBeDefined();
+    const block = last(source!);
+    expect(block.warnings).toEqual([]);
+    expect(block.layout![0]!.children.map((n) => n.frame.height)).toEqual([120, 180]);
+    const missing = last(source!.replace('height:300, ', ''));
+    expect(missing.warnings).toMatchObject([{ ref: 'MDV3002', message: expect.stringContaining('height') }]);
+  });
+
+  it('고정 높이에서 도형이 칸보다 크면 남은 행에 따라 넘침이 달라진다', () => {
+    const source = 'ratio:16:9\nrows\n  box A @100 {height:150}\n  text B';
+    for (const [suffix, height, codes] of [
+      ['', 500, ['MDV3003']],
+      [' @100', 450, []],
+    ] as const) {
+      const b = last(source + suffix);
+      expect(b.layout![0]!.children[0]!.frame.height).toBe(150);
+      expect(b.height).toBe(height);
+      expect(b.warnings.map((w) => w.ref)).toEqual(codes);
+    }
+  });
+
   it('세로에서 나눌 높이가 정해졌을 때와 자동일 때의 같은 행을 비교한다', () => {
     const { blocks } = blocksOf('docs/guide/syntax.md');
     const source = blocks.find((b) => b.source.includes('cols @100 {height:150}'))?.source;

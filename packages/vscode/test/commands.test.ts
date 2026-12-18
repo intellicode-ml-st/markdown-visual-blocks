@@ -291,3 +291,15 @@ describe('VS Code 문법 안내', () => {
     expect(complete(file, { line: 0, character: 11 })).toMatchObject([{ insertText: 'font-size: ' }]);
   });
 });
+
+it('VS Code가 뒤바뀐 철자도 걸러 내지 않도록 원래 토큰으로 검색하고 전체 이름만 바꾼다', () => {
+  const doc = host.document('a.mdv', 'style done {fill:red}\nbox .dnoe 설계', 'mdv');
+  expect(host.completions!.provideCompletionItems(doc, { line: 1, character: 9 })).toMatchObject([
+    {
+      filterText: '.dnoe',
+      label: '.done',
+      insertText: '.done',
+      range: { line: 1, start: 4, endLine: 1, end: 9 },
+    },
+  ]);
+});
