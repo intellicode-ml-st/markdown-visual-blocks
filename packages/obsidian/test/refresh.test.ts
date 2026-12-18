@@ -1056,6 +1056,64 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
         expect(tag(el)).toBeTruthy();
       }
     });
+
+    // 같은 원문이 여럿인지는 지난 그림의 블록 목록이 아니라 지금 문서로 판단한다 (PR #62 리뷰)
+    const reopen = async (before: string[], after: string[]) => {
+      app.open(path, doc(...before));
+      change('compact');
+      let open: number | undefined = 0;
+      const { el } = await show(memo, pane(), () => open);
+      await wait();
+      const first = tag(el);
+      expect(first?.title).toBe('define 명함 · 3행');
+      const release = hold();
+      const text = '제목\n' + doc(...after);
+      current.getValue.mockReturnValue(text);
+      open = undefined;
+      app.edit(path, text);
+      await wait();
+      return { el, first, release };
+    };
+
+    it('같은 원문의 정의가 하나 더 생기고 여는 줄을 모르면 기다리는 동안에도 위치를 보이지 않는다', async () => {
+      const { el, release } = await reopen([memo], [memo, memo]);
+      expect(tag(el)).toBeUndefined();
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+      release();
+      await wait();
+      expect(tag(el)).toBeUndefined();
+    });
+
+    it('같은 원문의 정의가 하나로 줄면 여는 줄을 몰라도 남은 표시의 줄 번호를 바로 옮긴다', async () => {
+      const { el, first, release } = await reopen([memo, memo], [memo]);
+      expect(tag(el)).toBe(first);
+      expect(tag(el)?.title).toBe('define 명함 · 4행');
+      resize.get(el)!();
+      expect(tag(el)?.title).toBe('define 명함 · 4행');
+      release();
+      await wait();
+      expect(tag(el)?.title).toBe('define 명함 · 4행');
+    });
+
+    it('내용이 바뀐 정의의 옛 경고는 기다리는 동안 그 정의의 새 위치로 옮기지 않는다', async () => {
+      // 옛 정의는 6행에서 시작하고 경고는 12행이다. 새 정의는 10행에서 시작하고 문서는 12줄이다
+      app.open(path, doc(use, 'define 카드\nrows\n\n\n\n\n  use 없음'));
+      const { el } = await show(use);
+      await wait();
+      expect(warning(el)).toContain('줄 12');
+      const release = hold();
+      const text = doc(use, plain, 'define 카드\nmd 느림');
+      current.getValue.mockReturnValue(text);
+      app.edit(path, text);
+      await wait();
+      expect(warning(el)).toContain('줄 12');
+      resize.get(el)!();
+      expect(warning(el)).toContain('줄 12');
+      release();
+      await wait();
+      expect(warning(el)).toBeUndefined();
+    });
   });
 
   it.each([7, undefined])(
