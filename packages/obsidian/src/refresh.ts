@@ -284,6 +284,8 @@ class DocumentViews {
           view.showSource();
           continue;
         }
+        // 다시 찾은 자리는 늘 다시 그린다. 그리기가 끝날 때까지 옛 위치의 숨김 표시를 남기지 않는다
+        view.clearMarker();
         view.dirty = true;
       }
       const own = view.own;

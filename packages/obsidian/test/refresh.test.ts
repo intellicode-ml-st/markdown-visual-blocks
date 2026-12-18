@@ -871,6 +871,71 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     expect(tag(el)).toBeUndefined();
   });
 
+  describe('입력 대기 중에 그린 정의가 다음 편집으로 둘째가 되면 옛 표시를 바로 없앤다 (PR #39 리뷰)', () => {
+    // 가짜 앱의 edit()는 파일을 바꾸지 않으므로 편집기가 마지막 편집 글을 돌려주게 한다
+    let latest = '';
+    const edit = (text: string) => {
+      latest = text;
+      app.edit(path, text);
+    };
+    beforeEach(() => {
+      latest = '';
+      current.getValue.mockImplementation(() => latest || String(app.files.get(path)));
+      change('compact');
+    });
+
+    it('보이는 자리: 다시 그리는 동안에도 옛 위치를 표시하거나 이동하지 않는다', async () => {
+      const memo = '// 안내\ndefine 명함\nhide: yes\nmd 느림';
+      app.open(path, doc(plain));
+      await show(plain, pane(), 0);
+      edit(doc(memo, plain));
+      let open = 0;
+      const { el } = await show(memo, pane(), () => open);
+      await wait(50);
+      let release!: () => void;
+      const slow = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const render = MarkdownRenderer.render;
+      vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (...args) => {
+        if (args[1].includes('느림')) await slow;
+        return render(...args);
+      });
+      edit(doc(memo, memo, plain));
+      open = 7;
+      await wait();
+      expect(tag(el)).toBeUndefined();
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+      release();
+      await wait();
+      expect(warning(el)).toContain('MDV4007');
+      expect(tag(el)).toBeUndefined();
+    });
+
+    it('화면 밖 자리: 줄이 바뀐 둘째 위치에 표시를 붙이지 않는다', async () => {
+      const text = doc(card, card);
+      app.open(path, text);
+      await show(card, pane(), 0);
+      await show(card, pane(), 7);
+      edit('제목\n' + text);
+      let open = 1;
+      const { el } = await show(card, pane(), () => open);
+      visibility.get(el)!(false);
+      await wait(50);
+      edit('제목\n둘째 줄\n' + text);
+      open = 9;
+      await wait();
+      expect(tag(el)).toBeUndefined();
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+      visibility.get(el)!(true);
+      await wait();
+      expect(warning(el)).toContain('MDV4007');
+      expect(tag(el)).toBeUndefined();
+    });
+  });
+
   it.each([7, undefined])(
     '같은 블록을 앞에 넣은 직후 클릭한 자리의 여는 줄을 확인한다 (%s)',
     async (line) => {
