@@ -34,6 +34,25 @@ function changed(before: string[], after: string[]): boolean {
   return before.length !== after.length || before.some((source, i) => source !== after[i]);
 }
 
+/** 문서에서 쓰이는 선언: 첫 설정 블록과 이름마다 첫 정의 블록. 나머지는 엔진이 중복으로 보고 숨기지 않는다 */
+function liveDeclarations(snapshot: Snapshot | undefined): Set<SourceBlock> {
+  const live = new Set<SourceBlock>();
+  if (!snapshot) return live;
+  const names = new Set<string>();
+  let config = false;
+  for (const block of snapshot.shared) {
+    const { role, name } = snapshot.traits.get(block.source)!;
+    if (role === 'config' && !config) {
+      config = true;
+      live.add(block);
+    } else if (role === 'define' && name !== undefined && !names.has(name)) {
+      names.add(name);
+      live.add(block);
+    }
+  }
+  return live;
+}
+
 // 울타리 앞에 본문이 추가되거나 다른 블록이 사라져도 원래 자리와 연결한다.
 // Obsidian은 원문이 같은 자리를 재사용한다. 이동한 원문을 먼저 찾고 중복은 문서 순서로 잇는다.
 function matchBlocks(old: Snapshot | undefined, next: Snapshot): Map<SourceBlock, FoundBlock> {
@@ -271,6 +290,7 @@ class DocumentViews {
     const prepared = new Set<SourceBlock>(next.blocks);
     const config = changed(old?.configs ?? [], next.configs);
     const definitions = changed(old?.definitions ?? [], next.definitions);
+    const live = { before: liveDeclarations(old), after: liveDeclarations(next) };
     for (const view of this.views) {
       const prior = view.own;
       const line = view.line();
@@ -308,6 +328,12 @@ class DocumentViews {
         (definitions && (next.traits.get(own.source) ?? describeBlock(own.source)).refers)
       ) {
         view.dirty = true;
+        if (replaced) continue;
+        // 여기 오는 자리는 원문이 같고 설정이나 정의 목록이 바뀌었다. 앞에 같은 이름의 정의가 생기거나 없어지면
+        // 중복 여부가 바뀐다. 다시 그리기(느린 조각)를 기다리지 않고 옛 숨김 표시를 없애고,
+        // 그대로인 표시는 줄 이동만 반영한다 (#57)
+        if (live.before.has(prior) !== live.after.has(own)) view.clearMarker();
+        view.move(pairs, prior);
       } else view.move(pairs, prior);
     }
   }

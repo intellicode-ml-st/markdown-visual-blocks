@@ -973,6 +973,91 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     });
   });
 
+  describe('짝지은 선언의 중복 여부가 편집으로 바뀌면 다시 그리기 전에도 표시를 맞춘다 (이슈 #57)', () => {
+    const memo = '// 안내\ndefine 명함\nhide: yes\nmd 느림';
+    // 처음 그림은 그대로 두고, 그 뒤의 '느림' 조각 그리기만 붙잡는다
+    const hold = () => {
+      let release!: () => void;
+      const slow = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const render = MarkdownRenderer.render;
+      vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (...args) => {
+        if (args[1].includes('느림')) await slow;
+        return render(...args);
+      });
+      return () => release();
+    };
+    const insert = async (before: string) => {
+      app.open(path, doc(memo));
+      change('compact');
+      let open = 0;
+      const { el } = await show(memo, pane(), () => open);
+      await wait();
+      const first = tag(el);
+      expect(first?.title).toBe('define 명함 · 3행');
+      const release = hold();
+      const text = doc(before, memo);
+      current.getValue.mockReturnValue(text);
+      open = 6;
+      app.edit(path, text);
+      await wait();
+      return { el, first, release };
+    };
+
+    it('같은 이름의 정의를 앞에 넣으면 느린 조각을 기다리는 동안에도 옛 표시를 없앤다', async () => {
+      const { el, release } = await insert('define 명함\nhide: yes\nbox 새것');
+      expect(tag(el)).toBeUndefined();
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+      release();
+      await wait();
+      expect(warning(el)).toContain('MDV4007');
+      expect(tag(el)).toBeUndefined();
+    });
+
+    it('다른 이름의 정의를 앞에 넣으면 표시를 그대로 두고 줄 번호만 바로 옮긴다', async () => {
+      const { el, first, release } = await insert('define 다른것\nhide: yes\nbox 새것');
+      expect(tag(el)).toBe(first);
+      expect(tag(el)?.title).toBe('define 명함 · 9행');
+      release();
+      await wait();
+      expect(warning(el)).toBeUndefined();
+      expect(tag(el)?.title).toBe('define 명함 · 9행');
+    });
+
+    it.each([
+      ['앞', true],
+      ['뒤', false],
+    ])('화면 밖의 숨긴 설정 %s에 설정을 넣으면 첫 설정일 때만 표시를 둔다', async (_, before) => {
+      app.open(path, doc(setup));
+      change('compact');
+      let open = 0;
+      const { el } = await show(setup, pane(), () => open);
+      await wait();
+      const first = tag(el);
+      expect(first).toBeTruthy();
+      visibility.get(el)!(false);
+      const extra = 'config\nhide: true\nstyle 다른 {fill: blue}';
+      const text = before ? doc(extra, setup) : doc(setup, extra);
+      current.getValue.mockReturnValue(text);
+      open = before ? 6 : 0;
+      app.edit(path, text);
+      await wait();
+      if (before) expect(tag(el)).toBeUndefined();
+      else expect(tag(el)).toBe(first);
+      visibility.get(el)!(true);
+      await wait();
+      if (before) {
+        expect(warning(el)).toContain('MDV4012');
+        expect(tag(el)).toBeUndefined();
+      } else {
+        expect(warning(el)).toBeUndefined();
+        expect(tag(el)).toBeTruthy();
+      }
+    });
+  });
+
   it.each([7, undefined])(
     '같은 블록을 앞에 넣은 직후 클릭한 자리의 여는 줄을 확인한다 (%s)',
     async (line) => {

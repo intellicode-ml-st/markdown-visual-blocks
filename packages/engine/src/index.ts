@@ -335,11 +335,13 @@ export interface BlockTraits {
   shared: boolean;
   /** 문서의 정의 블록과 한 묶음으로 봐야 하는가. 정의 블록이거나, 이 블록에 없는 조각을 쓴다 */
   refers: boolean;
+  /** 정의 블록의 이름. 이름이 같은 정의는 문서에서 먼저 나온 것만 쓰고 뒤의 것은 중복이다. 정의 블록이 아니면 칸이 없다 */
+  name?: string;
 }
 
 /**
- * 블록 하나의 역할과 참조 여부. 해석 단계만 돈다.
- * 무엇이 정의이고 무엇이 참조인지는 엔진이 판단한다. 바깥은 원문을 따로 읽어 짐작하지 않는다.
+ * 블록 하나의 역할, 참조 여부, 정의 이름. 해석 단계만 돈다.
+ * 무엇이 정의이고 무엇이 참조인지, 정의의 이름이 무엇인지는 엔진이 판단한다. 바깥은 원문을 따로 읽어 짐작하지 않는다.
  */
 export function describeBlock(source: string): BlockTraits {
   const registry = createDefaultRegistry();
@@ -354,7 +356,9 @@ export function describeBlock(source: string): BlockTraits {
     role === 'use' ||
     outside(block.roots) ||
     Object.values(block.parts ?? {}).some((part) => outside(part.nodes));
-  return { role, shared: role === 'define' || role === 'config', refers };
+  const traits: BlockTraits = { role, shared: role === 'define' || role === 'config', refers };
+  if (role === 'define' && block.refName !== undefined) traits.name = block.refName;
+  return traits;
 }
 
 export { createEstimator } from './estimator';
