@@ -29,7 +29,7 @@ export function openResultPanel(
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
-<style>body{padding:16px} #stage svg{max-width:100%;height:auto;border:1px solid #8884;background:#fff} #warnings{font-size:12px}</style>
+<style>body{padding:16px} #stage > svg{max-width:100%;height:auto;border:1px solid #8884;background:#fff} #warnings{font-size:12px}</style>
 </head>
 <body>
 <div id="stage"></div>

@@ -1,5 +1,5 @@
 import { esc, num } from '../svg';
-import { fitsText, wrapText } from '../text';
+import { fitsText, textCharacters, wrapText } from '../text';
 import type { KindDefinition } from './registry';
 import { rectAnchor, textColor } from './shapes';
 
@@ -15,6 +15,7 @@ export const md: KindDefinition = {
   countsAsDepth: false,
   shape: false,
   slot: 'md',
+  clipSlot: true,
   measure(node, request, ctx) {
     const width = request.width ?? request.maxWidth;
     const limit = request.height ?? request.maxHeight;
@@ -31,11 +32,11 @@ export const md: KindDefinition = {
     const height = fit(wrapped.lines.length * wrapped.lineHeight);
     const visible = Math.floor(height / wrapped.lineHeight + 1e-6);
     const lines = wrapped.lines.slice(0, visible);
-    // 가로 자동 칸에 들어가지 않는 단어는 말줄임표 없이 보이는 부분만 남긴다.
-    if (ctx.style.autoWidth && !fitsText(wrapped.width, width)) {
+    // 줄을 나눠도 칸에 들어가지 않는 단어는 말줄임표 없이 보이는 부분만 남긴다.
+    if (!fitsText(wrapped.width, width)) {
       for (const [i, line] of lines.entries()) {
         if (fitsText(ctx.measurer.measureText(line, textStyle).width, width)) continue;
-        const chars = Array.from(line);
+        const chars = textCharacters(line);
         let low = 0,
           high = chars.length;
         while (low + 1 < high) {
@@ -56,12 +57,14 @@ export const md: KindDefinition = {
     const fontSize = placed.style.fontSize;
     const lineHeight = placed.lineHeight ?? fontSize * ctx.defaults.lineHeightRatio;
     const size = fontSize === ctx.defaults.fontSize ? '' : ` font-size="${num(fontSize)}"`;
-    return placed.lines
+    const text = placed.lines
       .map(
         (line, i) =>
-          `<text x="${num(at.x)}" y="${num(at.y + lineHeight * (i + 0.5))}" dominant-baseline="central"${size} fill="${textColor(placed, ctx)}">${esc(line)}</text>`,
+          `<text x="0" y="${num(lineHeight * (i + 0.5))}" dominant-baseline="central"${size} fill="${textColor(placed, ctx)}">${esc(line)}</text>`,
       )
       .join('');
+    // 실제 글꼴이 추정보다 넓어도 잉크가 이웃 칸을 덮지 않도록 본문 경계에서 가린다.
+    return `<svg x="${num(at.x)}" y="${num(at.y)}" width="${num(at.width)}" height="${num(at.height)}" overflow="hidden">${text}</svg>`;
   },
   helpExample: 'md\n  **굵은 글자**와 [링크](https://example.com)',
 };

@@ -652,21 +652,18 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
       adjustedTotal += fixed[i]!;
       adjustedCount += 1;
     });
-    // 고유 폭이 없어 나눈 몫에 증감한 자동 칸도 고정 칸을 밀어내지 않는다.
-    if (axis === 'width' && fixedTotal + adjustedTotal > available + EPSILON) {
-      const shared = kids.flatMap((kid, i) =>
-        (style.autoWidth || kid.size === 'auto') && deltas[i] !== undefined ? [i] : [],
-      );
-      const needed = sum(shared.map((i) => fixed[i]!));
-      if (needed > 0) {
-        const space = Math.max(0, available - fixedTotal - (adjustedTotal - needed));
-        for (const i of shared) fixed[i] = fixed[i]! * (space / needed);
-        adjustedTotal += space - needed;
-        warn('auto-shrunk', line, axis);
-      }
+    // 일반 칸과 고유 폭이 없는 자동 칸 모두 증감한 요청 폭에 비례해 줄인다.
+    const remaining = Math.max(0, available - fixedTotal);
+    if (axis === 'width' && adjustedTotal > remaining) {
+      const factor = remaining / adjustedTotal;
+      deltas.forEach((delta, i) => {
+        if (delta !== undefined) fixed[i] = fixed[i]! * factor;
+      });
+      if (adjustedTotal > remaining + EPSILON) warn('auto-shrunk', line, axis);
+      adjustedTotal = remaining;
     }
     let rest = shareCount - adjustedCount;
-    let space = Math.max(0, available - fixedTotal - adjustedTotal);
+    let space = Math.max(0, remaining - adjustedTotal);
     if (minimumHeights) {
       // 이웃 열에 맞춰 늘어난 높이는 균등 분할한다. 긴 글자가 잘리는 칸부터 필요한 높이를 남긴다.
       const flexible = kids.map((_, i) => i).filter((i) => fixed[i] === undefined);
@@ -967,12 +964,12 @@ export function layout(block: ParsedBlock, options: LayoutOptions): LaidOutBlock
 
   const slots: SlotPlacement[] = [];
   const collect = (placed: PlacedNode): void => {
-    const kind = registry.get(placed.node.kind)?.slot;
-    if (placed.slot && kind && placed.node.slotId) {
+    const def = registry.get(placed.node.kind);
+    if (placed.slot && def?.slot && placed.node.slotId) {
       const slot: SlotPlacement = {
         slotId: placed.node.slotId,
-        kind,
-        clip: !!placed.style.autoWidth || placed.style.overflow !== 'grow',
+        kind: def.slot,
+        clip: !!def.clipSlot || !!placed.style.autoWidth || placed.style.overflow !== 'grow',
         source: placed.node.body ?? placed.node.text,
         ...(placed.content ?? placed.box),
       };
