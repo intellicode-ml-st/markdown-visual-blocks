@@ -236,6 +236,19 @@ describe('사전 정의 변경', () => {
     expect(stats.mounts).toBe(count);
   });
 
+  it('입력 직후 편집기를 닫고 바깥에서 정의를 바꾸면 그 변경을 반영한다', async () => {
+    // PR #35 리뷰: 마지막 입력에서 0.15초 안에 온 저장 알림을 읽지 않고 버렸다
+    app.open(path, doc(def, use));
+    const a = (await draw(use)).el;
+    app.edit(path, doc('define 카드\nbox 편집', use));
+    await wait(50);
+    app.closeEditor(path);
+    app.modify(path, doc('define 카드\nbox 바깥', use));
+    await wait();
+    expect(svg(a)).toContain('바깥');
+    expect(svg((await draw(use)).el)).toContain('바깥');
+  });
+
   it('늦은 파일 읽기로 새 편집을 덮지 않고 대기 중에 열린 화면도 함께 그린다', async () => {
     app.open(path, doc(def, use));
     const a = (await draw(use)).el;
