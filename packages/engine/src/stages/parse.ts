@@ -49,11 +49,29 @@ import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
+/** 연결 줄 진단에서 보는 .스타일 하나. 이름의 글자는 STYLE_USE와 같다(.강조:특수, .강조::특수, .:특수 를 받는다).
+ *  다만 이름 끝에 붙은 콜론은 라벨 구분으로 본다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 .선 : 과 같은 안내를 받는다) */
+const HINT_STYLE = String.raw`\.[^\s.{}@#]*[^\s.{}@#:]`;
+/** 연결 줄 진단에서 보는 앞부분: #출발점, 연결 기호, #도착점 */
+const HINT_ENDS = String.raw`^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*`;
+/** 점만으로 된 낱말(.., ...). STYLE_USE는 점 다음에 이름 글자가 있어야 스타일로 읽으므로 라벨 글자다.
+ *  점 하나(. 실패)나 점 뒤에 글자가 붙은 것(..강조, ...대기)은 이름을 빠뜨리거나 점을 더 친 스타일과 가릴 수 없어 넣지 않는다 */
+const DOTS_WORD = String.raw`\.{2,}(?=\s|$)`;
 /** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
- *  스타일 이름에 콜론은 들어가지 않는다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 줄과 같이 선 스타일 안내를 받는다).
- *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다) */
-const LABEL_WITHOUT_COLON =
-  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*((?:\s+\.[^\s.{}@#:]+)*)\s+(?!<->|->|--|#)[^\s.{:]/;
+ *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다).
+ *  점으로 시작하면 점만으로 된 낱말일 때만 라벨이다 */
+const LABEL_WITHOUT_COLON = new RegExp(
+  String.raw`${HINT_ENDS}((?:\s+${HINT_STYLE})*)\s+(?!<->|->|--|#)(?:[^\s.{:]|${DOTS_WORD})`,
+);
+/** 선 속성 뒤에서 스타일을 건너뛴 나머지가 라벨 글자로 시작하는지. LABEL_WITHOUT_COLON과 같은 글자를 보되 { 는 라벨 속성으로 본다 */
+const LABEL_AFTER_LINE_ATTRS = new RegExp(String.raw`^(?!<->|->|--|#)(?:[^:.]|${DOTS_WORD})`);
+/** 양 끝은 맞는데 도착점 뒤의 .스타일 다음에 콜론이 오는 줄. 해석 단계는 그 스타일이 선의 것인지 라벨의 것인지 모른다.
+ *  이름 끝에 붙은 콜론은 뒤가 공백이나 줄 끝일 때만 구분으로 본다(.강조:실패 는 이름이 강조:실패 인 스타일이다) */
+const STYLES_BEFORE_COLON = new RegExp(String.raw`${HINT_ENDS}(?:\s+${HINT_STYLE})+(?:\s+:|:(?=\s|$))`);
+/** 선 속성의 닫는 } 뒤. 앞의 .스타일(1번 묶음)과 나머지(2번 묶음)로 나눈다. 스타일에 콜론을 붙여 써도(.선: 실패) 스타일로 본다.
+ *  붙은 콜론은 STYLES_BEFORE_COLON과 같이 뒤가 공백이나 줄 끝일 때만 구분으로 본다.
+ *  s 플래그: 줄은 LF와 CRLF로만 나누므로 줄 안에 CR, U+2028, U+2029가 남을 수 있다. 나머지가 이들을 넘어야 언제나 맞는다 */
+const AFTER_LINE_ATTRS = new RegExp(String.raw`^((?:${HINT_STYLE}(?:\s+|(?=:(?:\s|$))|$))*)(.*)$`, 's');
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 interface Line {
@@ -546,12 +564,22 @@ export function parse(
           const close = prefix.rest.indexOf('}', open);
           if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
           else if (close < 0) problem = 'brace';
-          // 닫는 } 뒤가 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다. 콜론을 넣으면 "-> #c"가 라벨이 된다
-          else if (/^(?!<->|->|--|#)[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+          else {
+            // 닫는 } 뒤의 .스타일은 건너뛰고 본다. 그다음이 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다(콜론을 넣으면 "-> #c"가 라벨이 된다).
+            // 스타일 다음에 라벨 글자가 오면 선 속성이 없는 줄과 같은 라벨 스타일 안내를 낸다.
+            // 스타일로 읽지 못한 점(.강조->#c)은 점만으로 된 낱말(...)이 아니면 라벨 글자로 보지 않는다(선 속성이 없는 줄과 같다).
+            // { 는 남긴다: 선 속성을 이미 썼으면 뒤의 { 는 라벨 속성이고, 라벨 속성의 자리는 콜론 뒤다
+            const [, styles, rest] = AFTER_LINE_ATTRS.exec(prefix.rest.slice(close + 1).trimStart())!;
+            if (LABEL_AFTER_LINE_ATTRS.test(rest!)) problem = styles ? 'label-style-colon' : 'colon';
+            // 스타일 다음이 콜론이면 선 속성이 없는 줄과 같이 두 자리를 함께 알린다
+            else if (styles && rest!.startsWith(':')) problem = 'style-before-colon';
+          }
         } else {
           const label = LABEL_WITHOUT_COLON.exec(prefix.rest);
           // 라벨 스타일을 건너뛰었으면 스타일도 콜론 뒤에 둔다고 알린다. 글자 앞에만 넣으면 선 스타일이 된다
           if (label) problem = label[1] ? 'label-style-colon' : 'label-colon';
+          // 스타일 다음이 콜론이면 출발점 앞으로만 보내지 않는다. 라벨의 스타일이었다면 경고 없이 글자색이 빠진다
+          else if (STYLES_BEFORE_COLON.test(prefix.rest)) problem = 'style-before-colon';
         }
         warn('bad-connection', l.line, problem);
         continue;
