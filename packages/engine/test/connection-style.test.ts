@@ -191,6 +191,17 @@ it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜�
   // 선 뒤에 스타일을 쓴 줄과 선 속성 뒤 라벨은 지금 안내를 지킨다
   expect(message('#a -> #b .선 : 실패')).toContain('선 스타일은 출발점 앞에');
   expect(message('#a -> #b {color:red} 값')).toContain('선 속성 뒤에 라벨을 쓸 때는 콜론');
+  // PR #59 다시 리뷰: 점만으로 된 낱말(..., ..)은 스타일로 읽히지 않는 라벨 글자다. 선 속성 뒤에서도 콜론을 안내한다
+  for (const tail of ['... 대기 중', '...', '..', '....']) {
+    expect(message(`#a -> #b ${tail}`), tail).toContain('라벨 앞에 콜론(:)');
+    expect(message(`#a -> #b {stroke:red} ${tail}`), `{stroke:red} ${tail}`).toContain(
+      '선 속성 뒤에 라벨을 쓸 때는 콜론',
+    );
+    // 안내대로 콜론을 넣으면 그 글자 그대로 그려진다
+    const fixed = draw(`#a -> #b {stroke:red} : ${tail}`);
+    expect(fixed.warnings, tail).toEqual([]);
+    expect(fixed.svg, tail).toContain(`>${tail}</text>`);
+  }
   // PR #55 리뷰: 도착점 뒤가 화살표나 #이름이면 라벨이 아니다. 안내대로 콜론을 넣으면 "-> #c"가 라벨로 그려진다
   for (const line of ['#a -> #b -> #c', '#a -> #b #c', '#a->#b--#c']) {
     expect(message(line), line).toContain('#이름을 쓰세요');
@@ -258,6 +269,12 @@ it('도착점 뒤의 스타일은 선 속성이 있든 없든 같은 안내를 �
     ['.:특수 -> #c', basic],
     ['.a.b 실패', basic],
     ['. 실패', basic],
+    // PR #59 다시 리뷰: 스타일 다음의 점만으로 된 낱말도 라벨 글자다
+    ['.강조 ...', labelStyle],
+    ['.강조 ... 대기', labelStyle],
+    // 점 뒤에 글자가 붙으면 점을 더 친 스타일 오타(..강조)와 가릴 수 없어 라벨 글자로 보지 않는다
+    ['..강조 실패', basic],
+    ['...대기 중', basic],
   ] as const) {
     const plain = message(`#a -> #b ${tail}`);
     expect(plain, tail).toContain(expected);

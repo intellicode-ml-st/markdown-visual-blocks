@@ -54,11 +54,17 @@ const SEPARATOR = '---';
 const HINT_STYLE = String.raw`\.[^\s.{}@#]*[^\s.{}@#:]`;
 /** 연결 줄 진단에서 보는 앞부분: #출발점, 연결 기호, #도착점 */
 const HINT_ENDS = String.raw`^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*`;
+/** 점만으로 된 낱말(.., ...). STYLE_USE는 점 다음에 이름 글자가 있어야 스타일로 읽으므로 라벨 글자다.
+ *  점 하나(. 실패)나 점 뒤에 글자가 붙은 것(..강조, ...대기)은 이름을 빠뜨리거나 점을 더 친 스타일과 가릴 수 없어 넣지 않는다 */
+const DOTS_WORD = String.raw`\.{2,}(?=\s|$)`;
 /** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
- *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다) */
+ *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다).
+ *  점으로 시작하면 점만으로 된 낱말일 때만 라벨이다 */
 const LABEL_WITHOUT_COLON = new RegExp(
-  String.raw`${HINT_ENDS}((?:\s+${HINT_STYLE})*)\s+(?!<->|->|--|#)[^\s.{:]`,
+  String.raw`${HINT_ENDS}((?:\s+${HINT_STYLE})*)\s+(?!<->|->|--|#)(?:[^\s.{:]|${DOTS_WORD})`,
 );
+/** 선 속성 뒤에서 스타일을 건너뛴 나머지가 라벨 글자로 시작하는지. LABEL_WITHOUT_COLON과 같은 글자를 보되 { 는 라벨 속성으로 본다 */
+const LABEL_AFTER_LINE_ATTRS = new RegExp(String.raw`^(?!<->|->|--|#)(?:[^:.]|${DOTS_WORD})`);
 /** 양 끝은 맞는데 도착점 뒤의 .스타일 다음에 콜론이 오는 줄. 해석 단계는 그 스타일이 선의 것인지 라벨의 것인지 모른다.
  *  이름 끝에 붙은 콜론은 뒤가 공백이나 줄 끝일 때만 구분으로 본다(.강조:실패 는 이름이 강조:실패 인 스타일이다) */
 const STYLES_BEFORE_COLON = new RegExp(String.raw`${HINT_ENDS}(?:\s+${HINT_STYLE})+(?:\s+:|:(?=\s|$))`);
@@ -561,10 +567,10 @@ export function parse(
           else {
             // 닫는 } 뒤의 .스타일은 건너뛰고 본다. 그다음이 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다(콜론을 넣으면 "-> #c"가 라벨이 된다).
             // 스타일 다음에 라벨 글자가 오면 선 속성이 없는 줄과 같은 라벨 스타일 안내를 낸다.
-            // 스타일로 읽지 못한 점(.강조->#c)은 라벨 글자로 보지 않는다(선 속성이 없는 줄과 같다). { 는 남긴다: 선 속성을 이미 썼으면
-            // 뒤의 { 는 라벨 속성이고, 라벨 속성의 자리는 콜론 뒤다
+            // 스타일로 읽지 못한 점(.강조->#c)은 점만으로 된 낱말(...)이 아니면 라벨 글자로 보지 않는다(선 속성이 없는 줄과 같다).
+            // { 는 남긴다: 선 속성을 이미 썼으면 뒤의 { 는 라벨 속성이고, 라벨 속성의 자리는 콜론 뒤다
             const [, styles, rest] = AFTER_LINE_ATTRS.exec(prefix.rest.slice(close + 1).trimStart())!;
-            if (/^(?!<->|->|--|#)[^:.]/.test(rest!)) problem = styles ? 'label-style-colon' : 'colon';
+            if (LABEL_AFTER_LINE_ATTRS.test(rest!)) problem = styles ? 'label-style-colon' : 'colon';
             // 스타일 다음이 콜론이면 선 속성이 없는 줄과 같이 두 자리를 함께 알린다
             else if (styles && rest!.startsWith(':')) problem = 'style-before-colon';
           }
