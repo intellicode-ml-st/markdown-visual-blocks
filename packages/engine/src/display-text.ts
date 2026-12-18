@@ -1,15 +1,25 @@
+import { VARIABLE_NAME, objectPrefix } from './block-syntax';
 import type { KindDefinition } from './kinds/registry';
 import type { TextPart } from './model';
 import type { MessageCode } from './tables';
 
-const NAME = /[\p{L}_][\p{L}\p{N}_]*/u;
-export const ASSIGNMENT = new RegExp('^\\$(' + NAME.source + ')\\s*=\\s*(.*)$', 'u');
-export const PLACEHOLDER = new RegExp('^\\$(' + NAME.source + ')$', 'u');
+export const PLACEHOLDER = new RegExp('^\\$(' + VARIABLE_NAME.source + ')$', 'u');
 
 /** 해석과 자동 완성이 같은 경계에서 속성과 크기를 찾도록 인용 부분의 길이만 남긴다. */
-export function scanLine(source: string, kind?: Pick<KindDefinition, 'shape' | 'slot'>, headLength = 0) {
+export function scanLine(
+  source: string,
+  kind?: Pick<KindDefinition, 'shape' | 'slot'>,
+  styles?: ReadonlySet<string>,
+) {
   // 도형의 내용이 시작하는 자리에서만 인용을 연다. 본문과 경로의 따옴표는 일반 글자다.
-  if (kind && (!kind.shape || kind.slot || !/^\s*(?:[.#]\S+\s+)*"/.test(source.slice(headLength))))
+  if (
+    kind &&
+    (!kind.shape ||
+      kind.slot ||
+      !source.includes('"') ||
+      !styles ||
+      !objectPrefix(source, styles).rest.startsWith('"'))
+  )
     return { outside: source, inside: false };
   let inside = false;
   let outside = '';
@@ -40,7 +50,10 @@ export function readText(source: string, line: number, warn: Report): DisplayTex
     if (/["$]/.test(source)) warn('quote-text', line, source);
     return { text: source };
   }
-  const variable = new RegExp('\\$(?:(' + NAME.source + ')|\\{(' + NAME.source + ')\\})', 'uy');
+  const variable = new RegExp(
+    '\\$(?:(' + VARIABLE_NAME.source + ')|\\{(' + VARIABLE_NAME.source + ')\\})',
+    'uy',
+  );
   const parts: TextPart[] = [];
   let literal = '';
   const problems = new Set<MessageCode>();

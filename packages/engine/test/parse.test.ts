@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createDefaultRegistry } from '../src/kinds';
 import { parse } from '../src/stages/parse';
-import { render } from '../src/index';
+import { completeSyntax, render } from '../src/index';
 
 const registry = createDefaultRegistry();
 const FENCE = '"""';
@@ -363,4 +363,87 @@ describe('fuzz: 어떤 입력에도 무너지지 않는다 (R004)', () => {
     console.log(`[fuzz parse] 블록 전체 실패 ${failed}/${total} (${(rate * 100).toFixed(1)}%)`);
     expect(rate).toBeLessThanOrEqual(0.95);
   });
+});
+
+it('여러 줄 경계를 섞어도 해석이 도달한 마지막 스타일과 상자를 함께 읽는다', () => {
+  const line = fc.tuple(
+    fc.constantFrom(0, 0, 0, 1, 2, 2, 3, 4, 6),
+    fc.constantFrom(
+      'box X',
+      'text T',
+      'rows',
+      'md',
+      'table',
+      'image p',
+      'unknown',
+      '// 주석',
+      '',
+      'style',
+      'style s',
+      'define',
+      'define 카드',
+      'use 카드',
+      'repeat 카드',
+      'color:red',
+      'width:200',
+      '#a -> #b',
+      '.s #a -> #b',
+      'a -> b',
+      '$x =',
+      '$x = """',
+      FENCE,
+      FENCE,
+    ),
+  );
+  fc.assert(
+    fc.property(fc.array(line, { minLength: 1, maxLength: 6 }), (prefix) => {
+      const block = p([
+        'define 카드',
+        '  box $x',
+        ...prefix.map(([indent, text]) => ' '.repeat(indent) + text),
+        'style done {fill:red}',
+        'box .done OK',
+      ]);
+      // 닫히지 않은 울타리에서만 해석이 마지막 두 줄 전에 멈춘다.
+      if (block.fatal) return block.warnings.some((w) => w.code === 'unclosed-text');
+      const last = block.roots.at(-1);
+      return last?.text === 'OK' && last.attrs.fill?.value === 'red';
+    }),
+    { seed: 52, numRuns: 20_000 },
+  );
+});
+
+it('들여쓴 상자에 스타일이 실제로 적용되는 경우에만 이름을 제안한다', () => {
+  const indent = fc.constantFrom('', ' ', '  ', '   ', '    ', '      ', '\t', '\t ');
+  const line = fc.tuple(
+    indent,
+    fc.constantFrom(
+      'box A',
+      'text T',
+      'rows',
+      'image p',
+      'md',
+      'table',
+      'use 카드',
+      'repeat 카드',
+      'style s',
+      'width:200',
+      '#a -> #b',
+      'unknown',
+      '// 주석',
+      FENCE,
+    ),
+  );
+  fc.assert(
+    fc.property(fc.array(line, { maxLength: 5 }), indent, (prefix, lead) => {
+      const lines = ['style done {fill:red}', ...prefix.map(([space, text]) => space + text)];
+      const typed = lead + 'box .don';
+      const items = completeSyntax([...lines, typed + ' OK'], lines.length, typed, ' OK', true);
+      const block = p([...lines, lead + 'box .done OK']);
+      const applied = (nodes: typeof block.roots): boolean =>
+        nodes.some((n) => (n.text === 'OK' && n.attrs.fill?.value === 'red') || applied(n.children));
+      return items.some((item) => item.insert === '.done') === applied(block.roots);
+    }),
+    { seed: 52, numRuns: 20_000 },
+  );
 });

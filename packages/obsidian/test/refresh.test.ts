@@ -103,6 +103,43 @@ async function draw(
   return { el, child };
 }
 
+describe('목록 안의 스타일', () => {
+  const source = 'style done {fill:#123456}\nrows\n  text A\n\tbox .don B';
+  const raw = source.replace(/^/gm, '  ');
+  const list = ['- ~~~mdv', raw, '  ~~~'].join('\n');
+
+  it('목록 앞머리까지 받은 Live Preview와 읽기 화면이 같은 줄을 그리고 함께 갱신된다', async () => {
+    app.open(path, list.replaceAll('\n', '\r\n'));
+    const live = (await draw(raw, path, 0)).el;
+    const reading = (await draw(source, path, 0)).el;
+    expect(own(live)?.dataset.mdvSource).toBe(source);
+    expect(svg(live)).toBe(svg(reading));
+    expect(svg(live)).toContain('.don B');
+    app.edit(path, list.replace('.don', '.done'));
+    await wait();
+    for (const el of [live, reading]) {
+      expect(svg(el)).toContain('#123456');
+      expect(svg(el)).not.toContain('.done');
+      expect(warning(el)).toContain('MDV1002');
+      expect(warning(el)).toContain('줄 5');
+      expect(warning(el)).not.toContain('MDV1001');
+    }
+  });
+
+  it('다른 곳에 들여쓴 본문이 같아도 여는 줄의 원문이 맞는 목록을 고른다', async () => {
+    app.open(path, list + '\n\n' + doc(raw));
+    expect(own((await draw(raw, path, 0)).el)?.dataset.mdvId).toBe('b0');
+    expect(own((await draw(raw, path, 7)).el)?.dataset.mdvId).toBe('b7');
+  });
+
+  it('여는 줄을 모르거나 원문이 다르면 임의로 앞머리를 떼지 않는다', async () => {
+    app.open(path, list);
+    const other = raw.replace(' B', ' 새로 입력');
+    expect(own((await draw(raw)).el)?.dataset.mdvSource).toBe(raw);
+    expect(own((await draw(other, path, 0)).el)?.dataset.mdvSource).toBe(other);
+  });
+});
+
 describe('사전 정의 변경', () => {
   it('저장하지 않은 설정 추가·스타일 수정·삭제를 같은 문서의 두 화면에만 반영한다', async () => {
     const styled = 'box .강조 강조';

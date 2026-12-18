@@ -1,5 +1,5 @@
-import { ASSIGNMENT, PLACEHOLDER, readText } from '../display-text';
-import { STYLE_USE } from '../block-syntax';
+import { ASSIGNMENT, STYLE_USE } from '../block-syntax';
+import { PLACEHOLDER, readText } from '../display-text';
 import { splitRow } from '../pipe-row';
 /**
  * 표. 스스로 그리지 않는 편의 표기다. 한 줄에 한 행을 적은 본문을 rows, cols, text 로 푼다.

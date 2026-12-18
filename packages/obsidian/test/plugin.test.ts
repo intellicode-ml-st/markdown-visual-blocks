@@ -300,4 +300,25 @@ describe('Obsidian 문법 안내', () => {
       suggest.onTrigger({ line: 0, ch: 2 }, { getLine: () => 'bo', getValue: () => 'bo' } as never),
     ).toBeNull();
   });
+
+  it.each(['.완룔2', '.완료22'])('한글 스타일 %s에서 후보를 선택해야만 단어 전체가 바뀐다', (word) => {
+    const { suggest } = plugin as unknown as { suggest: import('../src/completion').MdvSuggest };
+    const editor = {
+      getLine: () => 'box ' + word + ' 설계',
+      getValue: () => [F + 'mdv', 'style 완료2 {fill:red}', editor.getLine(), F].join('\n'),
+      replaceRange: vi.fn(),
+      setCursor: vi.fn(),
+    };
+    const range = suggest.onTrigger({ line: 2, ch: 8 }, editor as never);
+    expect(range?.query).toBe(word.slice(0, 4));
+    expect(editor.replaceRange).not.toHaveBeenCalled();
+    suggest.context = { ...range!, editor: editor as never, file: app.workspace.getActiveFile() as never };
+    suggest.selectSuggestion(suggest.getSuggestions()[0]!);
+    expect(editor.replaceRange).toHaveBeenCalledWith(
+      '.완료2',
+      { line: 2, ch: 4 },
+      { line: 2, ch: 4 + word.length },
+    );
+    expect(editor.setCursor).toHaveBeenCalledWith({ line: 2, ch: 8 });
+  });
 });
