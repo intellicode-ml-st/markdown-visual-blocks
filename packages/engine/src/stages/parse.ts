@@ -33,10 +33,11 @@ import { makeWarning } from '../warn';
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
-/** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다.
+/** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
+ *  스타일 이름에 콜론은 들어가지 않는다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 줄과 같이 선 스타일 안내를 받는다).
  *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다) */
 const LABEL_WITHOUT_COLON =
-  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*(?:\s+\.[^\s.{}@#]+)*\s+(?!<->|->|--|#)[^\s.{:]/;
+  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*((?:\s+\.[^\s.{}@#:]+)*)\s+(?!<->|->|--|#)[^\s.{:]/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
@@ -571,8 +572,13 @@ export function parse(
           const close = prefix.rest.indexOf('}', open);
           if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
           else if (close < 0) problem = 'brace';
-          else if (/^[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
-        } else if (LABEL_WITHOUT_COLON.test(prefix.rest)) problem = 'label-colon';
+          // 닫는 } 뒤가 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다. 콜론을 넣으면 "-> #c"가 라벨이 된다
+          else if (/^(?!<->|->|--|#)[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+        } else {
+          const label = LABEL_WITHOUT_COLON.exec(prefix.rest);
+          // 라벨 스타일을 건너뛰었으면 스타일도 콜론 뒤에 둔다고 알린다. 글자 앞에만 넣으면 선 스타일이 된다
+          if (label) problem = label[1] ? 'label-style-colon' : 'label-colon';
+        }
         warn('bad-connection', l.line, problem);
         continue;
       }

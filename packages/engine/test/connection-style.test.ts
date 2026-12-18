@@ -197,10 +197,27 @@ it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜�
     expect(message(line), line).not.toContain('라벨 앞에 콜론');
   }
   // 도착점 뒤의 스타일 다음에 글자가 오면 라벨 스타일이다. 콜론은 스타일 앞에 넣는다
+  const styled = (line: string) => message('style 강조 {color:red}\nstyle 굵게 {font-weight:bold}\n' + line);
   for (const line of ['#a -> #b .강조 실패', '#a -> #b .강조 .굵게 실패']) {
-    expect(message('style 강조 {color:red}\nstyle 굵게 {font-weight:bold}\n' + line), line).toContain(
-      '라벨 앞에 콜론(:)',
-    );
+    expect(styled(line), line).toContain('라벨 앞에 콜론(:)');
+    // PR #58 리뷰: 글자 앞에만 콜론을 넣으면 스타일이 선 스타일이 되어 글자색이 버려진다
+    expect(styled(line), line).toContain('라벨의 스타일도 콜론 뒤에');
+  }
+  expect(message('#a -> #b 값')).not.toContain('라벨의 스타일');
+  // PR #58 리뷰: 스타일 이름에 콜론을 붙여 쓴 줄(.선:)은 라벨 스타일이 아니다. 띄어 쓴 줄과 같이 안내한다
+  for (const line of ['#a -> #b .선: 실패', '#a -> #b .강조: 실패', '#a -> #b .선 : 실패']) {
+    const found = message('style 선 {stroke:red}\nstyle 강조 {color:red}\n' + line);
+    expect(found, line).toContain('선 스타일은 출발점 앞에');
+    expect(found, line).not.toContain('라벨 앞에 콜론');
+  }
+  // PR #58 리뷰: 선 속성 뒤가 화살표나 #이름이어도 라벨이 아니다. 안내대로 콜론을 넣으면 "-> #c"가 라벨로 그려진다
+  for (const line of [
+    '#a -> #b {stroke:red} -> #c',
+    '#a -> #b {stroke:red} #c',
+    '#a -> #b {stroke:red} --#c',
+  ]) {
+    expect(message(line), line).toContain('#이름을 쓰세요');
+    expect(message(line), line).not.toContain('콜론');
   }
 });
 it('맞닿은 상자 사이의 선과 화살촉은 상자 글자와 상관없이 그리지 않는다', () => {
