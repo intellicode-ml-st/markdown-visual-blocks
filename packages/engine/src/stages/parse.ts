@@ -33,11 +33,16 @@ import { makeWarning } from '../warn';
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
+/** 연결 줄 진단에서 보는 .스타일 하나. 이름 가운데의 콜론은 이름의 일부다(STYLE_USE와 같이 .강조:특수 를 받는다).
+ *  이름 끝에 붙은 콜론은 라벨 구분으로 본다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 .선 : 과 같은 안내를 받는다) */
+const HINT_STYLE = String.raw`\.[^\s.{}@#:]+(?::[^\s.{}@#:]+)*`;
 /** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
- *  스타일 이름에 콜론은 들어가지 않는다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 줄과 같이 선 스타일 안내를 받는다).
  *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다) */
-const LABEL_WITHOUT_COLON =
-  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*((?:\s+\.[^\s.{}@#:]+)*)\s+(?!<->|->|--|#)[^\s.{:]/;
+const LABEL_WITHOUT_COLON = new RegExp(
+  String.raw`^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*((?:\s+${HINT_STYLE})*)\s+(?!<->|->|--|#)[^\s.{:]`,
+);
+/** 선 속성의 닫는 } 뒤. 앞의 .스타일(1번 묶음)과 나머지(2번 묶음)로 나눈다. 스타일에 콜론을 붙여 써도(.선: 실패) 스타일로 본다 */
+const AFTER_LINE_ATTRS = new RegExp(String.raw`^((?:${HINT_STYLE}(?:\s+|(?=:)|$))*)(.*)$`);
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
@@ -572,8 +577,12 @@ export function parse(
           const close = prefix.rest.indexOf('}', open);
           if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
           else if (close < 0) problem = 'brace';
-          // 닫는 } 뒤가 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다. 콜론을 넣으면 "-> #c"가 라벨이 된다
-          else if (/^(?!<->|->|--|#)[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+          else {
+            // 닫는 } 뒤의 .스타일은 건너뛰고 본다. 그다음이 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다(콜론을 넣으면 "-> #c"가 라벨이 된다).
+            // 스타일 다음에 라벨 글자가 오면 선 속성이 없는 줄과 같은 라벨 스타일 안내를 낸다
+            const [, styles, rest] = AFTER_LINE_ATTRS.exec(prefix.rest.slice(close + 1).trimStart())!;
+            if (/^(?!<->|->|--|#)[^:]/.test(rest!)) problem = styles ? 'label-style-colon' : 'colon';
+          }
         } else {
           const label = LABEL_WITHOUT_COLON.exec(prefix.rest);
           // 라벨 스타일을 건너뛰었으면 스타일도 콜론 뒤에 둔다고 알린다. 글자 앞에만 넣으면 선 스타일이 된다

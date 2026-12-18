@@ -200,7 +200,7 @@ export const MESSAGES = {
     if (problem === 'colon') return '선 속성 뒤에 라벨을 쓸 때는 콜론(:)을 넣으세요.';
     if (problem === 'label-colon') return '라벨 앞에 콜론(:)을 넣으세요. 예) #시작 -> #끝 : 라벨';
     if (problem === 'label-style-colon')
-      return '라벨 앞에 콜론(:)을 넣으세요. 라벨의 스타일도 콜론 뒤에 둡니다. 예) #시작 -> #끝 : .강조 라벨';
+      return '라벨 앞에 콜론(:)을 넣으세요. 라벨의 스타일은 콜론 뒤에, 선 스타일은 출발점 앞에 둡니다. 예) #시작 -> #끝 : .강조 라벨';
     return '연결 양쪽에 #이름을 쓰세요. 예) #시작 -> #끝. 선 스타일은 출발점 앞에 적으세요.';
   },
   'repeat-style': (arg: string) => `스타일 "${arg}" 앞에 점을 붙이세요. 예) .강조`,

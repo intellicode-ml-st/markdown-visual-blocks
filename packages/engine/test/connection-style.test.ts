@@ -201,7 +201,7 @@ it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜�
   for (const line of ['#a -> #b .강조 실패', '#a -> #b .강조 .굵게 실패']) {
     expect(styled(line), line).toContain('라벨 앞에 콜론(:)');
     // PR #58 리뷰: 글자 앞에만 콜론을 넣으면 스타일이 선 스타일이 되어 글자색이 버려진다
-    expect(styled(line), line).toContain('라벨의 스타일도 콜론 뒤에');
+    expect(styled(line), line).toContain('라벨의 스타일은 콜론 뒤에');
   }
   expect(message('#a -> #b 값')).not.toContain('라벨의 스타일');
   // PR #58 리뷰: 스타일 이름에 콜론을 붙여 쓴 줄(.선:)은 라벨 스타일이 아니다. 띄어 쓴 줄과 같이 안내한다
@@ -218,6 +218,37 @@ it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜�
   ]) {
     expect(message(line), line).toContain('#이름을 쓰세요');
     expect(message(line), line).not.toContain('콜론');
+  }
+});
+it('도착점 뒤의 스타일은 선 속성이 있든 없든 같은 안내를 받고, 라벨 스타일 안내는 선 스타일의 자리도 알린다', () => {
+  const message = (line: string) => {
+    const source = 'style 선 {stroke:red}\nstyle 강조 {color:red}\nstyle 강조:특수 {color:red}\n' + line;
+    const found = draw(source).warnings.filter((w) => w.code === 'bad-connection');
+    expect(found, line).toHaveLength(1);
+    return found[0]!.message;
+  };
+  // PR #58 리뷰 1: 해석 단계는 .선이 선 스타일인지 모른다(정의가 뒤나 다른 블록에 올 수 있다).
+  // 라벨 자리로만 보내면 선 속성이 경고 없이 빠지므로 두 자리를 함께 알린다
+  const labelStyle =
+    '라벨 앞에 콜론(:)을 넣으세요. 라벨의 스타일은 콜론 뒤에, 선 스타일은 출발점 앞에 둡니다.';
+  const basic = '연결 양쪽에 #이름을 쓰세요.';
+  for (const [tail, expected] of [
+    ['.선 실패', labelStyle],
+    ['.강조 실패', labelStyle],
+    // PR #58 리뷰 2: 이름 가운데의 콜론은 이름의 일부다(STYLE_USE와 같다). 끝에 붙은 콜론은 라벨 구분으로 본다
+    ['.강조:특수 실패', labelStyle],
+    ['.선: 실패', basic],
+    ['.강조:실패', basic],
+    // PR #58 리뷰 3: 스타일 다음이 화살표, #이름, 콜론, 줄 끝이면 라벨이 아니다
+    ['.강조 -> #c', basic],
+    ['.강조 #c', basic],
+    ['.강조 : 실패', basic],
+    ['.강조', basic],
+  ] as const) {
+    const plain = message(`#a -> #b ${tail}`);
+    expect(plain, tail).toContain(expected);
+    // 선 속성 뒤에서는 닫는 } 바로 뒤의 글자만 보고 콜론을 권했다. 안내대로 고치면 "-> #c"가 라벨이 된다
+    expect(message(`#a -> #b {stroke:red} ${tail}`), `{stroke:red} ${tail}`).toBe(plain);
   }
 });
 it('맞닿은 상자 사이의 선과 화살촉은 상자 글자와 상관없이 그리지 않는다', () => {
