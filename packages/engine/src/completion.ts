@@ -95,7 +95,7 @@ export function completeSyntax(
   const { start, role, parts } = inspectBlock(lines, registry);
   const hasFirst = start >= 0 && start < index;
   if (hasFirst && (role === 'use' || lines[start]!.text === '/help')) return [];
-  const { styles, cursor } = blockContext(lines, registry, index);
+  const { styles, cursor } = blockContext(lines, registry, parts, index);
   if (!cursor) return [];
   const { parent } = cursor;
   const indent = current.indent;
@@ -110,7 +110,13 @@ export function completeSyntax(
   if (canStyle && role !== 'config' && body.includes('.')) {
     for (const name of sharedStyles(blocks)) styles.add(name);
     const full = current.text.slice(kind.length);
-    const target = part ? (/^\s+\S+/.exec(full)?.[0].length ?? full.length) : 0;
+    let target = part ? (/^\s+\S+/.exec(full)?.[0].length ?? full.length) : 0;
+    // repeat는 앞 스타일의 정의 여부와 관계없이 각 이름을 따로 적용한다.
+    if (part && kind === 'repeat') {
+      const dot = body.lastIndexOf('.');
+      if (dot > target && /\s/.test(body[dot - 1]!) && !leadingStyles(body.slice(target, dot).trim()).rest)
+        target = dot;
+    }
     const correction = styleCorrection(full.slice(target), body.length - target, styles);
     if (correction) return correction;
   }

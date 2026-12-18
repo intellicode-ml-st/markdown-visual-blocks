@@ -257,7 +257,16 @@ describe('스타일 제안을 적용할 수 있는 위치', () => {
     expect(at('~~~mdv\nconfig\nstyle done\n~~~\n~~~mdv\nuse 카드 .don¦\n~~~')).toBeUndefined();
   });
 
-  it.each(['bogus\n  """', 'box A\n  $x = """'])('무시한 줄 %s 뒤에서 스타일 완성을 계속한다', (bad) => {
+  it.each([
+    'bogus\n  """',
+    'box A\n  $x = """',
+    'rows\n  define 카드\n    """',
+    'define\n  """',
+    'define 카드\n  box X\ndefine 카드\n  """',
+    'define :카드\n  box X\ndefine :카드\n  """',
+    'repeat :카드\n  """',
+    'text A\n  use 카드\n    $x = """',
+  ])('무시한 줄 %s 뒤에서 스타일 완성을 계속한다', (bad) => {
     expect(at(bad + '\nstyle done\nbox .don¦', true)?.items).toMatchObject([{ insert: '.done' }]);
   });
 
@@ -282,4 +291,50 @@ it.each(['cols\n  use 카드\n    """', 'text\n  box\n    """'])(
 
 it('속성 아래에 들여쓴 여러 줄 글자에서도 스타일을 가져오지 않는다', () => {
   expect(at('text\n  color:red\n    """\nstyle done\n    """\nbox .don¦', true)).toBeUndefined();
+});
+
+describe('반복 줄의 스타일은 하나씩 독립적으로 해석한다', () => {
+  const start = 'define 카드\n  box 가\nstyle black {color:black}\nstyle done {fill:red}\n';
+  const rows = '\n  | # |\n  | #a |';
+
+  it('앞 스타일이 틀려도 커서가 놓인 이름만 고친다', () => {
+    const source = start + 'repeat 카드 .blak .don' + rows;
+    expect(at(source.replace('.blak', '.blak¦'), true)).toMatchObject({
+      start: 10,
+      end: 15,
+      items: [{ insert: '.black' }],
+    });
+    const second = at(source.replace('.don', '.do¦n'), true);
+    expect(second).toMatchObject({ start: 16, end: 20, query: '.do', items: [{ insert: '.done' }] });
+    expect(at(source.replace('.don', '.don¦'), true)).toMatchObject({ start: 16, end: 20, query: '.don' });
+  });
+
+  it.each([
+    'use 카드 .blak .don¦',
+    'box .blak .don¦',
+    'repeat 카드 .blak .done¦',
+    'repeat 카드 .blak "값 .don¦ 뒤"',
+    'repeat 카드 .blak {fill: .don¦ }',
+    'repeat 카드 .blak\n  | . |\n  | .don¦ |',
+  ])('%s에는 제안하지 않는다', (line) => {
+    expect(at(start + line, true)).toBeUndefined();
+  });
+});
+
+it.each(['use 카드\n     $값 = """', 'box X\n     """'])(
+  '한 칸만 더 들여쓴 형제의 여러 줄 글자 안에서 스타일을 가져오지 않는다 (%s)',
+  (sibling) => {
+    const source = 'rows\n  text A\n   ' + sibling + '\nstyle done\n     """\nbox .don¦';
+    expect(at(source, true)).toBeUndefined();
+  },
+);
+
+it('여러 줄 글자 안의 define은 뒤에 나오는 실제 조각의 이름을 차지하지 않는다', () => {
+  const source = 'text\n  """\ndefine 카드\n  box X\n  """\ndefine 카드\n  box .don¦\nstyle done';
+  expect(at(source, true)?.items).toMatchObject([{ insert: '.done' }]);
+});
+
+it('콜론으로 시작하는 조각 이름도 use 줄로 읽고 여러 줄 값 속의 스타일은 무시한다', () => {
+  const source = 'define :카드\n  box $값\nuse :카드\n  $값 = """\nstyle done\n  """\nbox .don¦';
+  expect(at(source, true)).toBeUndefined();
 });

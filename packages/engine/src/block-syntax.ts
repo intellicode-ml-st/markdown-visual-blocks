@@ -77,9 +77,20 @@ export function leadingStyles(source: string) {
 
 export const STYLE_DEFINITION = /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/;
 
+/** 자식을 받지 않는 줄에서 한 단계보다 적게 들여쓰면 들여쓰기가 어긋난 형제다. */
+export function isOffsetSibling(indent: number, parent: { indent: number }, grand?: { indent: number }) {
+  return grand !== undefined && indent - parent.indent < parent.indent - grand.indent;
+}
+
 /** 해석과 완성에서 같은 줄을 건너뛴다. 커서 뒤에 정의된 스타일도 찾는다. */
-export function blockContext(lines: readonly SourceLine[], registry: KindRegistry, index = -1) {
+export function blockContext(
+  lines: readonly SourceLine[],
+  registry: KindRegistry,
+  parts: ReadonlyMap<number, string>,
+  index = -1,
+) {
   const styles = new Set<string>();
+  const seenParts = new Set<string>();
   const parents: { indent: number; head: string; skip: boolean }[] = [];
   let cursor: { parent?: string } | undefined;
   let fenced = false;
@@ -118,10 +129,21 @@ export function blockContext(lines: readonly SourceLine[], registry: KindRegistr
       const name = STYLE_DEFINITION.exec(text)?.[1];
       if (name) styles.add(name);
     }
-    if (!kind && ATTRIBUTE.test(text)) continue;
-    const skip = kind
-      ? kind.children === 'body' || (!!parent && registry.get(parent.head)?.children === 'none')
-      : head !== 'use' && head !== 'define' && head !== 'style';
+    // 여러 줄 글자 안에 적힌 define은 같은 이름의 실제 정의를 가리지 않는다.
+    const part = parts.get(i);
+    if (part !== undefined) {
+      const skip = !part || seenParts.has(part);
+      if (!skip) seenParts.add(part);
+      parents.push({ indent, head, skip });
+      continue;
+    }
+    // 해석과 같이 조각 줄을 속성보다 먼저 가린다. 예를 들어 use :카드의 :카드는 이름이다.
+    if (!kind && head !== 'use' && head !== 'repeat' && ATTRIBUTE.test(text)) continue;
+    let skip = kind ? kind.children === 'body' : head !== 'use' && head !== 'style';
+    if ((kind || head === 'use') && parent && registry.get(parent.head)?.children === 'none') {
+      if (isOffsetSibling(indent, parent, parents.at(-2))) parents.pop();
+      else skip = true;
+    }
     parents.push({ indent, head, skip });
   }
   return { styles, cursor };

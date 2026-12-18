@@ -14,6 +14,7 @@ import {
   objectPrefix,
   leadingStyles,
   inspectBlock,
+  isOffsetSibling,
   isNoise,
   TEXT_FENCE,
 } from '../block-syntax';
@@ -305,7 +306,7 @@ export function parse(
   // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
   const hasStyleKind = registry.get('style') !== undefined;
   const styles = new Map<string, Record<string, SourceValue>>(Object.entries(shared));
-  const styleNames = hasStyleKind ? new Set<string>() : blockContext(lines.slice(start), registry).styles;
+  const styleNames = hasStyleKind ? new Set<string>() : blockContext(lines, registry, partLines).styles;
   for (const name of styles.keys()) styleNames.add(name);
   const localStyles = new Set<string>();
   const applied = new Map<AstNode, string[]>();
@@ -660,16 +661,8 @@ export function parse(
 
     if (!isUse && (def.slot || def.children === 'body')) rawContent(node);
     while (stack.length > 0 && stack[stack.length - 1]!.indent >= l.indent) stack.pop();
-    // 자식을 받지 않는 오브젝트보다 조금만 더 들여쓴 줄은 어긋난 형제로 본다.
-    // "조금"의 기준은 그 부모가 쓰는 한 단계의 칸 수다
-    const above = stack[stack.length - 1];
-    const grand = stack[stack.length - 2];
-    if (
-      above &&
-      grand &&
-      childrenOf(above.node) !== 'objects' &&
-      l.indent - above.indent < above.indent - grand.indent
-    ) {
+    const above = stack.at(-1);
+    if (above && childrenOf(above.node) !== 'objects' && isOffsetSibling(l.indent, above, stack.at(-2))) {
       stack.pop();
     }
     const owner = stack[stack.length - 1];

@@ -211,12 +211,17 @@ it('닫힌 인용 뒤에 글자가 남으면 그 위치를 알리고 긴 내용�
 });
 
 it.each([
-  ['bogus\n  """', 1],
-  ['box A\n  $x = """', 2],
-  ['rows\n  bogus\n    """', 2],
-] as const)('무시한 줄의 따옴표가 이후 스타일을 가리지 않는다 (%s)', (bad, line) => {
+  ['bogus\n  """', 1, 'MDV1001'],
+  ['box A\n  $x = """', 2, 'MDV1001'],
+  ['rows\n  bogus\n    """', 2, 'MDV1001'],
+  ['rows\n  define 카드\n    """', 2, 'MDV1001'],
+  ['define\n  """', 1, 'MDV4003'],
+  ['define 카드\n  box X\ndefine 카드\n  """', 3, 'MDV4007'],
+  ['define :카드\n  box X\ndefine :카드\n  """', 3, 'MDV4007'],
+  ['text A\n  use 카드\n    $x = """', 2, 'MDV1008'],
+] as const)('무시한 줄의 따옴표가 이후 스타일을 가리지 않는다 (%s)', (bad, line, ref) => {
   const b = draw(bad + '\nstyle done {fill:red}\nbox .done OK');
-  expect(b.warnings).toMatchObject([{ ref: 'MDV1001', line }]);
+  expect(b.warnings).toMatchObject([{ ref, line }]);
   expect(b.svg).toContain('fill="#d9534f"');
   expect(b.svg).toContain('>OK</text>');
 });
@@ -252,4 +257,19 @@ it('use 줄의 스타일 오타는 새 경고를 내지 않고 고친 이름만 
   const after = draw(source + 'e');
   expect(after.warnings).toEqual([]);
   expect(after.svg).toContain('fill="#d9534f"');
+});
+
+it('앞에 모르는 스타일이 있을 때 repeat는 다음 스타일을 적용하고 use는 멈춘다', () => {
+  const start = 'define 카드\n  box 가\nstyle black {color:black}\nstyle done {fill:red}\n';
+  const source = start + 'repeat 카드 .blak .don\n  | # |\n  | #a |';
+  const before = draw(source);
+  expect(before.warnings.map((w) => w.ref)).toEqual(['MDV4011', 'MDV4011']);
+  expect(before.svg).not.toContain('fill="#d9534f"');
+  const after = draw(source.replace('.don', '.done'));
+  expect(after.warnings.map((w) => w.ref)).toEqual(['MDV4011']);
+  expect(after.svg).toContain('fill="#d9534f"');
+  const use = draw(start + 'use 카드 .blak .done');
+  expect(use.warnings).toEqual([]);
+  expect(use.svg).not.toContain('fill="#d9534f"');
+  expect(use.svg).toContain('>가</text>');
 });
