@@ -169,7 +169,7 @@ export async function captureDocument(
 
 /**
  * 그림마다 PNG 를 만든다. 한 블록의 PNG 가 실패해도 멈추지 않는다: 그 블록은 PNG 없이 두고 경고 줄을 더한다.
- * 변환은 끝까지 가고, 경고는 값으로 돌려준다 (ADR-009)
+ * 변환은 끝까지 가고, 경고는 값으로 돌려준다 (ADR-012)
  */
 export async function addPngs(
   figures: BlockFigure[],
