@@ -110,7 +110,7 @@ cols
 
 ### 인터페이스
 
-아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다.
+아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다. 그 뒤에 더해진 것(`RenderInput.includeLayout`, `BlockResult.layout`과 `LayoutNode`, `completeSyntax`, 종류 정의의 `attributeExamples`)은 2026-12-18에 넣었다.
 
 **측정기 인터페이스** (엔진 → 바깥)
 
@@ -139,6 +139,17 @@ export function findSlots(blocks: SourceBlock[]): SlotSource[];
 /** 블록 하나의 역할과 참조 여부. 해석 단계만 돈다. 화면 공통부의 결과 재사용과 Obsidian 어댑터가 원문을 따로 읽어 짐작하지 않고 이것을 쓴다 */
 export function describeBlock(source: string): BlockTraits;
 
+/** 편집기의 자동 완성. 블록의 줄들과 커서 위치로 종류·속성·값 후보를 낸다. 해석의 규칙만 쓰고 그리지 않는다.
+ *  index는 커서가 있는 줄, prefix와 suffix는 커서 앞뒤의 글자. single은 단독 .mdv 파일(파일 전체가 블록 하나) */
+export function completeSyntax(source: string[], index: number, prefix: string, suffix: string, single: boolean): SyntaxItem[];
+
+export interface SyntaxItem {
+  label: string;
+  insert: string;                   // 넣을 글자
+  example: string;                  // 후보 옆에 보이는 예시
+  kind: 'keyword' | 'attribute' | 'value';
+}
+
 export interface BlockTraits {
   role: 'draw' | 'define' | 'use' | 'config' | 'help';
   shared: boolean;                         // 문서의 다른 블록이 기대는 블록인가 (문서의 정의, 문서 설정)
@@ -158,6 +169,7 @@ export type RenderMode = 'embedded' | 'standalone';
 export interface RenderInput {
   blocks: SourceBlock[];            // 문서의 전용 블록들. 정의와 설정 블록 포함
   measurer?: Measurer;              // 없으면 내장 추정 측정기
+  includeLayout?: boolean;          // 미리보기의 레이아웃 가이드용 배치와 원문 위치를 함께 돌려준다. SVG에는 넣지 않는다
   mode: RenderMode;                 // 단독 파일 규칙의 적용 여부
   colors?: ColorScheme;             // 지정하지 않은 색의 기준. 없으면 문서 삽입은 host, 단독 파일은 fixed (ADR-015)
   document?: boolean;               // 단독 방식이지만 blocks가 한 문서의 블록들이다 (블록 이미지 저장)
@@ -186,8 +198,25 @@ export interface BlockResult {
   width: number;                    // 기준 폭 기준의 크기
   height: number;
   slots: SlotPlacement[];           // 바깥이 채울 빈자리
+  layout?: LayoutNode[];            // includeLayout일 때만
   warnings: Warning[];
   dependsOn: string[];              // 참조한 정의·설정 블록의 id. 결과 재사용의 비교에 쓴다
+}
+
+export interface LayoutNode {
+  name?: string;                    // 연결 이름. 조각 안의 이름은 연결에 쓰지 않는다
+  definitions?: string[];           // 이 자리에 펼친 조각 이름
+  kind: string;
+  flow?: 'column' | 'row';
+  box: Box;                         // 오브젝트의 자리
+  frame: Box;                       // 나눈 칸의 자리. 칸을 나누지 않았으면 box와 같다
+  paddingBoxes: Box[];              // 안쪽 여백 영역 (가이드가 칠한다)
+  gapBoxes: Box[];                  // 자식 사이 간격 영역
+  padding: Insets;
+  gap: number;
+  source: Location;                 // 정의 안의 실제 줄
+  uses: Location[];                 // 바깥에서 안쪽 순서의 사용 위치
+  children: LayoutNode[];
 }
 
 export interface SlotPlacement {
@@ -230,6 +259,7 @@ export interface KindDefinition {
   /** 연결선이 닿는 가장자리 위의 점 */
   anchor(box: Box, toward: Point): Point;
   draw(placed: PlacedNode, ctx: DrawContext): string;
+  attributeExamples?: Readonly<Record<string, string>>;  // 이 종류가 직접 읽는 속성과 값 예시. 속성 검사와 자동 완성이 쓴다
   helpExample: string;                     // /help와 종류별 예제 검사에 쓴다
 }
 ```
