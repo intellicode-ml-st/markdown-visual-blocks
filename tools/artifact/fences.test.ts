@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fenced, isDocument, mdvFences } from './fences.mts';
+import { fenced, isDocument, mdvFenceSpans, mdvFences } from './fences.mts';
 
 const FENCE = '```';
 const sources = (markdown: string): string[] => mdvFences(markdown).map((f) => f.source);
@@ -53,6 +53,22 @@ describe('mdv 울타리 읽기 (CommonMark 규칙)', () => {
   it('제목은 바로 앞의 ## 또는 ### 제목. 정보 글의 첫 낱말이 mdv 일 때만', () => {
     const md = `## 가\n### 나\n${FENCE}mdv {x}\nbox 1\n${FENCE}\n${FENCE}mdvx\nbox 2\n${FENCE}\n`;
     expect(mdvFences(md)).toEqual([{ heading: '나', source: 'box 1' }]);
+  });
+});
+
+describe('mdv 울타리의 줄 범위', () => {
+  it('여는 줄부터 닫는 줄 다음 줄까지 (0부터). 여는 것보다 긴 줄로 닫아도 그 줄까지', () => {
+    const md = `## A\n\n${FENCE}mdv\nbox a\n${FENCE}\`\n\n- 참조\n${FENCE}\`mdv\nbox b\n${FENCE}\`\n`;
+    expect(mdvFenceSpans(md)).toEqual([
+      { heading: 'A', source: 'box a', start: 2, end: 5 },
+      { heading: 'A', source: 'box b', start: 7, end: 10 },
+    ]);
+  });
+
+  it('닫는 줄이 없으면 문서의 마지막 줄 다음까지 (끝 줄바꿈 뒤의 빈 줄은 세지 않는다)', () => {
+    expect(mdvFenceSpans(`x\n${FENCE}mdv\nbox a\nbox b\n`)).toEqual([
+      { heading: '', source: 'box a\nbox b', start: 1, end: 4 },
+    ]);
   });
 });
 
