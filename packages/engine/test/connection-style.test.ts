@@ -163,3 +163,17 @@ it('라벨 뒤의 변수 경계도 도형과 같이 안내한다', () => {
   const b = draw('#a -> #b : "담당 $이름님"\n---\n$이름 = 홍');
   expect(b.warnings.find((w) => w.code === 'missing-value')?.message).toContain('${이름}님');
 });
+it('맞닿은 상자 사이의 라벨은 상자 글자와 상관없이 생략한다', () => {
+  // 끝점 거리가 계산 오차로 0이 아닌 아주 작은 값이 되어도 길이 0으로 본다 (PR #48 리뷰)
+  const touching = (a: string, b: string) =>
+    renderAll(`cols {gap:0}\n  box #a ${a}\n  box #b ${b}\n#a -> #b {border:none} : OK {font-size:64}`)[0]!;
+  for (const [a, b] of [
+    ['a', 'b'],
+    ['요청', '응답'],
+  ]) {
+    const block = touching(a!, b!);
+    expect(block.svg, `${a}/${b}`).not.toContain('>OK<');
+  }
+  const height = (s: string) => /<svg[^>]*\sheight="([\d.]+)"/.exec(s)?.[1];
+  expect(height(touching('a', 'b').svg!)).toBe(height(touching('요청', '응답').svg!));
+});
