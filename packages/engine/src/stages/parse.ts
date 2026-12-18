@@ -33,6 +33,9 @@ import { makeWarning } from '../warn';
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
+/** 양 끝은 맞는데 도착점 바로 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 점(스타일), {, : 는 제외한다 */
+const LABEL_WITHOUT_COLON =
+  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*\s+[^\s.{:]/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
@@ -550,7 +553,7 @@ export function parse(
           if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
           else if (close < 0) problem = 'brace';
           else if (/^[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
-        }
+        } else if (LABEL_WITHOUT_COLON.test(prefix.rest)) problem = 'label-colon';
         warn('bad-connection', l.line, problem);
         continue;
       }

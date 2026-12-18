@@ -177,3 +177,18 @@ it('맞닿은 상자 사이의 라벨은 상자 글자와 상관없이 생략한
   const height = (s: string) => /<svg[^>]*\sheight="([\d.]+)"/.exec(s)?.[1];
   expect(height(touching('a', 'b').svg!)).toBe(height(touching('요청', '응답').svg!));
 });
+it('콜론만 빠진 연결 줄은 이미 쓴 #이름 대신 라벨 앞의 콜론을 안내한다', () => {
+  // PR #48 리뷰: 선 속성이 없으면 "연결 양쪽에 #이름을 쓰세요"가 나왔다
+  const message = (line: string) => {
+    const found = draw(line).warnings.filter((w) => w.code === 'bad-connection');
+    expect(found, line).toHaveLength(1);
+    return found[0]!.message;
+  };
+  for (const line of ['#a -> #b 값', '#a -> #b 값 {color:red}', '#a<->#b 승인 대기']) {
+    expect(message(line), line).toContain('라벨 앞에 콜론(:)');
+    expect(message(line), line).not.toContain('#이름을 쓰세요');
+  }
+  // 선 뒤에 스타일을 쓴 줄과 선 속성 뒤 라벨은 지금 안내를 지킨다
+  expect(message('#a -> #b .선 : 실패')).toContain('선 스타일은 출발점 앞에');
+  expect(message('#a -> #b {color:red} 값')).toContain('선 속성 뒤에 라벨을 쓸 때는 콜론');
+});
