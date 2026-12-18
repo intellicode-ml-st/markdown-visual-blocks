@@ -703,8 +703,8 @@ graph TB
     API --> Parse & Resolve & Layout & Connect & Draw
     API --> Kinds & Model & Port & Est & Tables
     Parse & Resolve & Layout & Connect & Draw --> Kinds & Model
-    Parse & Resolve & Layout --> Tables
-    Layout --> Port
+    Parse & Resolve & Layout & Connect --> Tables
+    Layout & Connect --> Port
     Kinds --> Model & Port & Tables
     Model --> Tables
     Est --> Port & Tables
@@ -1477,7 +1477,7 @@ Chrome에서 한 블록에 참조형 링크 한 칸씩 넣고 첫 칸의 문구�
 - **배제한 것**: 블록 옆에 이미지 파일을 만들고 문서가 그것을 참조하게 하는 것(원문의 블록을 이미지 참조로 바꿔야 한다). 같은 문서 안에 그림을 써넣는 것(문서가 길어지고 비교에 그림이 섞인다).
 - **만든 방식**: 블록 이미지 저장(ADR-011)의 길을 그대로 쓴다. 어댑터가 호스트에게 문서의 HTML을 받아 결과 창에 `convert`로 보내고, 결과 창이 화면 실행부로 그린 뒤 블록 자리를 그림으로 바꿔 돌려준다. 엔진의 수정은 0줄이다.
 - **감수하는 것**: 문서 전체 변환을 범위 밖으로 둔 Stage 1의 결정을 HTML에 한해 바꿨다. 저장할 때마다 창이 잠깐 열린다. 수식과 Mermaid 도식은 변환본에 그려지지 않는다. 글의 모양은 미리보기와 다르다(변환본의 스타일을 따로 둔다).
-- **변환하는 곳 (같은 날 추가)**: 변환 루틴을 결과 창에서 화면 공통부(`web/src/convert.ts`)로 옮겼다. 문서의 HTML을 받아 HTML을 돌려주므로 화면이 있는 곳이면 같은 것을 쓴다. VS Code의 결과 창과 플레이그라운드의 단추가 이것을 부른다. 화면이 없는 명령줄(`packages/cli`, `mdv convert`)은 추정 측정으로 그리며 `--md`로 본문을 Markdown으로 둔 변환본도 낸다. 명령줄의 `--image`는 블록 단위로 SVG와 PNG를 저장하고 `--block`, `--line`으로 블록을 고른다(문서 변환은 문서 전체, 이미지는 블록 단위). PNG는 `@resvg/resvg-js`로 만든다. 저장소 루트의 개발 의존성으로 선언되어 있고 명령줄 도구만 실행할 때 불러온다. 엔진의 외부 의존성 0개는 그대로다. Obsidian 플러그인은 ADR-025.
+- **변환하는 곳 (같은 날 추가)**: 변환 루틴을 결과 창에서 화면 공통부(`web/src/convert.ts`)로 옮겼다. 문서의 HTML을 받아 HTML을 돌려주므로 화면이 있는 곳이면 같은 것을 쓴다. VS Code의 결과 창과 플레이그라운드의 단추가 이것을 부른다. 화면이 없는 명령줄(`packages/cli`, `mdv convert`)은 추정 측정으로 그리며 `--md`로 본문을 Markdown으로 둔 변환본도 낸다. 명령줄의 `--image`는 블록 단위로 SVG와 PNG를 저장하고 `--block`, `--line`으로 블록을 고른다(문서 변환은 문서 전체, 이미지는 블록 단위). PNG는 `@resvg/resvg-js`로 만든다. 명령줄 도구 패키지(`packages/cli`)의 의존성으로 선언되어 그 패키지와 함께 설치되고, 묶음에서는 빼 두어 명령줄 도구를 실행할 때 불러온다(2026-12-15부터. 그 전에는 저장소 루트의 개발 의존성에만 있었다). 엔진의 외부 의존성 0개는 그대로다. Obsidian 플러그인은 ADR-025.
 - **확인**: 실제 VS Code에서 `examples/table.md`의 사본을 변환해 블록 6개가 그림으로 들어가고, 저장 뒤 변환본이 갱신되는 것을 확인했다. 명령줄의 HTML 변환본은 브라우저로, `--md` 변환본은 cmux의 Markdown 뷰어로 열어 블록 6개가 그려지는 것을 확인했다. 플레이그라운드의 단추는 브라우저에서 눌러 내려받는 내용을 확인했다. 결과 창의 변환 흐름에는 자동 검사가 없다(테스트 보완 TODO).
 
 ### ADR-025. Obsidian은 코드 블록 처리기로 들어가고, 블록 자리마다 범위를 주어 그린다 (2026-12-10)
