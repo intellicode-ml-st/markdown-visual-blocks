@@ -43,6 +43,18 @@ describe('문서 설정 블록 (config)', () => {
     expect(c!.svg).toContain('fill="#f8d7da"');
   });
 
+  it('설정 블록의 스타일에 적은 each 는 설정 블록의 그 줄에 경고하고 다른 블록에 넘기지 않는다', () => {
+    for (const config of [
+      'config\nstyle accent {fill: red}\nstyle parent {each: accent}',
+      'config\nstyle accent {fill: red}\nstyle parent\n  each: accent',
+    ]) {
+      const [head, use] = draw(doc(config, 'cols .parent\n  box A'));
+      expect(head!.codes, config).toEqual([['unknown-attr', 3 + (config.includes('  each') ? 1 : 0)]]);
+      expect(use!.codes, config).toEqual([]);
+      expect(use!.svg).not.toContain('#d9534f');
+    }
+  });
+
   it('사용 블록에도 설정이 적용된다', () => {
     const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가'));
     expect(use!.svg).toContain('fill="#fff6c9"');
