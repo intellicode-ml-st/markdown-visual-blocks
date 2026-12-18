@@ -33,7 +33,8 @@ const examples = JSON.parse($('pg-examples').textContent ?? '[]') as Example[];
 /**
  * 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다. 판별은 가이드 빌드와 같은
  * markdown-it 규칙(fences.mts)으로 한다. 블록 하나의 내용은 그 안의 어떤 백틱 줄보다 긴 울타리로 감싼다
- * (울타리 줄 하나가 앞에 붙는다). 미리보기와 HTML 변환이 같이 쓴다
+ * (울타리 줄 하나가 앞에 붙는다). 판별(isDocument)과 감싸기(fenced)는 미리보기와 HTML 변환이 같이 쓴다.
+ * 이 함수는 HTML 변환이 쓰고, 미리보기는 감싼 줄만큼 줄 번호를 당겨야 해서 둘을 직접 부른다
  */
 const asDocument = (text: string): string => (isDocument(text) ? text : fenced(text));
 

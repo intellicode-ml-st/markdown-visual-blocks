@@ -104,7 +104,8 @@ module.exports = {
     },
     {
       name: 'rule7-engine-has-no-file-access-or-runtime-deps',
-      comment: '의존 규칙 7: 핵심 엔진은 파일 접근을 하지 않는다. 실행 시 외부 의존성도 없다 (ADR-010)',
+      comment:
+        '의존 규칙 7: 핵심 엔진은 파일 접근을 하지 않는다 (ADR-010). 실행 시 외부 의존성도 없다 (validation-report 기술 스택의 원칙)',
       severity: 'error',
       from: { path: ENGINE },
       to: { dependencyTypes: ['core', 'npm', 'npm-dev', 'npm-optional', 'npm-peer', 'npm-bundled', 'npm-no-pkg'] },
