@@ -14,6 +14,7 @@ import {
   objectPrefix,
   leadingStyles,
   STYLE,
+  readSourceLine,
   readStatement,
   ownerOf,
   objectParent,
@@ -127,14 +128,10 @@ export function parse(
 
   const base = block.startLine > 0 ? block.startLine : 1;
   const lines: Line[] = block.source.split(/\r?\n/).map((source, index) => {
-    const lead = /^[ \t]*/.exec(source)![0];
+    const parsed = readSourceLine(source);
     const line = base + index;
-    let raw = source;
-    if (lead.includes('\t')) {
-      warn('tab', line);
-      raw = lead.replace(/\t/g, '  ') + source.slice(lead.length);
-    }
-    return { indent: indentOf(raw), text: raw.trim(), line, raw };
+    if (parsed.raw !== source) warn('tab', line);
+    return { ...parsed, line };
   });
 
   /** from 의 다음 줄부터 닫는 """ 까지 모은다. 닫는 줄의 위치를 돌려준다. 없으면 -1 */

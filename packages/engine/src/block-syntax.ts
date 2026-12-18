@@ -13,6 +13,13 @@ interface SourceLine {
   text: string;
 }
 
+/** 들여쓰기의 탭은 해석과 완성에서 모두 공백 두 칸으로 센다. */
+export function readSourceLine(source: string) {
+  const lead = /^[ \t]*/.exec(source)![0];
+  const raw = lead.includes('\t') ? lead.replace(/\t/g, '  ') + source.slice(lead.length) : source;
+  return { raw, text: raw.trim(), indent: raw.length - raw.trimStart().length };
+}
+
 export const isNoise = (l: SourceLine): boolean => l.text === '' || l.text.startsWith('//');
 
 /** 값의 여는 울타리는 등호 옆이나 빈 줄을 건너뛴 다음 줄에 올 수 있다. */
@@ -139,7 +146,7 @@ export function blockContext(
   const parents: { indent: number; head: string; acceptsChildren: boolean }[] = [];
   let skipDeeperThan = -1;
   let openStyle = false;
-  let cursor: { parent?: string } | undefined;
+  let cursor: { parent?: string; objectLine?: boolean } | undefined;
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
@@ -201,7 +208,10 @@ export function blockContext(
       continue;
     }
     const owner = objectParent(parents, indent, (p) => p.acceptsChildren);
-    if ((owner && !owner.acceptsChildren) || statement.isRepeat) {
+    // 한 단계보다 적게 들여쓴 형제를 맞춘 다음에야 스타일을 적용할 수 있는 줄인지 안다.
+    const accepted = !owner || owner.acceptsChildren;
+    if (i === index && cursor) cursor.objectLine = accepted;
+    if (!accepted || statement.isRepeat) {
       skipDeeperThan = indent;
       continue;
     }

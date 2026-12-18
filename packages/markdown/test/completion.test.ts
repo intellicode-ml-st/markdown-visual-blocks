@@ -236,6 +236,38 @@ it('여러 줄 글자 속의 선언과 불완전한 정의는 스타일 후보�
 
 describe('스타일 제안을 적용할 수 있는 위치', () => {
   const card = 'define 카드\n  box 가\nstyle done {fill:red}\ncols\n  ';
+
+  it.each([
+    '  box .don¦ B\nbox A',
+    'text A\n  box .don¦ B',
+    'image p\n  box .don¦ B',
+    'rows\n  text A\n  \tbox .don¦ B',
+    'text A\nwidth:200\n  use 카드 .don¦\ndefine 카드\n  box B',
+    'table\n#a -> #b\n  repeat 카드 .don¦\n    | # |\n    | #c |\ndefine 카드\n  box B',
+  ])('속성 줄이나 자식을 받지 않는 곳에 쓴 %s에는 스타일을 제안하지 않는다', (source) => {
+    expect(at('style done {fill:red}\n' + source, true)).toBeUndefined();
+  });
+
+  it.each(['rows\n  text A\n   ', 'rows\n\ttext A\n\t ', 'box A\n  '])(
+    '형제로 맞춘 줄이나 허용된 자식 줄은 스타일을 제안한다 (%s)',
+    (prefix) => {
+      const start = prefix.split('\n').at(-1)!.length + 'box '.length;
+      expect(at('style done {fill:red}\n' + prefix + 'box .don¦ B', true)).toMatchObject({
+        start,
+        end: start + 4,
+        items: [{ insert: '.done' }],
+      });
+    },
+  );
+
+  it('이름이 있는 style만 속성 줄을 열고 fi를 입력하면 양쪽 모두 fill을 제안한다', () => {
+    expect(at('style\n  ¦', true)?.items.map((i) => i.label)).toContain('box');
+    expect(at('style done\n  ¦', true)?.items.map((i) => i.label)).not.toContain('box');
+    for (const header of ['style', 'style done']) {
+      expect(at(header + '\n  fi¦', true)?.items).toMatchObject([{ insert: 'fill: ' }]);
+    }
+  });
+
   it.each(['rows', 'cols', 'use 카드', 'use 카드 #a', 'repeat 카드'])(
     '%s의 후보는 글자가 표시된다고 단정하지 않고 스타일 이름만 바꾼다',
     (head) => {

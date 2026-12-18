@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createDefaultRegistry } from '../src/kinds';
 import { parse } from '../src/stages/parse';
-import { render } from '../src/index';
+import { completeSyntax, render } from '../src/index';
 
 const registry = createDefaultRegistry();
 const FENCE = '"""';
@@ -408,6 +408,41 @@ it('여러 줄 경계를 섞어도 해석이 도달한 마지막 스타일과 �
       if (block.fatal) return block.warnings.some((w) => w.code === 'unclosed-text');
       const last = block.roots.at(-1);
       return last?.text === 'OK' && last.attrs.fill?.value === 'red';
+    }),
+    { seed: 52, numRuns: 20_000 },
+  );
+});
+
+it('들여쓴 상자에 스타일이 실제로 적용되는 경우에만 이름을 제안한다', () => {
+  const indent = fc.constantFrom('', ' ', '  ', '   ', '    ', '      ', '\t', '\t ');
+  const line = fc.tuple(
+    indent,
+    fc.constantFrom(
+      'box A',
+      'text T',
+      'rows',
+      'image p',
+      'md',
+      'table',
+      'use 카드',
+      'repeat 카드',
+      'style s',
+      'width:200',
+      '#a -> #b',
+      'unknown',
+      '// 주석',
+      FENCE,
+    ),
+  );
+  fc.assert(
+    fc.property(fc.array(line, { maxLength: 5 }), indent, (prefix, lead) => {
+      const lines = ['style done {fill:red}', ...prefix.map(([space, text]) => space + text)];
+      const typed = lead + 'box .don';
+      const items = completeSyntax([...lines, typed + ' OK'], lines.length, typed, ' OK', true);
+      const block = p([...lines, lead + 'box .done OK']);
+      const applied = (nodes: typeof block.roots): boolean =>
+        nodes.some((n) => (n.text === 'OK' && n.attrs.fill?.value === 'red') || applied(n.children));
+      return items.some((item) => item.insert === '.done') === applied(block.roots);
     }),
     { seed: 52, numRuns: 20_000 },
   );

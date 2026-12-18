@@ -1,5 +1,6 @@
 import {
   blockContext,
+  readSourceLine,
   CONNECTION,
   leadingStyles,
   inspectBlock,
@@ -87,7 +88,7 @@ export function completeSyntax(
   blocks: readonly SourceBlock[] = [],
 ): SyntaxItem[] {
   const registry = createDefaultRegistry();
-  const lines = source.map((raw) => ({ text: raw.trim(), indent: raw.length - raw.trimStart().length }));
+  const lines = source.map(readSourceLine);
   const current = lines[index];
   if (!current) return [];
   // 조각의 첫 줄을 들여쓴 직후에도 종류를 고를 수 있게 입력 중인 줄을 센다.
@@ -113,7 +114,7 @@ export function completeSyntax(
   }
   const scanned = object ? scanLine(body, object, styles) : scanLine(line);
   if (scanned.inside) return [];
-  if (checkStyle) {
+  if (checkStyle && cursor.objectLine) {
     const full = current.text.slice(kind.length);
     let target = part ? (/^\s+\S+/.exec(full)?.[0].length ?? full.length) : 0;
     // repeat는 공백으로 나눈 스타일을 각각 적용한다. .brand.blue도 한 단어다.
