@@ -55,6 +55,16 @@ describe('문서 설정 블록 (config)', () => {
     }
   });
 
+  it('설정 블록에서도 덮어쓴 each 줄마다 경고한다', () => {
+    const [head] = draw(doc('config\nstyle p {each: 가}\nstyle p\n  each: 나\n  each: 다', 'box .p 가'));
+    expect(head!.codes).toEqual([
+      ['unknown-attr', 2],
+      ['duplicate-style', 3],
+      ['unknown-attr', 4],
+      ['unknown-attr', 5],
+    ]);
+  });
+
   it('사용 블록에도 설정이 적용된다', () => {
     const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가'));
     expect(use!.svg).toContain('fill="#fff6c9"');

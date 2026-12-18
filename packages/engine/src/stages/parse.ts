@@ -33,9 +33,11 @@ import { makeWarning } from '../warn';
 const SEPARATOR = '---';
 const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
-/** 양 끝은 맞는데 도착점 바로 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 점(스타일), {, : 는 제외한다 */
+/** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
+ *  스타일 이름에 콜론은 들어가지 않는다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 줄과 같이 선 스타일 안내를 받는다).
+ *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다) */
 const LABEL_WITHOUT_COLON =
-  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*\s+[^\s.{:]/;
+  /^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*((?:\s+\.[^\s.{}@#:]+)*)\s+(?!<->|->|--|#)[^\s.{:]/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 const STYLE = /^style(?:\s+(.*))?$/;
@@ -185,21 +187,24 @@ export function parse(
     else delete node.template;
   }
 
-  // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
-  /** each 는 묶음 줄에 직접 적는다(syntax-spec 4절). 스타일 정의에 있으면 그 줄에 경고하고 지운다 */
-  function dropStyleEach(style: Record<string, SourceValue>) {
-    const each = style['each'];
-    if (!each) return;
-    warn(
-      'unknown-attr',
-      each.line,
-      'each',
-      'recoverable',
-      '스타일이 아닌 묶음 줄에 직접 적으세요. 예) cols {each: 이름}',
-    );
-    delete style['each'];
+  /** each 는 묶음 줄에 직접 적는다(syntax-spec 4절). 스타일 정의에 적으면 읽는 자리에서 그 줄에 경고하고 넣지 않는다.
+   *  다 읽은 뒤에 고르면 뒤의 정의나 줄이 덮은 앞 줄을 놓친다 */
+  function putStyleAttr(style: Record<string, SourceValue>, key: string, value: SourceValue) {
+    if (key === 'each') {
+      const hint = '스타일이 아닌 묶음 줄에 직접 적으세요. 예) cols {each: 이름}';
+      warn('unknown-attr', value.line, 'each', 'recoverable', hint);
+      return;
+    }
+    style[key] = value;
   }
 
+  function parseStyleAttrs(text: string, line: number, style: Record<string, SourceValue>) {
+    const read: Record<string, SourceValue> = dict();
+    parseInlineAttrs(text, line, read);
+    for (const [key, value] of Object.entries(read)) putStyleAttr(style, key, value);
+  }
+
+  // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
   function positionHint(key: string, allowed: Iterable<string>) {
     if (allowed === LINE_KEYS && LABEL_KEYS.includes(key)) return '콜론 뒤 라벨의 속성에 적으세요.';
     if (allowed === LABEL_KEYS && LINE_KEYS.includes(key)) return '도착점 뒤 선의 속성에 적으세요.';
@@ -251,7 +256,7 @@ export function parse(
       const attribute = ATTRIBUTE.exec(l.text);
       const inStyle = l.indent > 0 && open !== undefined;
       if (inStyle && open && attribute) {
-        open[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+        putStyleAttr(open, attribute[1]!, { value: (attribute[2] ?? '').trim(), line: l.line });
         continue;
       }
       open = undefined;
@@ -259,7 +264,7 @@ export function parse(
       if (style) {
         if (result.styles[style[1]!]) warn('duplicate-style', l.line, style[1]!);
         open = {};
-        if (style[2] !== undefined) parseInlineAttrs(style[2], l.line, open);
+        if (style[2] !== undefined) parseStyleAttrs(style[2], l.line, open);
         result.styles[style[1]!] = open;
       } else if (attribute && l.indent === 0) {
         result.attrs[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
@@ -273,7 +278,6 @@ export function parse(
         );
       }
     }
-    for (const style of Object.values(result.styles)) dropStyleEach(style);
     return result;
   }
   if (role === 'define' || role === 'use') {
@@ -436,7 +440,8 @@ export function parse(
     if (l.indent === 0) openStyle = undefined;
     else if (openStyle) {
       const attribute = ATTRIBUTE.exec(l.text);
-      if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+      if (attribute)
+        putStyleAttr(openStyle, attribute[1]!, { value: (attribute[2] ?? '').trim(), line: l.line });
       else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, STYLE_ATTRS));
       continue;
     }
@@ -451,7 +456,7 @@ export function parse(
       if (localStyles.has(parts[1]!)) warn('duplicate-style', l.line, parts[1]!);
       localStyles.add(parts[1]!);
       openStyle = {};
-      if (parts[2] !== undefined) parseInlineAttrs(parts[2], l.line, openStyle);
+      if (parts[2] !== undefined) parseStyleAttrs(parts[2], l.line, openStyle);
       styles.set(parts[1]!, openStyle);
       continue;
     }
@@ -567,8 +572,13 @@ export function parse(
           const close = prefix.rest.indexOf('}', open);
           if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
           else if (close < 0) problem = 'brace';
-          else if (/^[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
-        } else if (LABEL_WITHOUT_COLON.test(prefix.rest)) problem = 'label-colon';
+          // 닫는 } 뒤가 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다. 콜론을 넣으면 "-> #c"가 라벨이 된다
+          else if (/^(?!<->|->|--|#)[^:]/.test(prefix.rest.slice(close + 1).trimStart())) problem = 'colon';
+        } else {
+          const label = LABEL_WITHOUT_COLON.exec(prefix.rest);
+          // 라벨 스타일을 건너뛰었으면 스타일도 콜론 뒤에 둔다고 알린다. 글자 앞에만 넣으면 선 스타일이 된다
+          if (label) problem = label[1] ? 'label-style-colon' : 'label-colon';
+        }
         warn('bad-connection', l.line, problem);
         continue;
       }
@@ -732,7 +742,6 @@ export function parse(
     if (def.expand) pending.push({ node, siblings });
     stack.push({ indent: l.indent, node, depth });
   }
-  for (const name of localStyles) dropStyleEach(styles.get(name)!);
 
   // 편의 표기인 종류를 다른 오브젝트들로 푼다. 스타일 이름을 다 모은 뒤라 정의의 위치와 무관하다
   const sharedNow = Object.fromEntries(styles);
