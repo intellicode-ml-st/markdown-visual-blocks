@@ -13,8 +13,11 @@ import {
   blockContext,
   objectPrefix,
   leadingStyles,
+  STYLE,
+  readStatement,
+  ownerOf,
+  objectParent,
   inspectBlock,
-  isOffsetSibling,
   isNoise,
   TEXT_FENCE,
 } from '../block-syntax';
@@ -45,10 +48,8 @@ import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
-const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
 const SIZE = /(?:^|\s)@(\S+)$/;
 const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
-const STYLE = /^style(?:\s+(.*))?$/;
 interface Line {
   indent: number;
   text: string;
@@ -81,15 +82,6 @@ function dedent(lines: string[]): string {
   if (!Number.isFinite(common)) common = 0;
   return kept.map((line) => line.slice(common)).join('\n');
 }
-
-/** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
-const USE_LINE = {
-  shape: false,
-  children: 'none',
-  countsAsDepth: false,
-  slot: undefined,
-  expand: undefined,
-} as const;
 
 export type SharedStyles = Record<string, Record<string, SourceValue>>;
 
@@ -293,7 +285,6 @@ export function parse(
   /** 조각의 정의를 담는 임시 오브젝트와, 조각을 쓰는 줄 */
   const partNodes = new Set<AstNode>();
   const useNodes = new Set<AstNode>();
-  const useKind = registry.get(USE_KIND) === undefined;
   const childrenOf = (node: AstNode): 'none' | 'objects' | 'body' | undefined =>
     partNodes.has(node) ? 'objects' : useNodes.has(node) ? 'none' : registry.get(node.kind)?.children;
   /** 종류가 자신을 다른 오브젝트로 푸는 일은 스타일을 다 모은 뒤에 한다 */
@@ -313,14 +304,6 @@ export function parse(
   let openStyle: Record<string, SourceValue> | undefined;
   let skipDeeperThan = -1;
   let slotCount = 0;
-
-  /** 이 들여쓰기의 줄이 속하는 오브젝트 */
-  function ownerOf(indent: number): Open | undefined {
-    for (let k = stack.length - 1; k >= 0; k--) {
-      if (stack[k]!.indent < indent) return stack[k];
-    }
-    return undefined;
-  }
 
   function noteChildIndent(owner: Open | undefined, l: Line): void {
     if (!owner) return;
@@ -462,9 +445,9 @@ export function parse(
       continue;
     }
 
-    const using = ownerOf(l.indent);
-    if (using && useNodes.has(using.node)) {
-      i = assignment(i, (using.node.values ??= dict()), true);
+    const parent = ownerOf(stack, l.indent);
+    if (parent && useNodes.has(parent.node)) {
+      i = assignment(i, (parent.node.values ??= dict()), true);
       continue;
     }
 
@@ -475,39 +458,31 @@ export function parse(
         warn('unclosed-text', l.line, '', 'fatal');
         break;
       }
-      const owner = ownerOf(l.indent);
-      if (!owner) warn('stray-text', l.line);
-      else if (childrenOf(owner.node) === 'body') owner.node.body = dedent(fenced.body);
-      else owner.node.text = fenced.body.map((raw) => raw.trim()).join('\n');
-      if (owner) rawContent(owner.node);
+      if (!parent) warn('stray-text', l.line);
+      else if (childrenOf(parent.node) === 'body') parent.node.body = dedent(fenced.body);
+      else parent.node.text = fenced.body.map((raw) => raw.trim()).join('\n');
+      if (parent) rawContent(parent.node);
       i = fenced.end;
       continue;
     }
 
-    const space = l.text.search(/\s/);
-    const head = space < 0 ? l.text : l.text.slice(0, space);
-    const isRepeat = useKind && head === 'repeat' && !registry.get(head) && !OLD_CONNECTION.test(l.text);
-    const isUse = useKind && (head === USE_KIND || isRepeat);
-    const def = isUse ? USE_LINE : registry.get(head);
-
+    const statement = readStatement(l.text, registry);
+    const { head, space, def, isUse, isRepeat } = statement;
     if (!def) {
-      const attribute = ATTRIBUTE.exec(l.text);
+      const { attribute, prefix, conn, badConnection } = statement;
       if (attribute) {
-        const owner = ownerOf(l.indent);
-        noteChildIndent(owner, l);
+        noteChildIndent(parent, l);
         const value: SourceValue = { value: (attribute[2] ?? '').trim(), line: l.line };
-        if (!owner && attribute[1] === 'title') {
+        if (!parent && attribute[1] === 'title') {
           const parsed = readText(value.value, l.line, warn);
           value.value = parsed.text;
           value.template = parsed.template;
         }
-        if (!owner || !shorthand(owner.node, attribute[1]!, value)) {
-          (owner ? owner.node.attrs : result.attrs)[attribute[1]!] = value;
+        if (!parent || !shorthand(parent.node, attribute[1]!, value)) {
+          (parent ? parent.node.attrs : result.attrs)[attribute[1]!] = value;
         }
         continue;
       }
-      const prefix = leadingStyles(l.text);
-      const conn = CONNECTION.exec(prefix.rest);
       if (conn) {
         if (l.indent > 0 && stack[0] && partNodes.has(stack[0].node)) {
           warn('part-connection', l.line);
@@ -543,7 +518,7 @@ export function parse(
         result.connections.push(connection);
         continue;
       }
-      if (OLD_CONNECTION.test(prefix.rest)) {
+      if (badConnection) {
         const open = prefix.rest.indexOf('{');
         const ends = open > 0 && CONNECTION.exec(prefix.rest.slice(0, open).trimEnd());
         let problem = '';
@@ -564,8 +539,7 @@ export function parse(
           if (meaningful === 1) choices.push('/help');
         }
       }
-      const owner = ownerOf(l.indent);
-      const keys = owner ? objectKeys(owner.node.kind) : [...COMMON_ATTRS, ...BLOCK_ATTRS];
+      const keys = parent ? objectKeys(parent.node.kind) : [...COMMON_ATTRS, ...BLOCK_ATTRS];
       const hint = attributeHint(l.text, keys) ?? closest(head, choices);
       warn('unknown-line', l.line, head, 'recoverable', hint);
       skipDeeperThan = l.indent;
@@ -660,12 +634,7 @@ export function parse(
     }
 
     if (!isUse && (def.slot || def.children === 'body')) rawContent(node);
-    while (stack.length > 0 && stack[stack.length - 1]!.indent >= l.indent) stack.pop();
-    const above = stack.at(-1);
-    if (above && childrenOf(above.node) !== 'objects' && isOffsetSibling(l.indent, above, stack.at(-2))) {
-      stack.pop();
-    }
-    const owner = stack[stack.length - 1];
+    const owner = objectParent(stack, l.indent, (p) => childrenOf(p.node) === 'objects');
     if (owner && childrenOf(owner.node) !== 'objects') {
       warn('no-children', l.line, owner.node.kind);
       skipDeeperThan = l.indent;

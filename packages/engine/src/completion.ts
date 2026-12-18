@@ -107,23 +107,31 @@ export function completeSyntax(
   // 조각은 이름을 먼저 읽는다. 문서 전체를 쓰는 use 블록에는 스타일 자리가 없다.
   const part = !object && (kind === 'use' || kind === 'repeat') && role !== 'use';
   const canStyle = part || (object && !object.slot && object.children !== 'body');
-  if (canStyle && role !== 'config' && body.includes('.')) {
+  const checkStyle = canStyle && role !== 'config' && body.includes('.');
+  if (checkStyle) {
     for (const name of sharedStyles(blocks)) styles.add(name);
+  }
+  const scanned = object ? scanLine(body, object, styles) : scanLine(line);
+  if (scanned.inside) return [];
+  if (checkStyle) {
     const full = current.text.slice(kind.length);
     let target = part ? (/^\s+\S+/.exec(full)?.[0].length ?? full.length) : 0;
-    // repeat는 앞 스타일의 정의 여부와 관계없이 각 이름을 따로 적용한다.
+    // repeat는 공백으로 나눈 스타일을 각각 적용한다. .brand.blue도 한 단어다.
     if (part && kind === 'repeat') {
       const dot = body.lastIndexOf('.');
-      if (dot > target && /\s/.test(body[dot - 1]!) && !leadingStyles(body.slice(target, dot).trim()).rest)
+      const before = body.slice(target, dot).trim();
+      if (
+        dot > target &&
+        /\s/.test(body[dot - 1]!) &&
+        !/[{}"]/.test(before) &&
+        before.split(/\s+/).every((word) => word.startsWith('.') || word.startsWith('#'))
+      )
         target = dot;
     }
     const correction = styleCorrection(full.slice(target), body.length - target, styles);
     if (correction) return correction;
   }
-  const scanned = object ? scanLine(body, object, styles) : scanLine(line);
   const outside = object ? kind + scanned.outside : scanned.outside;
-  const inside = scanned.inside;
-  if (inside) return [];
   const size = /\s@([a-z]*)$/i.exec(line);
   if (size && !outside.includes('{') && 'auto'.startsWith(size[1]!.toLowerCase())) {
     if (registry.get(kind) || kind === 'use' || kind === 'repeat')

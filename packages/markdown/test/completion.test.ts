@@ -311,9 +311,14 @@ describe('반복 줄의 스타일은 하나씩 독립적으로 해석한다', ()
 
   it.each([
     'use 카드 .blak .don¦',
+    'use "카드 .don¦ 뒤"',
     'box .blak .don¦',
     'repeat 카드 .blak .done¦',
     'repeat 카드 .blak "값 .don¦ 뒤"',
+    'repeat 카드 .brand.blue "값 .don¦ 뒤"',
+    'repeat 카드 .brand.blue {fill: .don¦ }',
+    'repeat "카드 .don¦ 뒤"',
+    'repeat 카드 .brand.blue .don¦.txt',
     'repeat 카드 .blak {fill: .don¦ }',
     'repeat 카드 .blak\n  | . |\n  | .don¦ |',
   ])('%s에는 제안하지 않는다', (line) => {
@@ -337,4 +342,35 @@ it('여러 줄 글자 안의 define은 뒤에 나오는 실제 조각의 이름�
 it('콜론으로 시작하는 조각 이름도 use 줄로 읽고 여러 줄 값 속의 스타일은 무시한다', () => {
   const source = 'define :카드\n  box $값\nuse :카드\n  $값 = """\nstyle done\n  """\nbox .don¦';
   expect(at(source, true)).toBeUndefined();
+});
+
+it.each([
+  'define 카드\n  box $x\nuse 카드\nwidth: 200\n  $x = """\n  hello\n  """',
+  'define 카드\n  box $x\nbox A\n  use 카드\n  color: red\n    $x = """\n    hello\n    """',
+  'box #a A\nbox #b\n#a -> #b\n  """\n  hello\n"""',
+  'define 카드\n  box $x\nuse 카드\ncolor: red\n  """',
+])('속성이나 연결선 뒤의 여러 줄을 지나면 스타일을 제안한다 (%s)', (prefix) => {
+  expect(at(prefix + '\nstyle done\nbox .don¦', true)).toMatchObject({
+    start: 4,
+    end: 8,
+    items: [{ insert: '.done' }],
+  });
+});
+
+it('속성을 사이에 둔 조각 값 안에서는 스타일을 수집하거나 제안하지 않는다', () => {
+  const start = 'define 카드\n  box $x\nuse 카드\nwidth:200\n  $x = """\n';
+  expect(at(start + 'style done\n  """\nbox .don¦', true)).toBeUndefined();
+  expect(at(start + 'box .don¦\n  """\nstyle done', true)).toBeUndefined();
+});
+
+it.each(['.brand.blue', '.brand-blue', '.wrong.name'])('repeat에서 %s 뒤의 오타만 교체한다', (first) => {
+  const start = 'define 카드\n  box 가\nstyle brand.blue {fill:blue}\nstyle done {fill:red}\n';
+  const line = 'repeat 카드 ' + first + ' ';
+  for (const word of ['.do¦n', '.don¦']) {
+    expect(at(start + line + word + '\n  | # |\n  | #a |', true)).toMatchObject({
+      start: line.length,
+      end: line.length + 4,
+      items: [{ insert: '.done' }],
+    });
+  }
 });

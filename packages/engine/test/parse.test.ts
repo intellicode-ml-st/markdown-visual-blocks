@@ -364,3 +364,51 @@ describe('fuzz: 어떤 입력에도 무너지지 않는다 (R004)', () => {
     expect(rate).toBeLessThanOrEqual(0.95);
   });
 });
+
+it('여러 줄 경계를 섞어도 해석이 도달한 마지막 스타일과 상자를 함께 읽는다', () => {
+  const line = fc.tuple(
+    fc.constantFrom(0, 0, 0, 1, 2, 2, 3, 4, 6),
+    fc.constantFrom(
+      'box X',
+      'text T',
+      'rows',
+      'md',
+      'table',
+      'image p',
+      'unknown',
+      '// 주석',
+      '',
+      'style',
+      'style s',
+      'define',
+      'define 카드',
+      'use 카드',
+      'repeat 카드',
+      'color:red',
+      'width:200',
+      '#a -> #b',
+      '.s #a -> #b',
+      'a -> b',
+      '$x =',
+      '$x = """',
+      FENCE,
+      FENCE,
+    ),
+  );
+  fc.assert(
+    fc.property(fc.array(line, { minLength: 1, maxLength: 6 }), (prefix) => {
+      const block = p([
+        'define 카드',
+        '  box $x',
+        ...prefix.map(([indent, text]) => ' '.repeat(indent) + text),
+        'style done {fill:red}',
+        'box .done OK',
+      ]);
+      // 닫히지 않은 울타리에서만 해석이 마지막 두 줄 전에 멈춘다.
+      if (block.fatal) return block.warnings.some((w) => w.code === 'unclosed-text');
+      const last = block.roots.at(-1);
+      return last?.text === 'OK' && last.attrs.fill?.value === 'red';
+    }),
+    { seed: 52, numRuns: 20_000 },
+  );
+});

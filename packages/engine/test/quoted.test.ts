@@ -273,3 +273,50 @@ it('앞에 모르는 스타일이 있을 때 repeat는 다음 스타일을 적�
   expect(use.svg).not.toContain('fill="#d9534f"');
   expect(use.svg).toContain('>가</text>');
 });
+
+describe('여러 줄 글자 다음의 스타일', () => {
+  const card = 'define 카드\n  box $x\n';
+  const end = '\nstyle done {fill:red}\nbox .done OK';
+
+  it.each([
+    card + 'use 카드\nwidth: 200\n  $x = """\n  hello\n  """',
+    card + 'box A\n  use 카드\n  color: red\n    $x = """\n    hello\n    """',
+    'box #a A\nbox #b\n#a -> #b\n  """\n  hello\n"""',
+    'style line {stroke:blue}\nbox #a A\nbox #b\n.line #a -> #b\n  """\n  hello\n"""',
+    card + 'use 카드\nstyle other\n  fill: blue\nwidth:200\n  $x = """\n  hello\n  """',
+  ])('속성과 연결선이 앞 오브젝트의 범위를 닫지 않는다 (%s)', (prefix) => {
+    const b = draw(prefix + end);
+    expect(b.warnings).toEqual([]);
+    expect(b.svg).toContain('>hello</text>');
+    expect(b.svg).toContain('>OK</text>');
+    expect(b.svg).toContain('fill="#d9534f"');
+  });
+
+  it.each([
+    [
+      card + 'use 카드\ncolor: red\n  """',
+      [
+        ['MDV4004', 2],
+        ['MDV2006', 5],
+      ],
+    ],
+    [card + 'use 카드\nunknown\nwidth:200\n  $x = """\n  hello\n  """', [['MDV1001', 4]]],
+    ['box A\nstyle\n  """\nhello\n"""', [['MDV2007', 2]]],
+  ] as const)('잘못된 줄은 원래 경고만 남긴다 (%s)', (prefix, warnings) => {
+    const b = draw(prefix + end);
+    expect(b.warnings.map((w) => [w.ref, w.line])).toEqual(warnings);
+    expect(b.svg).toContain('>OK</text>');
+    expect(b.svg).toContain('fill="#d9534f"');
+  });
+});
+
+it('repeat 줄에서 점이 든 스타일과 다음 스타일을 각각 적용한다', () => {
+  const source =
+    'define 카드\n  box 가\nstyle brand.blue {fill:blue}\nstyle done {fill:red}\nrepeat 카드 .brand.blue .don\n  | # |\n  | #a |';
+  const b = draw(source);
+  expect(b.warnings).toMatchObject([{ ref: 'MDV4011', line: 5, message: expect.stringContaining('don') }]);
+  expect(b.svg).toContain('fill="#337ab7"');
+  const fixed = draw(source.replace('.don', '.done'));
+  expect(fixed.warnings).toEqual([]);
+  expect(fixed.svg).toContain('fill="#d9534f"');
+});

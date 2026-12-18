@@ -75,11 +75,56 @@ export function leadingStyles(source: string) {
   return { names, rest };
 }
 
+export const STYLE = /^style(?:\s+(.*))?$/;
 export const STYLE_DEFINITION = /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/;
 
-/** 자식을 받지 않는 줄에서 한 단계보다 적게 들여쓰면 들여쓰기가 어긋난 형제다. */
-export function isOffsetSibling(indent: number, parent: { indent: number }, grand?: { indent: number }) {
-  return grand !== undefined && indent - parent.indent < parent.indent - grand.indent;
+const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
+
+/** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
+const USE_LINE = {
+  shape: false,
+  children: 'none',
+  countsAsDepth: false,
+  slot: undefined,
+  expand: undefined,
+} as const;
+
+/** 조각 이름의 콜론이나 연결선의 repeat를 속성이나 종류로 오인하지 않게 순서를 공유한다. */
+export function readStatement(text: string, registry: KindRegistry) {
+  const space = text.search(/\s/);
+  const head = space < 0 ? text : text.slice(0, space);
+  const kind = registry.get(head);
+  const useKind = !registry.get('use');
+  const isRepeat = useKind && head === 'repeat' && !kind && !OLD_CONNECTION.test(text);
+  const isUse = useKind && (head === 'use' || isRepeat);
+  const def = isUse ? USE_LINE : kind;
+  if (def) return { head, space, def, isUse, isRepeat };
+  const attribute = ATTRIBUTE.exec(text);
+  if (attribute) return { head, attribute };
+  const prefix = leadingStyles(text);
+  const conn = CONNECTION.exec(prefix.rest);
+  return { head, prefix, conn, badConnection: !conn && OLD_CONNECTION.test(prefix.rest) };
+}
+
+/** 속성, 연결선, 여러 줄 글자는 열린 오브젝트를 닫지 않는다. */
+export function ownerOf<T extends { indent: number }>(stack: readonly T[], indent: number): T | undefined {
+  for (let k = stack.length - 1; k >= 0; k--) {
+    if (stack[k]!.indent < indent) return stack[k];
+  }
+}
+
+/** 새 오브젝트를 열 때만 형제를 닫는다. 한 단계보다 적게 들여쓴 형제도 여기서 맞춘다. */
+export function objectParent<T extends { indent: number }>(
+  stack: T[],
+  indent: number,
+  acceptsChildren: (parent: T) => boolean,
+) {
+  while (stack.length && stack.at(-1)!.indent >= indent) stack.pop();
+  const above = stack.at(-1);
+  const grand = stack.at(-2);
+  if (above && grand && !acceptsChildren(above) && indent - above.indent < above.indent - grand.indent)
+    stack.pop();
+  return stack.at(-1);
 }
 
 /** 해석과 완성에서 같은 줄을 건너뛴다. 커서 뒤에 정의된 스타일도 찾는다. */
@@ -91,7 +136,9 @@ export function blockContext(
 ) {
   const styles = new Set<string>();
   const seenParts = new Set<string>();
-  const parents: { indent: number; head: string; skip: boolean }[] = [];
+  const parents: { indent: number; head: string; acceptsChildren: boolean }[] = [];
+  let skipDeeperThan = -1;
+  let openStyle = false;
   let cursor: { parent?: string } | undefined;
   let fenced = false;
   for (let i = 0; i < lines.length; i++) {
@@ -102,11 +149,18 @@ export function blockContext(
       continue;
     }
     if (i !== index && isNoise(line)) continue;
-    while (parents.length && parents.at(-1)!.indent >= indent) parents.pop();
-    const parent = parents.at(-1);
-    // 본문, 반복 자료와 해석이 무시한 하위 줄에서는 따옴표가 울타리를 열지 않는다.
-    if (parent?.skip) continue;
-    if (parent?.head === 'use') {
+    if (skipDeeperThan >= 0) {
+      if (indent > skipDeeperThan) continue;
+      skipDeeperThan = -1;
+    }
+    if (!indent && text === '---') break;
+    if (!indent) openStyle = false;
+    if (openStyle) {
+      if (i === index) cursor = { parent: 'style' };
+      continue;
+    }
+    const parent = ownerOf(parents, indent);
+    if (parent?.head === 'use' && !registry.get('use')) {
       // 값 줄은 들여쓰기가 달라도 다음 값의 부모가 되지 않는다.
       const value = ASSIGNMENT.exec(text)?.[2];
       const opener = value === undefined ? -1 : assignmentFence(lines, i, value);
@@ -116,35 +170,50 @@ export function blockContext(
       }
       continue;
     }
-    if (!indent && text === '---') break;
     if (i === index) cursor = { parent: parent?.head };
-    if (isNoise(line) || parent?.head === 'style') continue;
+    if (isNoise(line)) continue;
     if (text === TEXT_FENCE) {
       fenced = true;
       continue;
     }
-    const head = text.split(/\s+/, 1)[0]!;
-    const kind = registry.get(head);
-    if (!kind && !indent && head === 'style') {
+    if (!indent && !registry.get('style') && STYLE.test(text)) {
       const name = STYLE_DEFINITION.exec(text)?.[1];
-      if (name) styles.add(name);
+      if (name) {
+        styles.add(name);
+        openStyle = true;
+      }
+      continue;
     }
     // 여러 줄 글자 안에 적힌 define은 같은 이름의 실제 정의를 가리지 않는다.
     const part = parts.get(i);
     if (part !== undefined) {
-      const skip = !part || seenParts.has(part);
-      if (!skip) seenParts.add(part);
-      parents.push({ indent, head, skip });
+      parents.length = 0;
+      if (!part || seenParts.has(part)) skipDeeperThan = indent;
+      else {
+        seenParts.add(part);
+        parents.push({ indent, head: 'define', acceptsChildren: true });
+      }
       continue;
     }
-    // 해석과 같이 조각 줄을 속성보다 먼저 가린다. 예를 들어 use :카드의 :카드는 이름이다.
-    if (!kind && head !== 'use' && head !== 'repeat' && ATTRIBUTE.test(text)) continue;
-    let skip = kind ? kind.children === 'body' : head !== 'use' && head !== 'style';
-    if ((kind || head === 'use') && parent && registry.get(parent.head)?.children === 'none') {
-      if (isOffsetSibling(indent, parent, parents.at(-2))) parents.pop();
-      else skip = true;
+    const statement = readStatement(text, registry);
+    if (!statement.def) {
+      if (!statement.attribute && !statement.conn && !statement.badConnection) skipDeeperThan = indent;
+      continue;
     }
-    parents.push({ indent, head, skip });
+    const owner = objectParent(parents, indent, (p) => p.acceptsChildren);
+    if ((owner && !owner.acceptsChildren) || statement.isRepeat) {
+      skipDeeperThan = indent;
+      continue;
+    }
+    const { head, def } = statement;
+    parents.push({ indent, head, acceptsChildren: def.children === 'objects' });
+    if (def.children === 'body') {
+      while (i + 1 < lines.length) {
+        const next = lines[i + 1]!;
+        if (next.indent <= indent && (next.text || i + 1 === index)) break;
+        i++;
+      }
+    }
   }
   return { styles, cursor };
 }
