@@ -12,6 +12,8 @@ export const UNMATCHED_ID = 'unmatched';
 export class BlockView {
   own: SourceBlock & { open?: number };
   documentBlocks?: SourceBlock[];
+  /** 이 블록을 찾은 문서에서 원문이 같은 블록의 수(자기 포함). 둘 이상이면 여는 줄로만 구별한다 */
+  copies = 1;
   visible = true;
   dirty = true;
   hasSlots = false;
@@ -129,10 +131,8 @@ export class BlockView {
       return;
     }
     // 같은 정의나 설정이 여럿이면 여는 줄로 구별할 수 있을 때만 위치를 보인다.
-    if (
-      this.positions.some(({ current }) => current !== this.own && current.source === this.own.source) &&
-      this.line() !== this.own.open
-    ) {
+    // 지난 그림의 블록 목록은 다시 그리기 전까지 옛 문서이므로, 지금 문서에서 센 수로 판단한다.
+    if (this.copies > 1 && this.line() !== this.own.open) {
       this.clearMarker();
       return;
     }
