@@ -258,6 +258,7 @@ export interface KindDefinition {
   flow?: 'row' | 'column';                 // 자식을 놓는 방향. 자식을 받는 종류만
   defaultStack?: boolean;                  // 기본 세로 묶음. 단계가 여러 오브젝트를 하나로 묶을 때 종류 이름 대신 이 성질로 고른다 (의존 규칙 5). 한 종류에만 켠다
   slot?: 'md' | 'image';                   // 바깥이 채우는 빈자리의 종류
+  clipSlot?: boolean;                      // grow로 높이를 늘린 뒤에도 빈자리 밖의 내용은 가린다
   /** 편의 표기: 자신을 다른 종류의 오브젝트들로 푼다. 해석 단계가 부른다 (ADR-022) */
   expand?(node: AstNode, ctx: ExpandContext): AstNode | undefined;
   /** 자식 둘레에 이 종류가 차지하는 자리 (제목 등) */
