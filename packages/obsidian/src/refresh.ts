@@ -129,7 +129,6 @@ class DocumentViews {
   private revision = 0;
   private savedRead?: Promise<string | undefined>;
   private pending?: { text: string; snapshot?: Snapshot };
-  private editing = false;
 
   constructor(
     private app: App,
@@ -234,8 +233,8 @@ class DocumentViews {
   }
 
   async saved(): Promise<void> {
-    // 저장이 편집을 뒤따를 때 같은 입력으로 진행 중인 Markdown 작업까지 버리지 않는다.
-    if (this.editing) return;
+    // 편집 중에도 읽는다. 편집을 뒤따른 같은 글의 저장은 change 가 그냥 넘기고,
+    // 열린 편집기보다 오래된 저장본은 읽는 쪽(textOf)이 버린다. 편집기를 닫은 뒤의 바깥 변경은 반영한다.
     const read = (this.savedRead = this.read(this.path, true));
     try {
       const text = await read;
@@ -249,16 +248,11 @@ class DocumentViews {
 
   change(text: string, editing = true): void {
     if (editing) this.savedRead = undefined;
-    if (text === (this.pending?.text ?? this.snapshot?.text)) {
-      if (editing && this.timer !== undefined) this.editing = true;
-      return;
-    }
+    if (text === (this.pending?.text ?? this.snapshot?.text)) return;
     this.cancel();
-    this.editing = editing;
     this.pending = { text };
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      this.editing = false;
       const next = this.pending?.snapshot ?? scan(text, this.snapshot);
       this.pending = undefined;
       this.update(next);
@@ -290,6 +284,8 @@ class DocumentViews {
           view.showSource();
           continue;
         }
+        // 다시 찾은 자리는 늘 다시 그린다. 그리기가 끝날 때까지 옛 위치의 숨김 표시를 남기지 않는다
+        view.clearMarker();
         view.dirty = true;
       }
       const own = view.own;
