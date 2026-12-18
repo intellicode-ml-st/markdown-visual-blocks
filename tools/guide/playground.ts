@@ -13,6 +13,7 @@ import {
   watch,
 } from '../../packages/web/src/index';
 import { extendMarkdownIt } from '../../packages/markdown/src/index';
+import { fenced, isDocument } from './fences.mts';
 
 interface Example {
   label: string;
@@ -29,8 +30,12 @@ const picker = $<HTMLSelectElement>('pg-examples-list');
 const status = $('pg-status');
 const examples = JSON.parse($('pg-examples').textContent ?? '[]') as Example[];
 
-/** 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다 */
-const isDocument = (text: string): boolean => /^\s*(```+|~~~+)\s*mdv\b/m.test(text);
+/**
+ * 전용 블록 울타리가 있으면 Markdown 문서로, 없으면 블록 하나의 내용으로 본다. 판별은 가이드 빌드와 같은
+ * markdown-it 규칙(fences.mts)으로 한다. 블록 하나의 내용은 그 안의 어떤 백틱 줄보다 긴 울타리로 감싼다
+ * (울타리 줄 하나가 앞에 붙는다). 미리보기와 HTML 변환이 같이 쓴다
+ */
+const asDocument = (text: string): string => (isDocument(text) ? text : fenced(text));
 
 const renderSource = (source: string) => embedSample(md.render(source));
 
@@ -42,7 +47,7 @@ function draw(): void {
       status.textContent = 'Markdown 문서로 읽었습니다. 줄 번호는 문서 기준입니다.';
     } else {
       // 울타리 줄이 한 줄 앞에 붙으므로 줄 번호를 하나 당긴다
-      output.innerHTML = renderSource('`````mdv\n' + text + '\n`````\n').replace(
+      output.innerHTML = renderSource(fenced(text)).replace(
         /data-mdv-line="(\d+)"/g,
         (_, n: string) => `data-mdv-line="${Number(n) - 1}"`,
       );
@@ -121,9 +126,8 @@ $('pg-link').addEventListener('click', () => {
 /** 지금 내용을 HTML 파일 하나로 내려받는다. 전용 블록은 그림으로 들어간다 (ADR-024) */
 $('pg-convert').addEventListener('click', () => {
   const text = input.value;
-  const source = isDocument(text) ? text : '`````mdv\n' + text + '\n`````\n';
   status.textContent = '변환하는 중입니다.';
-  convertDocument(document, renderSource(source))
+  convertDocument(document, renderSource(asDocument(text)))
     .then(({ html, warnings }) => {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([convertedPage('playground', html)], { type: 'text/html' }));

@@ -5,7 +5,8 @@
  *
  * artifact 페이지(tools/artifact, dev 전용)의 fences.mts 와 같은 규칙이다. 이 파일은 main 에도 가므로 그쪽을
  * 가져다 쓰지 않고, 두 쪽이 같은지는 tools/artifact 의 examples.test.ts 와 definitions.test.ts 가 대조한다.
- * 빌드 때만 쓴다(가이드 페이지에는 묶지 않는다).
+ * 가이드 빌드가 예제를 모을 때와, 플레이그라운드(playground.ts)가 입력이 문서인지 가리고 블록 하나를 감쌀 때 쓴다.
+ * 플레이그라운드는 markdown-it 을 원래 묶으므로 더 커지지 않는다. 가이드 페이지(page.ts)에는 묶지 않는다.
  */
 import MarkdownIt from 'markdown-it';
 
