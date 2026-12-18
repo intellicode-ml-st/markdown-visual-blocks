@@ -115,4 +115,37 @@ describe('가이드 빌드', () => {
     const json = /<script type="application\/json" id="pg-examples">(.*?)<\/script>/s.exec(page)?.[1] ?? '[]';
     expect(JSON.parse(json)[0]).toEqual({ label: '끝나지 않는 예', source: 'box 닫지 않음' });
   }, 60000);
+
+  // #43, PR #51 리뷰 3: 플레이그라운드 막대의 탭 규칙(.pg-bar .pages a)이 현재 탭 규칙(.pages a.on)과 우선순위가
+  // 같고 뒤에 있어, 현재 탭 글자가 주황 바탕 위에서 잉크색이 됐다. 색 값 대조(style-sync)로는 어느 규칙이 이기는지
+  // 알 수 없으므로 실제로 만든 두 쪽의 계산된 색을 본다
+  it('플레이그라운드의 현재 탭 글자색은 밝은 화면과 어두운 화면 모두 가이드 쪽 현재 탭과 같은 --on-warm 이다', async () => {
+    const dir = guideWith('syntax.md', 'usage.md');
+    const run = buildGuide(dir);
+    expect(run.status, run.stderr).toBe(0);
+    /** 화면 모드마다 현재 탭의 계산된 글자색과 그 모드의 --on-warm */
+    const tabColors = async (file: string) => {
+      const window = new Window();
+      try {
+        const doc = window.document;
+        doc.documentElement.innerHTML = readFileSync(join(dir, file), 'utf8');
+        return ['light', 'dark'].map((theme) => {
+          doc.documentElement.setAttribute('data-theme', theme);
+          const onWarm = window.getComputedStyle(doc.documentElement).getPropertyValue('--on-warm').trim();
+          const tab = doc.querySelector('.pages a.on');
+          if (!tab) throw new Error(`${file}에 현재 탭이 없습니다.`);
+          return { theme, color: window.getComputedStyle(tab).color, onWarm };
+        });
+      } finally {
+        await window.happyDOM.close();
+      }
+    };
+    for (const file of ['syntax.html', 'playground.html']) {
+      const [light, dark] = await tabColors(file);
+      // 값이 비어 저절로 같아지거나, 화면 모드가 바뀌지 않은 채로 비교하지 않게
+      expect(light!.onWarm, file).not.toBe('');
+      expect(dark!.onWarm, file).not.toBe(light!.onWarm);
+      for (const { theme, color, onWarm } of [light!, dark!]) expect(color, `${file} ${theme}`).toBe(onWarm);
+    }
+  }, 60000);
 });
