@@ -16,37 +16,73 @@ export interface FoundBlock extends SourceBlock {
   lead: string;
   /** 이어지는 줄의 앞머리. lead 에서 목록 표시를 공백으로 바꾼 것 */
   rest: string;
+  /** 앞머리가 있는 블록에서 호스트가 넘긴 글과 대조할 본문. 인용 표시와 들여쓰기를 포함한다. */
+  rawSource?: string;
 }
 
-const QUOTE = /^ {0,3}>[ \t]?/;
+const QUOTE = /^([ \t]{0,3})>([ \t]?)/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)/;
 const OPEN = /^(`{3,}|~{3,})[ \t]*([^\s`]*)/;
 
+const indentOf = (text: string): number => text.length - text.trimStart().length;
+
+// Markdown의 인용·목록과 울타리 위치를 찾을 때만 탭을 다음 네 칸 경계까지 펼친다.
+const tabWidth = (column: number): number => 4 - (column % 4);
+
+function expand(text: string, base: number): string {
+  if (!text.includes('\t')) return text;
+  let extra = 0;
+  return text.replace(/\t/g, (_, index: number) => {
+    const width = tabWidth(base + index + extra);
+    extra += width - 1;
+    return ' '.repeat(width);
+  });
+}
+
 interface Peeled {
-  /** 벗긴 인용 표시의 수 */
   quotes: number;
-  /** 인용 표시를 벗긴 나머지 */
-  text: string;
-  /** 벗긴 인용 표시의 글자 */
   quoted: string;
+  /** 마지막 인용 표시가 차지한 칸 수. markdown-it은 이 칸부터 탭 너비를 잰다. */
+  base: number;
+  /** 앞머리를 벗긴 원문과 Markdown 위치 판정용 사본 */
+  raw: string;
+  text: string;
 }
 
 function peelQuotes(line: string, max = Infinity): Peeled {
-  let text = line;
+  let raw = line;
   let quoted = '';
   let quotes = 0;
+  let base = 0;
   while (quotes < max) {
-    const match = QUOTE.exec(text);
+    const match = QUOTE.exec(raw);
     if (!match) break;
-    quoted += match[0];
-    text = text.slice(match[0].length);
-    quotes += 1;
+    const spaces = expand(match[1]!, base);
+    if (spaces.length > 3) break;
+    // > 바로 뒤의 탭은 한 칸에 들어갈 때만 인용 표시와 함께 떼어 낸다.
+    const keepTab = match[2] === '\t' && tabWidth(base + spaces.length + 1) > 1;
+    const marker = spaces + '>' + (match[2] ? ' ' : '');
+    quoted += marker;
+    base = marker.length;
+    raw = raw.slice(match[0].length - (keepTab ? 1 : 0));
+    quotes++;
   }
-  return { quotes, text, quoted };
+  return { quotes, quoted, base, raw, text: expand(raw, base) };
 }
 
-const indentOf = (text: string): number => text.length - text.trimStart().length;
-const expand = (text: string): string => text.replace(/\t/g, '    ');
+/** 울타리만큼 들여쓴 부분을 떼고 MDV 본문은 탭을 포함해 원문 그대로 둔다. */
+function bodyText({ raw, base, text }: Peeled, indent: number): string {
+  if (!indent) return raw;
+  const skip = Math.min(indentOf(text), indent);
+  let index = 0;
+  let column = 0;
+  while (column < skip) {
+    column += raw[index] === '\t' ? tabWidth(base + column) : 1;
+    index++;
+  }
+  // 들여쓰기 경계가 탭 안에 있으면 경계 뒤의 칸만 공백으로 남긴다.
+  return ' '.repeat(column - skip) + raw.slice(index);
+}
 
 export function findBlocks(markdown: string): FoundBlock[] {
   const lines = markdown.split(/\r?\n/);
@@ -56,7 +92,7 @@ export function findBlocks(markdown: string): FoundBlock[] {
   let quotesBefore = 0;
 
   for (let i = 0; i < lines.length; i++) {
-    const peeled = peelQuotes(expand(lines[i]!));
+    const peeled = peelQuotes(lines[i]!);
     let text = peeled.text;
     if (text.trim() === '') continue;
     // 인용의 깊이가 달라지면 목록도 새로 시작한다
@@ -95,7 +131,7 @@ export function findBlocks(markdown: string): FoundBlock[] {
     let close = lines.length;
     let closed = false;
     for (let j = i + 1; j < lines.length; j++) {
-      const inner = peelQuotes(expand(lines[j]!), peeled.quotes);
+      const inner = peelQuotes(lines[j]!, peeled.quotes);
       // 인용이 끝나거나 목록 항목이 끝나면 블록도 거기서 끝난다
       if (inner.quotes < peeled.quotes) {
         close = j;
@@ -117,13 +153,13 @@ export function findBlocks(markdown: string): FoundBlock[] {
         closed = true;
         break;
       }
-      // 울타리가 들여쓰인 만큼만 떼어 낸다. 그보다 깊은 들여쓰기는 내용이다
-      body.push(inner.text.slice(Math.min(indentOf(inner.text), indent)));
+      body.push(bodyText(inner, indent));
     }
     if (open[2] === LANGUAGE) {
       found.push({
         id: `b${i}`,
         source: body.join('\n'),
+        ...(peeled.quotes || indent ? { rawSource: lines.slice(i + 1, close).join('\n') } : {}),
         startLine: i + 2,
         open: i,
         // 닫는 울타리가 없으면 내용의 마지막 줄까지가 블록이다

@@ -1,6 +1,7 @@
+import { render } from '@mdv/engine';
 import MarkdownIt from 'markdown-it';
 import { describe, expect, it } from 'vitest';
-import { findBlocks } from '../src/fences';
+import { completeAt, diagnose, findBlocks } from '../src';
 
 /** 미리보기가 찾는 블록: 호스트와 같은 Markdown 처리기의 울타리 토큰 */
 function byMarkdownIt(text: string): { id: string; source: string; startLine: number }[] {
@@ -20,6 +21,14 @@ const CASES: Record<string, string> = {
   '세 칸 들여쓴 울타리': `   ${F}mdv\n   box 가\n     box 나\n   ${F}`,
   '네 칸 들여쓴 것은 코드': `글\n\n    ${F}mdv\n    box 가\n    ${F}`,
   '다른 언어의 블록 안': `${F}md\n${F}${F}mdv\nbox 가\n${F}\n\n${F}mdv\nbox 나\n${F}`,
+  '글자 사이와 끝의 탭': `${F}mdv\nbox "가\t나"\t\n\t\n${F}`,
+  '목록의 들여쓰기 경계에 걸친 탭': `- ${F}mdv\n \tbox 가\n\t\tbox 나\n  ${F}`,
+  '목록 표시 뒤와 본문에 쓴 탭': `-\t${F}mdv\n\tbox 가\n\t\tbox 나\n\t${F}`,
+  '인용 표시 바로 뒤의 탭': `> ${F}mdv\n>\tbox 가\n> \tbox 나\n> ${F}`,
+  '인용 속 목록의 탭': `> - ${F}mdv\n> \tbox 가\n>   \tbox 나\n>   ${F}`,
+  '겹친 인용 속 목록의 탭': `> > - ${F}mdv\n> > \tbox 가\n> >   ${F}`,
+  '겹친 인용 속 목록 표시 뒤의 공백이 네 칸을 넘으면 들여쓴 코드': `> > - \t${F}mdv\n> > \tbox 가\n> > \t${F}`,
+  '겹친 인용 표시 바로 뒤의 탭': `> > > ${F}mdv\n> > >\tbox 가\n> > > ${F}`,
   인용문: `> 글\n>\n> ${F}mdv\n> box 가\n>   box 나\n> ${F}\n\n글`,
   '공백 없는 인용 표시': `>${F}mdv\n>box 가\n>${F}`,
   '겹친 인용문': `> > ${F}mdv\n> > box 가\n> > ${F}`,
@@ -54,6 +63,14 @@ describe('원문에서 찾은 블록은 미리보기가 찾는 블록과 같다'
     expect(counts.filter((n) => n > 0).length).toBeGreaterThan(20);
   });
 
+  it.each([
+    ['닫음', '\r\n  ~~~'],
+    ['열림', ''],
+  ])('목록 위치를 대조할 원문에 들여쓰기만 남기고 울타리는 뺀다 (%s)', (_, end) => {
+    const [block] = findBlocks('- ~~~mdv\r\n  rows\r\n  \tbox B' + end);
+    expect(block).toMatchObject({ source: 'rows\n\tbox B', rawSource: '  rows\n  \tbox B' });
+  });
+
   it('줄바꿈이 CRLF 여도 같다', () => {
     const text = `> ${F}mdv\r\n> box 가\r\n> ${F}\r\n`;
     expect(ours(text)).toEqual([{ id: 'b0', source: 'box 가', startLine: 2 }]);
@@ -70,5 +87,46 @@ describe('블록의 자리', () => {
     expect(nested).toMatchObject({ open: 2, close: 4, lead: '   ', rest: '   ' });
     const [open] = findBlocks(`${F}mdv\nbox 가\nbox 나`);
     expect(open).toMatchObject({ open: 0, close: 2 });
+  });
+});
+
+describe.each([
+  ['일반', '', ''],
+  ['인용', '> ', '> '],
+  ['목록', '- ', '  '],
+  ['인용 안의 목록', '> - ', '>   '],
+] as const)('%s 울타리 안의 탭', (_, first, rest) => {
+  it.each([
+    ['rows\n  text A\n\tbox .don B', true],
+    ['rows\n\ttext A\n    box .don B', false],
+    ['rows\n\timage p\n    box .don B', false],
+    ['rows\n\ttext A\n    use 카드 .don', false],
+    ['text A\n\tbox .don B', false],
+    ['rows\n\ttext A\n  box .don\tB', true],
+  ] as const)('미리보기와 스타일 제안, 진단 위치가 같다 (%s)', (body, applied) => {
+    const lines = ['style done {fill:#123456}', ...body.split('\n'), 'define 카드', '  box B', F];
+    const doc = [first + F + 'mdv', ...lines.map((line) => rest + line)].join('\r\n');
+    const preview = (text: string) => render({ mode: 'embedded', blocks: byMarkdownIt(text) }).blocks[0]!;
+    const line = lines.findIndex((s) => s.includes('.don'));
+    const start = rest.length + lines[line]!.indexOf('.don');
+    const hint = completeAt(doc, line + 1, start + 3);
+    expect(preview(doc.replace('.don', '.done')).svg?.includes('#123456')).toBe(applied);
+    if (applied) {
+      expect(hint).toMatchObject({ start, end: start + 4, query: '.do', items: [{ insert: '.done' }] });
+    } else expect(hint).toBeUndefined();
+    const warnings = preview(doc).warnings.map(({ line, ref }) => [line, ref]);
+    expect(warnings.some(([, ref]) => ref === 'MDV1002')).toBe(true);
+    expect(diagnose(doc).map(({ line, ref }) => [line, ref])).toEqual(warnings);
+  });
+});
+
+it('목록의 들여쓰기에 걸친 탭 앞은 완성하지 않고 그 뒤는 원문 위치로 바꾼다', () => {
+  const doc = '- ~~~mdv\n\tbox {fill:\tred}\n  ~~~';
+  expect(completeAt(doc, 1, 0)).toBeUndefined();
+  expect(completeAt(doc, 1, 8)).toMatchObject({
+    start: 6,
+    end: 10,
+    query: 'fi',
+    items: [{ insert: 'fill' }],
   });
 });

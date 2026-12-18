@@ -205,9 +205,12 @@ class DocumentViews {
   private locate(view: BlockView, snapshot: Snapshot): void {
     const line = view.line();
     const blocks = snapshot.blocks;
+    const source = view.own.source;
+    // Live Preview는 목록의 들여쓰기까지 넘길 수 있다. 앞머리를 포함한 원문은
+    // 여는 줄까지 맞을 때만 인정하고, 다른 줄에서는 앞머리를 뺀 본문으로만 찾는다.
     const own =
-      blocks.find((b) => b.open === line && b.source === view.own.source) ??
-      blocks.find((b) => b.source === view.own.source);
+      blocks.find((b) => b.open === line && (b.source === source || b.rawSource === source)) ??
+      blocks.find((b) => b.source === source);
     if (own) view.own = own;
   }
 
