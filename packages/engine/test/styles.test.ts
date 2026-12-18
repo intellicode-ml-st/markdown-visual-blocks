@@ -65,6 +65,23 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
     expect(attrs('cols {each: 없음}\n  box 가').codes).toEqual([['unknown-style', 1]]);
   });
 
+  it('스타일 정의에 적은 each 는 그 줄에 경고하고 무시한다. each 는 묶음 줄에 직접 적는다', () => {
+    // PR #33 리뷰: 스타일에서 온 each 는 효과도 경고도 없이 사라졌다
+    for (const [source, line] of [
+      ['style accent {fill: red}\nstyle parent {each: accent}\ncols .parent\n  box A', 2],
+      ['style accent {fill: red}\nstyle parent\n  each: accent\ncols .parent\n  box A', 3],
+    ] as const) {
+      const { flat, codes, parsed } = attrs(source);
+      expect(codes, source).toEqual([['unknown-attr', line]]);
+      expect(parsed.warnings[0]!.message).toContain('묶음 줄에 직접');
+      expect(flat, source).toEqual([{}, {}]);
+    }
+    // 같은 스타일 안의 다른 속성은 그대로 쓴다
+    expect(
+      attrs('style accent {fill: red}\nstyle parent {each: accent, gap: 4}\ncols .parent\n  box A').flat,
+    ).toEqual([{ gap: '4' }, {}]);
+  });
+
   it('잘못 적은 정의와 중복은 그 줄에 경고한다', () => {
     expect(attrs('style\nbox 가').codes).toEqual([['bad-style', 1]]);
     expect(attrs('style a {fill: red}\nstyle a {fill: blue}\nbox .a 가').flat).toEqual([{ fill: 'blue' }]);

@@ -186,6 +186,20 @@ export function parse(
   }
 
   // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
+  /** each 는 묶음 줄에 직접 적는다(syntax-spec 4절). 스타일 정의에 있으면 그 줄에 경고하고 지운다 */
+  function dropStyleEach(style: Record<string, SourceValue>) {
+    const each = style['each'];
+    if (!each) return;
+    warn(
+      'unknown-attr',
+      each.line,
+      'each',
+      'recoverable',
+      '스타일이 아닌 묶음 줄에 직접 적으세요. 예) cols {each: 이름}',
+    );
+    delete style['each'];
+  }
+
   function positionHint(key: string, allowed: Iterable<string>) {
     if (allowed === LINE_KEYS && LABEL_KEYS.includes(key)) return '콜론 뒤 라벨의 속성에 적으세요.';
     if (allowed === LABEL_KEYS && LINE_KEYS.includes(key)) return '도착점 뒤 선의 속성에 적으세요.';
@@ -259,6 +273,7 @@ export function parse(
         );
       }
     }
+    for (const style of Object.values(result.styles)) dropStyleEach(style);
     return result;
   }
   if (role === 'define' || role === 'use') {
@@ -717,6 +732,7 @@ export function parse(
     if (def.expand) pending.push({ node, siblings });
     stack.push({ indent: l.indent, node, depth });
   }
+  for (const name of localStyles) dropStyleEach(styles.get(name)!);
 
   // 편의 표기인 종류를 다른 오브젝트들로 푼다. 스타일 이름을 다 모은 뒤라 정의의 위치와 무관하다
   const sharedNow = Object.fromEntries(styles);
