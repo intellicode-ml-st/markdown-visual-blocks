@@ -88,10 +88,11 @@ export function connect(
     const bold = choice(attrs, 'font-weight', WEIGHTS) === 'bold';
     const fontSize = Math.max(1, applied(attrs, 'font-size', BASE_FONT));
     const length = Math.hypot(end.x - start.x, end.y - start.y);
-    // 짧은 선은 끝점을 시작점에 맞춘다. 그리기 단계는 길이가 0인 선을 건너뛴다
+    // 짧은 선은 끝점을 시작점에 맞춘다. 그리기 단계는 길이가 0인 선을 건너뛴다.
+    // 두 끝은 따로 둔다. 같은 객체면 라벨 자리를 늘릴 때(fitLabels) 그 점이 두 번 옮겨진다
     const line: ConnectorLine = {
       from: start,
-      to: length > MIN_LENGTH ? end : start,
+      to: length > MIN_LENGTH ? end : { ...start },
       kind: conn.kind,
       stroke,
       border,
