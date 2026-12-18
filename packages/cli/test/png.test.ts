@@ -1,3 +1,4 @@
+import { render } from '@mdv/engine';
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import {
@@ -223,3 +224,30 @@ describe('측정 그림의 크기', () => {
     expect(result.png && result.note).toMatch(/^글자 나누기에 실패해 나누지 않고 그림: 측정 줄이 너무 큼/);
   });
 });
+
+it.runIf(DESKTOP)(
+  '단독 Markdown은 PNG 글꼴이 예상보다 넓어도 양옆 칸을 덮지 않는다',
+  () => {
+    const source = `cols {gap: 0}
+  box 첫째 @550
+  md ${'j'.repeat(60)} {color: #ff0000}
+  text 끝 @50`;
+    const { svg } = render({ mode: 'standalone', blocks: [{ id: 'b', startLine: 1, source }] }).blocks[0]!;
+    const { pixels, width } = new Resvg(preparePngSvg(Resvg, svg!), {
+      font: pngFontOptions(),
+      fitTo: { mode: 'zoom', value: 2 },
+    }).render();
+    let left = Infinity,
+      right = -Infinity;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i]! <= pixels[i + 1]! + 20) continue;
+      const x = (i / 4) % width;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    expect(left).toBeLessThanOrEqual(right);
+    expect(right).toBeLessThan(734 * 2);
+    expect(left).toBeGreaterThanOrEqual(566 * 2);
+  },
+  30000,
+);

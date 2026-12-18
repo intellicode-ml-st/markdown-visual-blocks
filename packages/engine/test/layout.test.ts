@@ -394,6 +394,26 @@ describe('가로 칸의 폭 증감 (#54)', () => {
     expect(codes).toEqual([['auto-shrunk', 1]]);
   });
 
+  it.each([59, 80])('폭을 +%i 늘려 남은 폭을 다 쓰면 크기 없는 칸은 폭이 0이다', (delta) => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  md 본문 {width: +' + delta + '}',
+      '  md 옆',
+      '  box 끝 @650',
+    ]);
+    expect(block.slots.map((s) => s.width)).toEqual([118, 0]);
+    expect(codes).toEqual(delta === 59 ? [] : [['auto-shrunk', 1]]);
+  });
+
+  it('비율 합이 넘치고 증감한 칸도 줄어들면 두 원인을 모두 알린다', () => {
+    const { block, codes } = lay(['cols', '  md @80%', '  md @50%', '  md x {width: +10}']);
+    expect(block.slots[2]!.width).toBe(0);
+    expect(codes).toEqual([
+      ['sizes-exceed', 1],
+      ['auto-shrunk', 1],
+    ]);
+  });
+
   it('공간이 충분하면 증감 뒤 남은 폭을 크기 없는 칸에 준다', () => {
     const { block, codes } = lay(['cols {gap: 0}', '  md 본문 {width: +80}', '  md 다음', '  md 끝 @50%']);
     expect(block.slots.map((s) => s.width)).toEqual([272, 112, 384]);
@@ -468,5 +488,37 @@ describe('Markdown 가로 넘침 (#53)', () => {
     const cell = block.roots[0]!.children[0]!;
     expect(cell.box).toMatchObject({ x: 16, width });
     expect(cell.lines).toEqual(width < 10 ? ['', ''] : ['😀', '한']);
+  });
+});
+
+describe('단독 Markdown의 본문 경계 (#53)', () => {
+  it('안쪽 여백을 뺀 본문 범위에서만 글자를 그린다', () => {
+    const source = 'cols {gap: 0}\n  md 본문 @100 {padding: 4 8, overflow: grow}\n  md 다음';
+    const { svg } = render({ mode: 'standalone', blocks: [{ id: 'b', startLine: 1, source }] }).blocks[0]!;
+    expect(svg).toMatch(
+      /<svg x="24" y="20" width="84" height="19\.6" overflow="hidden"><text [^>]+>본문<\/text><\/svg>/,
+    );
+  });
+
+  it.each(['🇰🇷', '👍🏽', '👩‍💻', '1️⃣'])('폭 68에서 %s의 일부만 남기지 않는다', (emoji) => {
+    const source = 'cols {gap: 0}\n  box 첫째 @650\n  md ' + emoji.repeat(6) + '\n  text 끝 @50';
+    const { svg } = render({ mode: 'standalone', blocks: [{ id: 'b', startLine: 1, source }] }).blocks[0]!;
+    const count = Array.from(emoji).length === 2 ? 3 : 2;
+    expect(svg).toContain('>' + emoji.repeat(count) + '</text>');
+  });
+
+  it('전각 기호와 이모지 선택 문자를 같은 줄에 둔다', () => {
+    const { block } = lay(['cols {gap: 0}', '  md 가㊗️나 @20', '  box 끝'], 100, 'standalone');
+    expect(block.roots[0]!.children[0]!.lines).toEqual(['가', '㊗️', '나']);
+  });
+
+  it('이음 문자 뒤의 공백이 앞 글자를 지우지 않는다', () => {
+    const { block } = lay(['md 가\u200d 나'], 100, 'standalone');
+    expect(block.roots[0]!.lines).toEqual(['가\u200d 나']);
+  });
+
+  it('이모지 하나보다 좁으면 이음 문자의 앞부분도 그리지 않는다', () => {
+    const { block } = lay(['cols {gap: 0}', '  md 👩‍💻 @18', '  box 끝'], 100, 'standalone');
+    expect(block.roots[0]!.children[0]!.lines).toEqual(['']);
   });
 });
