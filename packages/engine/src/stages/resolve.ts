@@ -48,7 +48,10 @@ function fillText(
     if (typeof part === 'string') return part;
     const entry = own(values, part.name);
     if (!entry) {
-      missing?.(part.name, part.line, part.unbraced ? variableHint(part.name, values) : undefined);
+      // 조각에서 못 채운 자리는 바깥 값까지 확인한 뒤에만 알린다.
+      const hint = part.hint ?? (part.unbraced ? variableHint(part.name, values) : undefined);
+      if (!missing && hint) return { ...part, hint };
+      missing?.(part.name, part.line, hint);
       return part;
     }
     used.add(part.name);
