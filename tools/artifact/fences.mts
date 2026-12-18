@@ -18,19 +18,39 @@ export interface MdvFence {
 /** 가이드(tools/guide/render.ts)와 같은 설정. html 을 끄면 HTML 덩어리가 울타리를 삼키지 않는다 */
 const md = new MarkdownIt({ html: false, linkify: true });
 
-export function mdvFences(markdown: string): MdvFence[] {
+/** 울타리와 그 줄 범위. start 는 여는 줄, end 는 닫는 줄 다음 줄(0부터). 닫는 줄이 없으면 end 는 문서 끝 */
+export interface MdvFenceSpan extends MdvFence {
+  start: number;
+  end: number;
+}
+
+/** 언어와 상관없는 울타리. mdv 는 정보 글의 첫 낱말이 mdv 인 것 */
+export interface FenceSpan extends MdvFenceSpan {
+  mdv: boolean;
+}
+
+/** 문서의 모든 울타리(코드 블록). 그 안의 줄은 제목이나 목록이 아니라 글이다 */
+export function fenceSpans(markdown: string): FenceSpan[] {
   const tokens = md.parse(markdown, {});
-  const found: MdvFence[] = [];
+  const found: FenceSpan[] = [];
   let heading = '';
   tokens.forEach((token, i) => {
     if (token.type === 'heading_open' && (token.tag === 'h2' || token.tag === 'h3')) {
       heading = tokens[i + 1]?.content.trim() ?? '';
-    } else if (token.type === 'fence' && token.info.trim().split(/\s+/)[0] === 'mdv') {
-      found.push({ heading, source: token.content.replace(/\n$/, '') });
+    } else if (token.type === 'fence') {
+      const [start, end] = token.map ?? [0, 0];
+      const mdv = token.info.trim().split(/\s+/)[0] === 'mdv';
+      found.push({ heading, source: token.content.replace(/\n$/, ''), start, end, mdv });
     }
   });
   return found;
 }
+
+export const mdvFenceSpans = (markdown: string): MdvFenceSpan[] =>
+  fenceSpans(markdown).flatMap(({ mdv, ...span }) => (mdv ? [span] : []));
+
+export const mdvFences = (markdown: string): MdvFence[] =>
+  mdvFenceSpans(markdown).map(({ heading, source }) => ({ heading, source }));
 
 /**
  * 글이 Markdown 문서인가(mdv 울타리가 하나라도 있다), 블록 하나의 내용인가. 가이드와 같은 규칙으로 읽으므로

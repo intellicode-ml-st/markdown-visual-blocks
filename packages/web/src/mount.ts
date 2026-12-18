@@ -162,10 +162,14 @@ class Scope {
   readonly pending = new Set<HTMLElement>();
   readonly measurements = new WeakMap<Element, { wrapper: HTMLElement; height: number }>();
   readonly resize?: ResizeObserver;
+  /** 다음 프레임에 창 폭에 다시 맞출 그림 칸들과, 칸마다 마지막으로 맞추기로 한 폭 */
+  readonly fitting = new Set<HTMLElement>();
+  readonly fittedWidths = new WeakMap<Element, number>();
   override?: MountOptions;
   observer?: MutationObserver;
   subscribers = 0;
   frame?: number;
+  fitFrame?: number;
 
   constructor(
     readonly doc: Document,
@@ -182,7 +186,7 @@ class Scope {
           const { wrapper, height } = measurement;
           if (!wrapper.contains(target) || !this.owns(wrapper)) continue;
           if (target.classList.contains('mdv-view')) {
-            fit(target as HTMLElement);
+            this.scheduleFit(target as HTMLElement, contentRect.width);
             continue;
           }
           const count = this.reflows.get(wrapper) ?? 0;
@@ -209,6 +213,24 @@ class Scope {
       const force = new Set(this.pending);
       this.pending.clear();
       mountAll(this.doc, force, this.root);
+    });
+  }
+
+  /**
+   * 그림 칸을 다음 프레임에 창 폭에 맞춘다. 관찰 콜백 안에서 맞추면 관찰 중인 칸의 높이가 그 자리에서 바뀌어
+   * 브라우저가 같은 프레임에 알리지 못한 변화로 경고한다(ResizeObserver loop). 폭이 그대로인 알림(맞춘 뒤 높이만
+   * 바뀐 것)은 건너뛴다
+   */
+  scheduleFit(view: HTMLElement, width: number): void {
+    if (this.fittedWidths.has(view) && this.fittedWidths.get(view) === width) return;
+    this.fittedWidths.set(view, width);
+    this.fitting.add(view);
+    if (this.fitFrame !== undefined) return;
+    this.fitFrame = this.host.requestAnimationFrame(() => {
+      this.fitFrame = undefined;
+      const views = [...this.fitting];
+      this.fitting.clear();
+      for (const target of views) if (target.isConnected && this.measurements.has(target)) fit(target);
     });
   }
 
@@ -257,6 +279,8 @@ export function releaseRoot(root: ParentNode): void {
   resetGuides(root);
   scope.observer?.disconnect();
   if (scope.frame !== undefined) scope.host.cancelAnimationFrame(scope.frame);
+  if (scope.fitFrame !== undefined) scope.host.cancelAnimationFrame(scope.fitFrame);
+  scope.fitting.clear();
   for (const wrapper of scope.drawings.keys()) scope.forget(wrapper);
   scope.resize?.disconnect();
 }

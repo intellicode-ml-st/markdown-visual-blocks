@@ -292,6 +292,44 @@ describe('첫 그림 사례 (손으로 적은 사례와 판의 예제 참조)', 
     expect(warnings).toEqual(["소개 첫 그림 '결제'의 끝 단계에 경고가 있어 뺐다: 1줄: 틀림"]);
   });
 
+  // #50: 손으로 적은 사례도 예제 파일과 같은 규칙(markdown-it 울타리)으로 나눈다
+  it.each([
+    ['셋으로 열고 셋으로 닫으면', '```', '```'],
+    ['넷으로 열고 넷으로 닫으면', '````', '````'],
+    ['셋으로 열고 넷으로 닫으면', '```', '````'],
+  ])('%s 사례 이름과 단계가 그대로다', (_, open, close) => {
+    const { cases, warnings } = merge(
+      `### 점검\n\n${open}mdv\nbox 점검\n${close}\n\n### 결제\n\n${fence('A')}\n${fence('B')}`,
+    );
+    expect(cases).toEqual([
+      { name: '점검', steps: ['box 점검'] },
+      { name: '결제', steps: ['A', 'B'] },
+    ]);
+    expect(warnings).toEqual([]);
+  });
+
+  // PR #51 리뷰 4: mdv 가 아닌 울타리 안의 줄을 사례 이름, 예제 참조, 구역 경계로 읽었다
+  it.each([
+    ['사례 이름 줄', '### 가짜'],
+    ['예제 참조 줄', '- 01-flow 1'],
+    ['구역 제목 줄', '## 가짜'],
+  ])('다른 언어 울타리 안의 %s은 읽지 않는다', (_, line) => {
+    const { cases, warnings } = merge(
+      `### 점검\n\n${fence('box 첫')}\n\`\`\`text\n${line}\n\`\`\`\n\n${fence('box 둘')}`,
+    );
+    expect(cases).toEqual([{ name: '점검', steps: ['box 첫', 'box 둘'] }]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('md 본문에 백틱 세 개 울타리가 든 원문은 긴 울타리로 적으면 한 단계다', () => {
+    const body = 'md\n  ```mdv\n  box 가\n  ```\n  끝';
+    const { cases } = merge(`### 글\n\n\`\`\`\`mdv\n${body}\n\`\`\`\`\n\n- 01-flow 1\n`);
+    expect(cases).toEqual([
+      { name: '글', steps: [body] },
+      { name: '흐름도', steps: ['x'] },
+    ]);
+  });
+
   it('참조한 예제의 원문에 백틱 울타리 줄이 있으면 구역의 끝 그림을 더 긴 울타리로 감싼다', () => {
     const body = 'md\n  ```mdv\n  box 가\n  ```\n  last';
     const { text, cases } = introMarkdown('# 이름\n\n## 첫 그림\n\n- 02-md 1\n\n## 끝\n\n마지막\n', {
