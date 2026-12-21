@@ -123,17 +123,23 @@ export class BlockView {
     this.marker = undefined;
   }
 
+  /** 다시 그릴 때까지 옛 표시를 가린다. 다시 그리면 옛 표시를 버리고 새로 붙인다 */
+  veilMarker(): void {
+    this.marker?.veil();
+  }
+
   /**
-   * 숨긴 정의의 그림이 기댄 정의나 설정이 지금 문서에서 달라졌는가. move로 원문이 같은 블록을 옮긴 뒤에 부른다.
+   * 숨긴 정의의 그림이 기댄 정의나 설정이 지금 문서에서 달라졌는가. 살아 있는 선언의 원문과 설정의 원문을 받는다.
+   * 펼친 결과는 원문으로만 정해지므로, 기대던 블록이 없어져도 원문이 같은 사본이 살아 있으면 그대로다.
    * 측정한 크기에 달린 경고가 있어서, 다시 그리기 전에는 경고가 생겨 숨김이 풀릴지 엔진도 장담할 수 없다.
    * 그래서 경고는 따지지 않고 기대는 것이 달라졌는지만 본다. 모르면 달라진 것으로 본다 (#63)
    */
-  dependsOnChanged(live: ReadonlySet<SourceBlock>, config: SourceBlock | undefined): boolean {
+  dependsOnChanged(live: ReadonlySet<string>, config: string | undefined): boolean {
     const wrapper = this.shown?.containerEl.querySelector<HTMLElement>('.mdv-block[data-own]');
     const result = wrapper ? resultOf(wrapper)?.block : undefined;
     if (!this.marker || result?.hiddenDeclaration?.role !== 'define') return false;
-    const depends = result.dependsOn.map((id) => this.positions.find((pos) => pos.id === id)?.current);
-    if (depends.some((block) => !block || !live.has(block))) return true;
+    const depends = result.dependsOn.map((id) => this.positions.find((pos) => pos.id === id)?.current.source);
+    if (depends.some((source) => source === undefined || !live.has(source))) return true;
     // 엔진은 설정이 있으면 정의의 dependsOn에 늘 넣는다. 살아 있는 설정에 기대지 않았으면 그 뒤에 생긴 설정이다
     return config !== undefined && !depends.includes(config);
   }

@@ -737,7 +737,12 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     select.value = mode;
     select.dispatchEvent(new Event('change'));
   };
-  const tag = (el: HTMLElement) => el.querySelector('.mdv-hidden-label')?.shadowRoot?.querySelector('button');
+  const place = (el: HTMLElement) => el.querySelector<HTMLElement>('.mdv-hidden-label');
+  /** 보이는 숨김 표시의 단추. 자리만 두고 가린 표시는 없는 것으로 본다 */
+  const tag = (el: HTMLElement) => {
+    const host = place(el);
+    return host?.style.visibility === 'hidden' ? undefined : host?.shadowRoot?.querySelector('button');
+  };
   const editor = () => ({
     getValue: vi.fn(() => String(app.files.get(path))),
     setCursor: vi.fn(),
@@ -1117,7 +1122,7 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     });
   });
 
-  describe('숨긴 정의가 기대는 정의나 설정이 바뀌면 다시 그리기 전에도 옛 표시를 지운다 (이슈 #63)', () => {
+  describe('숨긴 정의가 기대는 정의나 설정이 바뀌면 다시 그리기 전에도 옛 표시를 가린다 (이슈 #63)', () => {
     const part = 'define 부품\nbox 가';
     const memo = '// 안내\ndefine 명함\nhide: yes\nmd 느림\nuse 부품';
     const other = 'define 기타\nbox 나';
@@ -1130,6 +1135,7 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
       const { el } = await show(memo, pane(), () => open);
       await wait();
       const first = tag(el);
+      const host = place(el);
       expect(first?.title).toBe(`define 명함 · ${open + 3}행`);
       const release = hold();
       const text = doc(...after);
@@ -1137,11 +1143,11 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
       open = after.indexOf(memo) * 5;
       app.edit(path, text);
       await wait();
-      return { el, first, release, title: `define 명함 · ${open + 3}행` };
+      return { el, first, host, release, title: `define 명함 · ${open + 3}행` };
     };
 
     // 경고가 생기는지는 다시 그려 봐야 안다(측정 크기에 달린 경고가 있다). 그래서 기대는 것이 바뀌면
-    // 경고가 없을 편집에서도 다시 그릴 때까지 표시를 지운다
+    // 경고가 없을 편집에서도 다시 그릴 때까지 표시를 가린다. 떼어 내면 그 높이만큼 아래 글이 튀므로 자리는 둔다
     it.each<[string, string[], string[], string?]>([
       ['이름이 바뀌어 경고가 생김', [part, memo], ['define 부품2\nbox 가', memo], 'MDV4020'],
       [
@@ -1154,20 +1160,35 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
       ['기대는 정의 앞에 같은 이름의 정의를 넣음', [part, memo], ['define 부품\nbox 다른것', part, memo]],
       ['설정을 처음 넣음', [part, memo], [settings, part, memo]],
       ['기대던 설정을 고침', [settings, part, memo], ['config\nfont-size: 22', part, memo]],
-    ])('%s: 기다리는 동안 표시를 지운다', async (_, before, after, code) => {
-      const { el, release, title } = await edit(before, after);
+    ])('%s: 기다리는 동안 자리는 두고 표시를 가린다', async (_, before, after, code) => {
+      const { el, host, release, title } = await edit(before, after);
       expect(tag(el)).toBeUndefined();
+      expect(place(el)).toBe(host);
       resize.get(el)!();
       expect(tag(el)).toBeUndefined();
+      expect(place(el)).toBe(host);
       release();
       await wait();
       if (code) {
         expect(warning(el)).toContain(code);
-        expect(tag(el)).toBeUndefined();
+        expect(place(el)).toBeNull();
       } else {
         expect(warning(el)).toBeUndefined();
         expect(tag(el)?.title).toBe(title);
       }
+    });
+
+    it('가린 동안 표시 방식을 바꿔도 옛 표시가 다시 보이지 않는다', async () => {
+      const { el, release, title } = await edit([part, memo], ['define 부품\nbox 나', memo]);
+      change('config');
+      expect(place(el)).toBeNull();
+      change('label');
+      expect(place(el)).toBeTruthy();
+      expect(tag(el)).toBeUndefined();
+      release();
+      await wait();
+      expect(tag(el)?.title).toBe(title);
+      expect(tag(el)?.className).toBe('label');
     });
 
     it.each([
@@ -1179,6 +1200,9 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
         [settings, part, memo, 'config\nfont-size: 30'],
         [settings, part, memo, 'config\nfont-size: 31'],
       ],
+      // 원문이 같으면 어느 사본에 기대도 결과가 같다
+      ['기대는 정의를 지웠지만 같은 사본이 남음', [part, other, part, memo], [other, part, memo]],
+      ['기대는 설정을 지웠지만 같은 사본이 남음', [settings, part, settings, memo], [part, settings, memo]],
     ])('%s: 표시를 그대로 두고 줄 번호만 맞춘다', async (_, before, after) => {
       const { el, first, release, title } = await edit(before, after);
       expect(tag(el)).toBe(first);
