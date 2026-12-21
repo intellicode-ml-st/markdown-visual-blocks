@@ -296,6 +296,8 @@ class DocumentViews {
     const config = changed(old?.configs ?? [], next.configs);
     const definitions = changed(old?.definitions ?? [], next.definitions);
     const live = { before: liveDeclarations(old), after: liveDeclarations(next) };
+    // 설정은 처음 나온 것 하나만 쓴다
+    const settings = next.shared.find(({ source }) => next.traits.get(source)!.role === 'config');
     // 지난 그림에 쓴 블록은 원문이 같은 짝으로만 옮긴다. 역할만 같은 짝(내용이 바뀐 정의)으로 옮기면
     // 그 정의 안의 경고 줄이 엉뚱한 곳을 가리킨다. 그런 자리는 다시 그린 뒤에 맞춘다
     const moved = new Map([...pairs].filter(([before, after]) => before.source === after.source));
@@ -343,6 +345,8 @@ class DocumentViews {
         // 그대로인 표시는 줄 이동만 반영한다 (#57)
         if (live.before.has(prior) !== live.after.has(own)) view.clearMarker();
         view.move(moved, prior);
+        // 자기 원문이 그대로여도 기대는 정의나 설정이 달라지면 경고가 생겨 숨김이 풀릴 수 있다 (#63)
+        if (view.dependsOnChanged(live.after, settings)) view.clearMarker();
       } else view.move(moved, prior);
     }
   }
