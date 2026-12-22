@@ -169,6 +169,10 @@ export class HiddenBlocks {
     update();
     return {
       update,
+      /** 자리는 두고 가린다. 떼어 내면 표시의 높이만큼 아래 글이 튄다. 가린 단추는 누르거나 키보드로 고를 수 없다 */
+      veil: () => {
+        host.style.visibility = 'hidden';
+      },
       dispose: () => {
         this.updates.delete(update);
         button.onclick = null;

@@ -737,7 +737,12 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     select.value = mode;
     select.dispatchEvent(new Event('change'));
   };
-  const tag = (el: HTMLElement) => el.querySelector('.mdv-hidden-label')?.shadowRoot?.querySelector('button');
+  const place = (el: HTMLElement) => el.querySelector<HTMLElement>('.mdv-hidden-label');
+  /** 보이는 숨김 표시의 단추. 자리만 두고 가린 표시는 없는 것으로 본다 */
+  const tag = (el: HTMLElement) => {
+    const host = place(el);
+    return host?.style.visibility === 'hidden' ? undefined : host?.shadowRoot?.querySelector('button');
+  };
   const editor = () => ({
     getValue: vi.fn(() => String(app.files.get(path))),
     setCursor: vi.fn(),
@@ -973,21 +978,22 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
     });
   });
 
+  // 처음 그림은 그대로 두고, 그 뒤의 '느림' 조각 그리기만 붙잡는다
+  const hold = () => {
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const render = MarkdownRenderer.render;
+    vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (...args) => {
+      if (args[1].includes('느림')) await slow;
+      return render(...args);
+    });
+    return () => release();
+  };
+
   describe('짝지은 선언의 중복 여부가 편집으로 바뀌면 다시 그리기 전에도 표시를 맞춘다 (이슈 #57)', () => {
     const memo = '// 안내\ndefine 명함\nhide: yes\nmd 느림';
-    // 처음 그림은 그대로 두고, 그 뒤의 '느림' 조각 그리기만 붙잡는다
-    const hold = () => {
-      let release!: () => void;
-      const slow = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const render = MarkdownRenderer.render;
-      vi.spyOn(MarkdownRenderer, 'render').mockImplementation(async (...args) => {
-        if (args[1].includes('느림')) await slow;
-        return render(...args);
-      });
-      return () => release();
-    };
     const insert = async (before: string) => {
       app.open(path, doc(memo));
       change('compact');
@@ -1113,6 +1119,100 @@ describe('숨긴 설정과 정의를 Live Preview에서 찾기', () => {
       release();
       await wait();
       expect(warning(el)).toBeUndefined();
+    });
+  });
+
+  describe('숨긴 정의가 기대는 정의나 설정이 바뀌면 다시 그리기 전에도 옛 표시를 가린다 (이슈 #63)', () => {
+    const part = 'define 부품\nbox 가';
+    const memo = '// 안내\ndefine 명함\nhide: yes\nmd 느림\nuse 부품';
+    const other = 'define 기타\nbox 나';
+    const settings = 'config\nfont-size: 21';
+    // memo 앞의 블록은 모두 두 줄이라 하나마다 다섯 줄(울타리 둘, 본문 둘, 빈 줄)이다
+    const edit = async (before: string[], after: string[]) => {
+      app.open(path, doc(...before));
+      change('compact');
+      let open = before.indexOf(memo) * 5;
+      const { el } = await show(memo, pane(), () => open);
+      await wait();
+      const first = tag(el);
+      const host = place(el);
+      expect(first?.title).toBe(`define 명함 · ${open + 3}행`);
+      const release = hold();
+      const text = doc(...after);
+      current.getValue.mockReturnValue(text);
+      open = after.indexOf(memo) * 5;
+      app.edit(path, text);
+      await wait();
+      return { el, first, host, release, title: `define 명함 · ${open + 3}행` };
+    };
+
+    // 경고가 생기는지는 다시 그려 봐야 안다(측정 크기에 달린 경고가 있다). 그래서 기대는 것이 바뀌면
+    // 경고가 없을 편집에서도 다시 그릴 때까지 표시를 가린다. 떼어 내면 그 높이만큼 아래 글이 튀므로 자리는 둔다
+    it.each<[string, string[], string[], string?]>([
+      ['이름이 바뀌어 경고가 생김', [part, memo], ['define 부품2\nbox 가', memo], 'MDV4020'],
+      [
+        '간접으로 기대는 정의의 이름이 바뀜',
+        ['define 나사\nbox 가', 'define 부품\nuse 나사', memo],
+        ['define 나사2\nbox 가', 'define 부품\nuse 나사', memo],
+        'MDV4020',
+      ],
+      ['기대는 정의의 내용만 바뀜', [part, memo], ['define 부품\nbox 나', memo]],
+      ['기대는 정의 앞에 같은 이름의 정의를 넣음', [part, memo], ['define 부품\nbox 다른것', part, memo]],
+      ['설정을 처음 넣음', [part, memo], [settings, part, memo]],
+      ['기대던 설정을 고침', [settings, part, memo], ['config\nfont-size: 22', part, memo]],
+    ])('%s: 기다리는 동안 자리는 두고 표시를 가린다', async (_, before, after, code) => {
+      const { el, host, release, title } = await edit(before, after);
+      expect(tag(el)).toBeUndefined();
+      expect(place(el)).toBe(host);
+      resize.get(el)!();
+      expect(tag(el)).toBeUndefined();
+      expect(place(el)).toBe(host);
+      release();
+      await wait();
+      if (code) {
+        expect(warning(el)).toContain(code);
+        expect(place(el)).toBeNull();
+      } else {
+        expect(warning(el)).toBeUndefined();
+        expect(tag(el)?.title).toBe(title);
+      }
+    });
+
+    it('가린 동안 표시 방식을 바꿔도 옛 표시가 다시 보이지 않는다', async () => {
+      const { el, release, title } = await edit([part, memo], ['define 부품\nbox 나', memo]);
+      change('config');
+      expect(place(el)).toBeNull();
+      change('label');
+      expect(place(el)).toBeTruthy();
+      expect(tag(el)).toBeUndefined();
+      release();
+      await wait();
+      expect(tag(el)?.title).toBe(title);
+      expect(tag(el)?.className).toBe('label');
+    });
+
+    it.each([
+      ['관련 없는 정의를 앞에 넣음', [part, memo], [other, part, memo]],
+      ['관련 없는 정의를 뒤에서 고침', [part, memo, other], [part, memo, 'define 기타\nbox 다']],
+      ['기대는 정의를 뒤로 옮김', [part, memo], [memo, part]],
+      [
+        '쓰이지 않는 둘째 설정을 고침',
+        [settings, part, memo, 'config\nfont-size: 30'],
+        [settings, part, memo, 'config\nfont-size: 31'],
+      ],
+      // 원문이 같으면 어느 사본에 기대도 결과가 같다
+      ['기대는 정의를 지웠지만 같은 사본이 남음', [part, other, part, memo], [other, part, memo]],
+      ['기대는 설정을 지웠지만 같은 사본이 남음', [settings, part, settings, memo], [part, settings, memo]],
+    ])('%s: 표시를 그대로 두고 줄 번호만 맞춘다', async (_, before, after) => {
+      const { el, first, release, title } = await edit(before, after);
+      expect(tag(el)).toBe(first);
+      expect(tag(el)?.title).toBe(title);
+      resize.get(el)!();
+      expect(tag(el)?.title).toBe(title);
+      release();
+      await wait();
+      expect(warning(el)).toBeUndefined();
+      expect(tag(el)?.title).toBe(title);
     });
   });
 
