@@ -11,10 +11,13 @@ export function convertedPath(path: string, format: 'html' | 'md' = 'html'): str
 
 /**
  * 블록 이미지의 파일 이름(확장자 없이): `문서이름-mdv-N`. N 은 문서에서 몇 번째 전용 블록인지 (1부터).
- * 블록 이미지 저장, 명령줄의 --image, GitHub용 변환이 같은 이름을 쓴다
+ * 블록 이미지 저장, 명령줄의 --image, GitHub용 변환이 같은 이름을 쓴다.
+ * 파일 이름은 NFC 로 맞춘다. macOS 의 git 은 자모로 풀린 이름(NFD)을 NFC 로 바꿔 올리므로, 그대로 두면
+ * 변환본의 링크가 저장소의 이름과 어긋난다. 폴더는 이미 있는 것을 가리키므로 바꾸지 않는다
  */
 export function blockImageName(path: string, number: number): string {
-  return `${path.replace(/\.[^./\\]+$/, '')}-mdv-${number}`;
+  const base = path.replace(/\.[^./\\]+$/, '');
+  return `${base.replace(/[^/\\]+$/, (name) => name.normalize('NFC'))}-mdv-${number}`;
 }
 
 /**

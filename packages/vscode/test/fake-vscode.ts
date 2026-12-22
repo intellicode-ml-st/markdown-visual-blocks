@@ -102,7 +102,8 @@ export const host = {
       }
     | undefined,
   diagnostics: new Map<string, Diagnostic[]>(),
-  activeTextEditor: undefined as { document: FakeDocument } | undefined,
+  activeTextEditor: undefined as
+    { document: FakeDocument; selection: { active: { line: number; character: number } } } | undefined,
   /**
    * 결과 창의 화면 쪽. 확장이 보낸 메시지를 받아 reply 로 답한다. 정하지 않으면 아무 답도 하지 않는다.
    * 결과 창이 뜨면 화면 쪽이 먼저 ready 를 보내는 것은 가짜가 한다
@@ -132,8 +133,8 @@ export const host = {
     return doc;
   },
   /** 편집기에서 연다 (열림 알림을 보낸다) */
-  open(doc: FakeDocument): void {
-    this.activeTextEditor = { document: doc };
+  open(doc: FakeDocument, active = { line: 0, character: 0 }): void {
+    this.activeTextEditor = { document: doc, selection: { active } };
     opened.fire(doc);
   },
   /** 내용을 바꾼다 (바뀜 알림을 보낸다) */
