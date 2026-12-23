@@ -46,6 +46,13 @@ describe('GitHub용 변환본 만들기', () => {
     expect(html).toContain(`<img src="${encodeURIComponent('내 문서-mdv-3.svg')}" alt="그림 3">`);
   });
 
+  it('문서 이름이 NFD 여도 이미지 파일의 이름과 링크가 똑같이 NFC 다 (#65)', () => {
+    const path = `docs/${'풀린이름'.normalize('NFD')}.md`;
+    const { markdown, images } = linkBlockImages(text, path, figures);
+    expect(images.map((i) => i.base)).toEqual(['docs/풀린이름-mdv-3']);
+    expect(markdown).toContain(`![그림 3](${encodeURIComponent('풀린이름-mdv-3.svg')})`);
+  });
+
   it('짝이 없는 블록은 원문 그대로 둔다', () => {
     const { markdown, images } = linkBlockImages(text, 'a.md', []);
     expect(images).toEqual([]);

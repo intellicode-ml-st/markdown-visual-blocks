@@ -22,6 +22,13 @@ describe('변환본의 이름', () => {
     expect(blockImageName('a/보고서.md', 3)).toBe('a/보고서-mdv-3');
     expect(blockImageName('a.b/문서', 1)).toBe('a.b/문서-mdv-1');
   });
+
+  it('파일 이름은 NFC 로 맞추고, 폴더 이름은 그대로 둔다 (#65)', () => {
+    const [folder, name] = ['폴더'.normalize('NFD'), '보고서'.normalize('NFD')];
+    expect(blockImageName(`${folder}/${name}.md`, 3)).toBe(`${folder}/보고서-mdv-3`);
+    expect(blockImageName(`C:\\${folder}\\${name}.md`, 3)).toBe(`C:\\${folder}\\보고서-mdv-3`);
+    expect(blockImageName(`${name}.md`, 1)).toBe('보고서-mdv-1');
+  });
 });
 
 describe('이미지 참조', () => {

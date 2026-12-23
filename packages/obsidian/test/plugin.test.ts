@@ -108,6 +108,19 @@ describe('GitHub용 변환 명령', () => {
     ]);
   });
 
+  it('문서 이름이 NFD 여도 저장한 이미지의 이름과 링크가 똑같이 NFC 다 (#65)', async () => {
+    const [folder, name] = ['노트'.normalize('NFD'), '풀린이름'.normalize('NFD')];
+    app.open(`${folder}/${name}.md`, TEXT);
+    run('convert-document-markdown');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
+    const link = encodeURIComponent('풀린이름-mdv-1.svg');
+    expect(text(`${folder}/${name}_converted.md`)).toContain(`![그림 1](${link})`);
+    expect([...app.files.keys()].filter((path) => path.includes('-mdv-1.'))).toEqual([
+      `${folder}/풀린이름-mdv-1.svg`,
+      `${folder}/풀린이름-mdv-1.png`,
+    ]);
+  });
+
   it('PNG 를 만들지 못한 블록은 SVG 만 쓰고, 변환본은 끝까지 만든다', async () => {
     stubCanvas('data:,');
     run('convert-document-markdown');
