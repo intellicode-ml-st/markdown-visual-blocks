@@ -1,7 +1,7 @@
 {
   "id": "mdv",
   "name": "MD Visual Block",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.1-rc.1",
   "minAppVersion": "1.4.0",
   "description": "Markdown 코드 블록 안에서 영역 분할 배치와 개념 도식을 그린다",
   "author": "Intellicode Inc.",

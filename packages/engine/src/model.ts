@@ -23,11 +23,45 @@ export interface SourceBlock {
 
 /** 원문에 적힌 값과 그 줄 번호 */
 export interface SourceValue {
+  /** 조각의 값이 바깥 자리 하나를 가리킬 때만 있다. */
+  reference?: string;
+  template?: TextPart[];
   value: string;
   line: number;
 }
 
+export interface Location {
+  blockId: string;
+  line: number;
+}
+
+/** 정의 안의 실제 줄과 바깥에서 안쪽 순서의 사용 위치. */
+export interface LayoutNode {
+  /** 연결 이름과 이 자리에 펼친 조각 이름. 조각 안의 이름은 연결에 쓰지 않는다. */
+  name?: string;
+  definitions?: string[];
+  kind: string;
+  flow?: 'column' | 'row';
+  box: Box;
+  frame: Box;
+  paddingBoxes: Box[];
+  gapBoxes: Box[];
+  padding: Insets;
+  gap: number;
+  source: Location;
+  uses: Location[];
+  children: LayoutNode[];
+}
+
+export type TextPart =
+  string | { name: string; raw: string; line?: number; unbraced?: boolean; hint?: string };
+
 export interface AstNode {
+  template?: TextPart[];
+  localName?: string;
+  definitions?: string[];
+  origin?: Location;
+  uses?: Location[];
   kind: string;
   /** 편의 표기를 풀기 전의 종류. 진단은 원문에 적을 수 있는 속성을 제안한다. */
   sourceKind?: string;
@@ -57,6 +91,9 @@ export interface Connection {
   to: string;
   kind: ConnectionKind;
   label?: string;
+  template?: TextPart[];
+  lineAttrs?: Record<string, SourceValue>;
+  labelAttrs?: Record<string, SourceValue>;
   line: number;
 }
 
@@ -135,6 +172,13 @@ export interface Style {
   gap: number;
   align: Align;
   overflow: Overflow;
+  /** 자동 칸의 폭이 내용 폭인지, 고유 폭이 없어 나눠 받은 몫인지 구별한다. */
+  autoWidth?: 'natural' | 'shared';
+  /**
+   * 자동 행은 내용 높이를 구한 뒤 자리가 모자라면 안쪽까지 줄인다.
+   * 안쪽에서 높이를 고정하면 나눈 몫에서 증감하되, 글자 한 줄은 계속 확보한다.
+   */
+  autoHeight?: 'natural' | 'fit' | 'fixed';
   /** 자식들 사이에 긋는 경계선. 안쪽의 영역들도 물려받는다 */
   divider: Border;
   /** 이 오브젝트의 안쪽 여백 */
@@ -194,6 +238,7 @@ export interface SlotPlacement extends Box {
 }
 
 export interface LaidOutBlock {
+  fixedHeight: boolean;
   id: string;
   size: Size;
   roots: PlacedNode[];
@@ -208,7 +253,16 @@ export interface ConnectorLine {
   from: Point;
   to: Point;
   kind: ConnectionKind;
-  label?: { text: string; at: Point; anchor: 'start' | 'middle' };
+  stroke?: string;
+  border?: Border;
+  label?: {
+    fontSize: number;
+    color?: string;
+    bold: boolean;
+    text: string;
+    at: Point;
+    anchor: 'start' | 'middle';
+  };
 }
 
 /** 블록 위쪽 가운데의 제목 */

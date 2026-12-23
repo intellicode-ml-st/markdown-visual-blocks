@@ -35,8 +35,8 @@ cols
   round #a 수집
   round #b .key 분석
   round #c 보고
-a -> b
-b -> c
+#a -> #b
+#b -> #c
 ```
 
 그려진 모습:

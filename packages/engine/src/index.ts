@@ -11,6 +11,7 @@ import { own } from './dict';
 import type {
   AstNode,
   BlockRole,
+  LayoutNode,
   ParsedBlock,
   RenderMode,
   SlotPlacement,
@@ -19,20 +20,22 @@ import type {
 } from './model';
 import { connect } from './stages/connect';
 import { draw } from './stages/draw';
-import { layout } from './stages/layout';
+import { describeLayout, layout } from './stages/layout';
 import { parse } from './stages/parse';
 import { resolve } from './stages/resolve';
 import { DEFAULTS, HELP_SUMMARY, HIDE_VALUES, PALETTES, type ColorScheme } from './tables';
 import { closest } from './suggest';
 import { makeWarning } from './warn';
 
-export const ENGINE_VERSION = '0.1.0-rc.1';
+export const ENGINE_VERSION = '0.1.1-rc.1';
 
 export interface RenderInput {
   /** 문서의 전용 블록들. 정의와 설정 블록 포함 */
   blocks: SourceBlock[];
   /** 없으면 내장 추정 측정기 */
   measurer?: Measurer;
+  /** 미리보기용 배치와 원문 위치를 함께 돌려준다. SVG에는 포함하지 않는다. */
+  includeLayout?: boolean;
   mode: RenderMode;
   /** 지정하지 않은 색의 기준. 없으면 문서 삽입은 host, 단독 파일은 fixed (ADR-015) */
   colors?: ColorScheme;
@@ -59,11 +62,14 @@ export interface BlockResult {
    * source: 그림이 없는 블록(설정). 원문을 코드 블록 그대로 보인다. help: /help 블록
    */
   status: 'drawn' | 'failed' | 'hidden' | 'source' | 'help';
+  /** 숨긴 설정·정의의 선언 위치. 블록이 이동해도 쓸 수 있게 내용 첫 줄부터의 거리를 담는다. */
+  hiddenDeclaration?: { role: 'config'; offset: number } | { role: 'define'; name: string; offset: number };
   help?: HelpContent;
   svg?: string;
   width: number;
   height: number;
   slots: SlotPlacement[];
+  layout?: LayoutNode[];
   warnings: Warning[];
   /** 참조한 정의, 설정 블록의 id. 결과 재사용의 비교에 쓴다 */
   dependsOn: string[];
@@ -176,9 +182,21 @@ export function render(input: RenderInput): RenderResult {
   const palette = PALETTES[input.colors ?? (input.mode === 'embedded' ? 'host' : 'fixed')];
   const parsed = prepare(input.blocks, registry);
 
-  const blocks = parsed.map((block): BlockResult => {
+  const blocks = parsed.map((block, index): BlockResult => {
     const dependsOn = block.dependsOn ?? [];
     const fail = (warnings: Warning[]): BlockResult => ({ ...failed(block.id, warnings), dependsOn });
+    const hideBlock = (): BlockResult => {
+      const offset = block.line - Math.max(1, input.blocks[index]!.startLine);
+      return {
+        ...failed(block.id, []),
+        status: 'hidden',
+        hiddenDeclaration:
+          block.role === 'config'
+            ? { role: 'config', offset }
+            : { role: 'define', name: block.refName!, offset },
+        dependsOn,
+      };
+    };
     try {
       // 단독 파일에는 문서가 없어 참조할 정의가 없다. "정의가 없다"보다 이 안내가 먼저다
       if (block.role === 'use' && input.mode === 'standalone' && !input.document) {
@@ -210,7 +228,7 @@ export function render(input: RenderInput): RenderResult {
       // 설정 블록은 그림이 없다. 원문을 코드 블록 그대로 보인다
       if (block.role === 'config') {
         if (block.warnings.length > 0) return fail(block.warnings);
-        return { ...failed(block.id, []), status: hidden ? 'hidden' : 'source', dependsOn };
+        return hidden ? hideBlock() : { ...failed(block.id, []), status: 'source', dependsOn };
       }
       if (block.roots.length === 0) {
         return fail([...block.warnings, makeWarning('empty', block.line, '', 'fatal')]);
@@ -222,7 +240,7 @@ export function render(input: RenderInput): RenderResult {
         defaults: DEFAULTS,
         ...(input.images ? { images: input.images } : {}),
       });
-      const connected = connect(laid.roots, block.connections, registry);
+      const connected = connect(laid, block.connections, registry, measurer);
       // 블록의 배경색을 적었으면 그 위에서 읽히는 색을 기본으로 쓴다. 테마를 따르지 않는다 (ADR-015)
       const ink = laid.background ? readableOn(laid.background) : undefined;
       const blockPalette =
@@ -259,7 +277,7 @@ export function render(input: RenderInput): RenderResult {
       warnings = warnings.sort((a, b) => a.line - b.line);
       // 경고가 하나라도 있으면 숨기지 않고 그려서 알린다
       if (hidden && warnings.length === 0) {
-        return { ...failed(block.id, []), status: 'hidden', dependsOn };
+        return hideBlock();
       }
       return {
         id: block.id,
@@ -268,6 +286,7 @@ export function render(input: RenderInput): RenderResult {
         width: laid.size.width,
         height: laid.size.height,
         slots: laid.slots,
+        ...(input.includeLayout ? { layout: describeLayout(laid, registry, block.refName) } : {}),
         warnings,
         dependsOn,
       };
@@ -316,11 +335,13 @@ export interface BlockTraits {
   shared: boolean;
   /** 문서의 정의 블록과 한 묶음으로 봐야 하는가. 정의 블록이거나, 이 블록에 없는 조각을 쓴다 */
   refers: boolean;
+  /** 정의 블록의 이름. 이름이 같은 정의는 문서에서 먼저 나온 것만 쓰고 뒤의 것은 중복이다. 정의 블록이 아니거나 이름이 없으면 칸이 없다 */
+  name?: string;
 }
 
 /**
- * 블록 하나의 역할과 참조 여부. 해석 단계만 돈다.
- * 무엇이 정의이고 무엇이 참조인지는 엔진이 판단한다. 바깥은 원문을 따로 읽어 짐작하지 않는다.
+ * 블록 하나의 역할, 참조 여부, 정의 이름. 해석 단계만 돈다.
+ * 무엇이 정의이고 무엇이 참조인지, 정의의 이름이 무엇인지는 엔진이 판단한다. 바깥은 원문을 따로 읽어 짐작하지 않는다.
  */
 export function describeBlock(source: string): BlockTraits {
   const registry = createDefaultRegistry();
@@ -335,7 +356,9 @@ export function describeBlock(source: string): BlockTraits {
     role === 'use' ||
     outside(block.roots) ||
     Object.values(block.parts ?? {}).some((part) => outside(part.nodes));
-  return { role, shared: role === 'define' || role === 'config', refers };
+  const traits: BlockTraits = { role, shared: role === 'define' || role === 'config', refers };
+  if (role === 'define' && block.refName !== undefined) traits.name = block.refName;
+  return traits;
 }
 
 export { createEstimator } from './estimator';
@@ -343,6 +366,15 @@ export { DEFAULTS, PALETTES } from './tables';
 export { formatWarning } from './warn';
 export type { ColorScheme } from './tables';
 export type { Measurer, TextStyle } from './measurer';
-export type { BlockRole, RenderMode, SlotPlacement, SourceBlock, Warning } from './model';
+export type {
+  Box,
+  LayoutNode,
+  Location,
+  BlockRole,
+  RenderMode,
+  SlotPlacement,
+  SourceBlock,
+  Warning,
+} from './model';
 export type { ImageTable } from './kinds/registry';
 export { completeSyntax, type SyntaxItem } from './completion';

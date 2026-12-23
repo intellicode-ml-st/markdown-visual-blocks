@@ -64,7 +64,7 @@ describe('명령줄의 문서 변환', () => {
 
   it('숨긴 블록은 빠지고, 그리지 못한 블록은 코드 블록으로 남으며 경고가 나온다', () => {
     const out = convertMarkdown(
-      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow'),
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n$이름 = 김', 'config\nfill: lightyellow'),
       'md',
     );
     expect(out.markdown).not.toContain('define 카드');
@@ -91,7 +91,7 @@ describe('명령줄의 문서 변환', () => {
 
   it('이미지: 블록마다 그림 한 장이고, 문서의 정의와 설정이 적용된다', () => {
     const all = renderImages(
-      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n이름: 김', 'config\nfill: lightyellow', 'box 가'),
+      doc('define 카드\nhide: yes\nbox $이름', 'use 카드\n$이름 = 김', 'config\nfill: lightyellow', 'box 가'),
     );
     expect(all.map((b) => [b.number, b.from, Boolean(b.svg)])).toEqual([
       [1, 3, false],
@@ -132,6 +132,29 @@ describe('인용문과 목록 안의 블록', () => {
     const html = new MarkdownIt({ html: true }).render(markdown);
     expect(html).toMatch(/<blockquote>[\s\S]*mdv-figure[\s\S]*끝[\s\S]*<\/blockquote>/);
     expect(html).not.toContain('<pre>');
+  });
+
+  it.each(['md', 'html'] as const)('겹친 인용의 들여쓴 코드와 다음 문단을 보존한다 (%s)', (format) => {
+    const text = '> > \t~~~mdv\n> > \tbox A\n> > \n> > 중요한 설명입니다.';
+    const out = convertMarkdown(text, format, {}, () => 'figure.svg');
+    expect(out.figures).toBe(0);
+    expect(out.warnings).toEqual([]);
+    expect(out.markdown).toBe(text);
+    const html = out.finish(new MarkdownIt({ html: true }).render(out.markdown));
+    expect(html).toContain('<p>중요한 설명입니다.</p>');
+  });
+
+  it('겹친 인용의 번호 목록과 탭 뒤의 가짜 닫는 울타리를 구분한다', () => {
+    const list = '> > 1. ~~~mdv\n> > \tbox A\n> >    ~~~';
+    const second = '> > ~~~mdv\n> > box A\n> > \t~~~\n> > box B\n> > ~~~';
+    const out = convertMarkdown(list + '\n\n' + second, 'md', {}, (n) => `figure-${n}.svg`);
+    expect(out.figures).toBe(2);
+    expect(out.images[0]!.svg).toContain('>A<');
+    expect(out.images[1]!.svg).toContain('>B<');
+    expect(out.markdown).not.toMatch(/~~~|box B/);
+    const html = new MarkdownIt().render(out.markdown);
+    expect(html).toMatch(/<li>\s*<img src="figure-1\.svg"/);
+    expect(html).toContain('<img src="figure-2.svg"');
   });
 
   it('목록 안의 블록은 그 항목 안에 남고 목록이 끊기지 않는다', () => {

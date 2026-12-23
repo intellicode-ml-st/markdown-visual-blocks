@@ -43,8 +43,30 @@ describe('문서 설정 블록 (config)', () => {
     expect(c!.svg).toContain('fill="#f8d7da"');
   });
 
+  it('설정 블록의 스타일에 적은 each 는 설정 블록의 그 줄에 경고하고 다른 블록에 넘기지 않는다', () => {
+    for (const config of [
+      'config\nstyle accent {fill: red}\nstyle parent {each: accent}',
+      'config\nstyle accent {fill: red}\nstyle parent\n  each: accent',
+    ]) {
+      const [head, use] = draw(doc(config, 'cols .parent\n  box A'));
+      expect(head!.codes, config).toEqual([['unknown-attr', 3 + (config.includes('  each') ? 1 : 0)]]);
+      expect(use!.codes, config).toEqual([]);
+      expect(use!.svg).not.toContain('#d9534f');
+    }
+  });
+
+  it('설정 블록에서도 덮어쓴 each 줄마다 경고한다', () => {
+    const [head] = draw(doc('config\nstyle p {each: 가}\nstyle p\n  each: 나\n  each: 다', 'box .p 가'));
+    expect(head!.codes).toEqual([
+      ['unknown-attr', 2],
+      ['duplicate-style', 3],
+      ['unknown-attr', 4],
+      ['unknown-attr', 5],
+    ]);
+  });
+
   it('사용 블록에도 설정이 적용된다', () => {
-    const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n값: 가'));
+    const [, , use] = draw(doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가'));
     expect(use!.svg).toContain('fill="#fff6c9"');
     expect(use!.dependsOn).toEqual(['b1', 'b0']);
   });
@@ -74,7 +96,7 @@ describe('문서 설정 블록 (config)', () => {
 
 describe('문서의 블록을 이미지로 (블록 이미지 저장)', () => {
   it('document 를 알리면 단독 방식에서도 정의, 사용, 설정을 쓴다', () => {
-    const blocks = doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n값: 가');
+    const blocks = doc('config\nfill: lightyellow', 'define 양식\nbox $값', 'use 양식\n$값 = 가');
     const [, , use] = draw(blocks, { mode: 'standalone', document: true, colors: undefined });
     expect(use!.status).toBe('drawn');
     expect(use!.svg).toContain('>가</text>');

@@ -2,7 +2,7 @@
 import { findSlots } from '@mdv/engine';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stageDocument } from '../src/convert';
-import { resultOf } from '../src/mount';
+import { releaseRoot, resultOf } from '../src/mount';
 
 /**
  * 표 칸 안의 이미지가 늦게 읽히는 경우. 보이지 않는 결과 창에서는 읽힌 뒤의 다시 배치(화면 갱신 때)가
@@ -11,7 +11,7 @@ import { resultOf } from '../src/mount';
  * 요소의 높이는 이미지에 정해진 비가 있을 때만 폭에서 계산해 돌려준다 (happy-dom 은 배치를 하지 않는다).
  * 화면 갱신 요청이 한 번 막히면 화면 실행부의 예약이 남으므로, 이 검사는 파일을 따로 둔다.
  */
-const source = 'table\n  | 그림 | $그림 |\n  그림: image ./late.png';
+const source = 'table\n  | 그림 | $그림 |\n  $그림 = image ./late.png';
 
 let loaded = false;
 
@@ -68,6 +68,7 @@ describe('표 칸 안의 늦게 읽히는 이미지', () => {
     const images = result.block.slots.filter((p) => p.kind === 'image');
     expect(images.length).toBeGreaterThan(0);
     for (const placement of images) expect(placement.height).toBeGreaterThan(0);
+    releaseRoot(work);
     work.remove();
   });
 });

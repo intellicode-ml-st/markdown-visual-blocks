@@ -20,41 +20,39 @@ describe('진단에 붙이는 문법 힌트', () => {
     ['config\nhide: yse', 'bad-value', 'yes'],
     ['box {align: cetner}', 'bad-value', 'center'],
     ['box {fill: ligthblue}', 'bad-value', 'lightblue'],
-    ['box {fill:red}', 'bad-attr', 'fill: red'],
     ['box {fill=blue}', 'bad-attr', 'fill: blue'],
     ['box {font_size: 14}', 'bad-attr', 'font-size: 14'],
     ['box {fill blue}', 'bad-attr', 'fill: blue'],
     ['table {haed: 1}\n  | A | B |', 'unknown-attr', 'head'],
     ['cols {widhts: 20% *}\n  box', 'unknown-attr', 'widths'],
-    ['title:제목\nbox', 'unknown-line', 'title: 제목'],
     ['style dark {fill: navy}\ncols {each: drak}\n  box', 'unknown-style', 'dark'],
-    ['box #a\nbox #target\na -> traget', 'unknown-name', 'target'],
+    ['box #a\nbox #target\n#a -> #traget', 'unknown-name', 'target'],
     ['define card\n  box\nuse crad', 'unknown-part', 'card'],
   ])('%s 에서 가까운 표기를 알린다', (source, code, hint) => {
     expect(draw(source).warnings.find((w) => w.code === code)?.message).toContain(`힌트: "${hint}"`);
   });
 
   it.each([
-    ['circle {widths:100}', 'widths:100', 'width: 100'],
-    ['circle\n  widths:100', 'widths:100', 'width: 100'],
-    ['cols {widths:100}\n  box', 'widths:100', 'widths: 100'],
-    ['style s {widths:30% *}\ncols .s\n  box\n  box', 'widths:30% *', 'widths: 30% *'],
-    ['style s\n  widths:30% *\ncols .s\n  box\n  box', 'widths:30% *', 'widths: 30% *'],
-    ['config\nstyle s {widths:30% *}', 'widths:30% *', 'widths: 30% *'],
-    ['config\nstyle s\n  widths:30% *', 'widths:30% *', 'widths: 30% *'],
-    ['table {head:1}\n  | A | B |', 'head:1', 'head: 1'],
+    ['circle {widths=100}', 'widths=100', 'width: 100'],
+    ['circle\n  widths=100', 'widths=100', 'width: 100'],
+    ['cols {widths=100}\n  box', 'widths=100', 'widths: 100'],
+    ['style s {widths=30% *}\ncols .s\n  box\n  box', 'widths=30% *', 'widths: 30% *'],
+    ['style s\n  widths=30% *\ncols .s\n  box\n  box', 'widths=30% *', 'widths: 30% *'],
+    ['config\nstyle s {widths=30% *}', 'widths=30% *', 'widths: 30% *'],
+    ['config\nstyle s\n  widths=30% *', 'widths=30% *', 'widths: 30% *'],
+    ['table {head=1}\n  | A | B |', 'head=1', 'head: 1'],
   ])('형식 힌트를 적용하면 해당 종류에서 경고가 사라진다 (%s)', (source, typo, hint) => {
     expect(draw(source).warnings[0]?.message).toContain('힌트: "' + hint + '"');
     expect(draw(source.replace(typo, hint)).warnings).toEqual([]);
   });
 
   it('묶음에 직접 적을 때만 each를 교정 후보로 쓴다', () => {
-    for (const source of ['style s {eahc:x}\nbox', 'style s\n  eahc:x\nbox', 'config\nstyle s {eahc:x}']) {
+    for (const source of ['style s {eahc=x}\nbox', 'style s\n  eahc=x\nbox', 'config\nstyle s {eahc=x}']) {
       const warnings = draw(source).warnings;
       expect(warnings).toHaveLength(1);
       expect(warnings[0]?.message).not.toContain('힌트');
     }
-    expect(draw('cols {eahc:x}\n  box').warnings[0]?.message).toContain('힌트: "each: x"');
+    expect(draw('cols {eahc=x}\n  box').warnings[0]?.message).toContain('힌트: "each: x"');
   });
 
   it('잘못된 연결이 많아도 경고는 모두 남기고 이미 찾은 힌트는 재사용한다', () => {
@@ -62,8 +60,8 @@ describe('진단에 붙이는 문법 힌트', () => {
     const source = [
       'rows',
       ...ids.map((id) => '  box #' + id),
-      ...ids.map((id, i) => id + ' -> nade' + i),
-      'node1 -> nade0',
+      ...ids.map((id, i) => '#' + id + ' -> #nade' + i),
+      '#node1 -> #nade0',
     ].join('\n');
     const warnings = draw(source).warnings;
     expect(warnings).toHaveLength(ids.length + 1);
@@ -148,7 +146,7 @@ describe('진단에 붙이는 문법 힌트', () => {
 
   it('동점, 먼 말, 지나치게 짧거나 긴 이름은 추천하지 않는다', () => {
     for (const source of [
-      'box #car\nbox #cat\ncat -> cap',
+      'box #car\nbox #cat\n#cat -> #cap',
       '아무거나',
       'b',
       'x'.repeat(10000),

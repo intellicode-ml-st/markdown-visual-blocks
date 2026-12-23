@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { attachNotice, noticeComment } from '../../packages/third-party-notices.mts';
+import { GUIDE_EXAMPLE_FILES, examplesOf, openedSources } from './examples.mts';
 import { inlineScript } from './inline-script.mts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -15,9 +16,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = process.argv[2] ? resolve(process.argv[2]) : join(root, 'docs', 'guide');
 const cache = join(root, 'node_modules', '.cache', 'mdv-guide');
 mkdirSync(cache, { recursive: true });
+const sample = readFileSync(join(root, 'examples/assets/fig-a.png')).toString('base64');
+const define = { GUIDE_SAMPLE_PNG: JSON.stringify('data:image/png;base64,' + sample) };
 
 await build({
   entryPoints: [join(root, 'tools/guide/render.ts')],
+  define,
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -39,6 +43,7 @@ const withNotice = (result) => attachNotice(result.outputFiles[0].text, noticeCo
 const script = inlineScript(withNotice(page));
 const playground = await build({
   entryPoints: [join(root, 'tools/guide/playground.ts')],
+  define,
   bundle: true,
   platform: 'browser',
   format: 'iife',
@@ -49,23 +54,6 @@ const playground = await build({
 });
 const playgroundScript = inlineScript(withNotice(playground));
 
-/** 문법 가이드의 예제를 플레이그라운드의 예제 목록으로 쓴다 */
-function examplesOf(markdown) {
-  const lines = markdown.split('\n');
-  const found = [];
-  let heading = '';
-  for (let i = 0; i < lines.length; i++) {
-    const h = /^#{2,3}\s+(.*)$/.exec(lines[i]);
-    if (h) heading = h[1];
-    if (!/^```mdv\s*$/.test(lines[i])) continue;
-    const end = lines.indexOf('```', i + 1);
-    const source = lines.slice(i + 1, end).join('\n');
-    const nth = found.filter((f) => f.heading === heading).length;
-    found.push({ heading, label: nth ? `${heading} (${nth + 1})` : heading, source });
-    i = end;
-  }
-  return found.map(({ label, source }) => ({ label, source }));
-}
 const { renderGuide } = await import(pathToFileURL(join(cache, 'render.mjs')).href + `?t=${Date.now()}`);
 
 /** 화면 모드. 그리기 전에 정해서 깜빡이지 않게 하고, 단추로 바꾼 것은 기억한다 */
@@ -85,7 +73,10 @@ const built = [];
 
 for (const current of PAGES) {
   if (current.playground) continue;
-  const { body, headings } = renderGuide(readFileSync(join(out, `${current.file}.md`), 'utf8'));
+  const markdown = readFileSync(join(out, `${current.file}.md`), 'utf8');
+  const { body, headings } = renderGuide(markdown);
+  /** '직접 고쳐 보기'가 열 원문(page.ts). 페이지 스크립트가 markdown-it 을 묶지 않도록 여기서 계산한다 */
+  const opened = JSON.stringify(openedSources(markdown)).replace(/</g, '\\u003c');
   const nav = PAGES.map(
     (p) => `<a class="page${p === current ? ' on' : ''}" href="${p.file}.html">${esc(p.title)}</a>`,
   ).join('');
@@ -106,6 +97,7 @@ ${THEME_HEAD}
 <nav><div class="brand">MD 비주얼 블록</div><div class="pages">${nav}</div>${THEME_BUTTON}<div class="toc">${toc}</div></nav>
 <main class="doc">${body}</main>
 ${THEME_SCRIPT}
+<script type="application/json" id="mdv-opened">${opened}</script>
 <script>${script}</script>
 </body>
 </html>
@@ -114,7 +106,12 @@ ${THEME_SCRIPT}
 }
 
 {
-  const examples = examplesOf(readFileSync(join(out, 'syntax.md'), 'utf8'));
+  // 제목을 선택 항목으로, mdv 블록을 편집할 원문으로 쓴다. 가이드 원고(docs/guide)는 결과를 쓰는 폴더에서 읽는다
+  const examples = GUIDE_EXAMPLE_FILES.flatMap((parts) => {
+    const file =
+      parts[0] === 'docs' && parts[1] === 'guide' ? join(out, ...parts.slice(2)) : join(root, ...parts);
+    return examplesOf(readFileSync(file, 'utf8'));
+  });
   const nav = PAGES.map(
     (p) => `<a class="page${p.playground ? ' on' : ''}" href="${p.file}.html">${esc(p.title)}</a>`,
   ).join('');

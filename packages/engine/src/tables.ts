@@ -74,6 +74,8 @@ export const ALIGNS = ['left', 'center', 'right'] as const;
 export const OVERFLOWS = ['clip', 'grow'] as const;
 export const ARRANGES = ['pack', 'split'] as const;
 export const WEIGHTS = ['normal', 'bold'] as const;
+export const LINE_KEYS = ['stroke', 'border'];
+export const LABEL_KEYS = ['color', 'font-size', 'font-weight'];
 export const BORDERS = ['solid', 'dashed', 'dotted', 'none'] as const;
 /** 어느 오브젝트에나 적을 수 있는 속성 */
 export const COMMON_ATTRS = new Set([
@@ -117,6 +119,7 @@ export const CONFIG_KEYS = new Set([
 export const HIDE_VALUES = ['yes', 'true', 'no', 'false'];
 export const COLOR_VALUES = [...Object.keys(COLORS), 'none'];
 export const ATTRIBUTE_CHOICES: Readonly<Record<string, readonly string[]>> = {
+  size: ['auto'],
   align: ALIGNS,
   overflow: OVERFLOWS,
   arrange: ARRANGES,
@@ -143,18 +146,24 @@ export const MESSAGES = {
   'unclosed-text': () => '여는 """ 에 대응하는 닫는 """ 가 없음.',
   'unclosed-brace': () => '여는 { 에 대응하는 } 가 없음. { 이후를 무시함.',
   'bad-attr': (arg: string) => `속성 형식 오류: "${arg}". "키: 값" 형식이어야 함.`,
-  'bad-size': (arg: string) => `크기 형식 오류: "@${arg}". 숫자 또는 숫자% 형식이어야 함.`,
+  'bad-size': (arg: string) => `크기 형식 오류: "@${arg}". 숫자, 숫자% 또는 auto를 적어야 함.`,
   'stray-text': () => '""" 글자가 속할 오브젝트가 없음.',
   'too-deep': (arg: string) => `도형의 중첩이 허용 깊이(${arg}단계)를 초과함.`,
   'duplicate-name': (arg: string) => `이름 "${arg}" 중복. 연결선은 먼저 정의된 오브젝트를 가리킴.`,
   'missing-ref-name': (arg: string) => `"${arg}" 뒤에 이름이 없음.`,
-  'bad-value-line': (arg: string) => `값 형식 오류: "${arg}". "이름: 값" 형식이어야 함.`,
+  'bad-value-line': (arg: string) => `값 형식 오류: "${arg}". "$이름 = 값" 형식이어야 함.`,
   'connection-indent': () => '연결 줄에 들여쓰기가 있음. 연결 줄은 들여쓰지 않음.',
   'bad-value': (arg: string) => `속성 값 오류: "${arg}". 기본값을 적용함.`,
-  'negative-size': (arg: string) => `"${arg}"의 계산 결과가 0 미만임. 0을 적용함.`,
+  'negative-size': (arg: string) =>
+    `"${arg}"의 계산 결과가 0 미만임. ${arg.startsWith('font-size:') ? 1 : 0}을 적용함.`,
   'bad-ratio': (arg: string) => `ratio 형식 오류: "${arg}". "16:9" 형식이어야 함.`,
-  'height-ratio-without-ratio': () => '높이의 비율 지정에는 블록의 ratio 가 필요함. 내용 높이를 적용함.',
+  'height-ratio-without-ratio': () =>
+    '나눌 높이가 없어 내용 높이를 적용함. 블록에 ratio 또는 부모 영역에 height를 지정해야 함.',
   'ratio-broken': () => '내용이 화면보다 커서 ratio 를 유지하지 못함.',
+  'auto-shrunk': (axis: string) =>
+    axis === 'width'
+      ? '남은 폭이 부족해 자동 칸이나 폭을 증감한 칸을 요청 폭에 비례해 줄임. 고정 폭이나 간격을 줄여 공간을 확보할 수 있음.'
+      : '남은 높이에 맞춰 자동 칸의 높이를 비례해 줄임. 높이나 간격을 조정하거나 overflow: grow를 지정할 수 있음.',
   'sizes-exceed': () => '자식 크기의 합이 사용 가능한 크기를 초과함.',
   'unknown-attr': (arg: string) => `알 수 없는 속성 "${arg}". 무시함.`,
   'image-standalone': () => '단독 파일의 이미지는 미지원. 자리만 표시함.',
@@ -179,6 +188,41 @@ export const MESSAGES = {
   'part-connection': () => '조각 안의 연결 줄은 지원하지 않음. 연결은 블록 맨 바깥에 적어야 함.',
   'table-ragged': (arg: string) => `표의 행마다 칸 수가 다름 (${arg}). 모자란 칸을 비움.`,
   'table-merge': (arg: string) => `칸을 합칠 수 없음: ${arg}. 합치기를 무시함.`,
+  'repeat-header': () => 'repeat의 첫 행에 중복과 빈칸 없이 $변수, # 또는 .을 적어야 함. 이 묶음을 건너뜀.',
+  'quote-text': (arg: string) => {
+    const quoted = /^"(?:[^"\\]|\\.)*"/.exec(arg)?.[0];
+    if (quoted && quoted.length < arg.length) {
+      return /[@{]/.test(arg[quoted.length]!)
+        ? '닫는 큰따옴표와 크기 또는 속성 사이에 공백이 필요함.'
+        : '닫는 큰따옴표 뒤에 글자가 남음. 내용 전체를 큰따옴표 안에 넣어야 함.';
+    }
+    // UTF-16 대리 쌍의 한가운데에 걸린 경계는 한 칸 앞으로 옮긴다.
+    const boundary = (at: number) => (/[\uDC00-\uDFFF]/.test(arg.charAt(at)) ? at - 1 : at);
+    const start = boundary(Math.max(0, arg.search(/["$]/) - 24));
+    const end = boundary(start + 64);
+    const excerpt = (start ? '…' : '') + arg.slice(start, end) + (arg.length > end ? '…' : '');
+    return `‘${excerpt}’처럼 기호나 변수가 섞인 글 전체를 큰따옴표로 감싸야 함. 예) "안녕 $이름"`;
+  },
+  'bad-escape': () => '알 수 없는 이스케이프입니다. \\" 또는 \\$ 또는 \\\\를 쓰세요.',
+  'bad-variable': () => '변수 이름은 문자나 밑줄로 시작합니다. 달러 기호는 \\$로 적으세요.',
+  'bad-connection': (problem: string) => {
+    if (problem === 'space') return '도착점과 선 속성의 { 사이에 공백을 넣으세요.';
+    if (problem === 'brace') return '선 속성의 여는 { 를 } 로 닫으세요.';
+    if (problem === 'colon') return '선 속성 뒤에 라벨을 쓸 때는 콜론(:)을 넣으세요.';
+    if (problem === 'label-colon') return '라벨 앞에 콜론(:)을 넣으세요. 예) #시작 -> #끝 : 라벨';
+    if (problem === 'label-style-colon')
+      return '라벨 앞에 콜론(:)을 넣으세요. 라벨의 스타일은 콜론 뒤에, 선 스타일은 출발점 앞에 둡니다. 예) #시작 -> #끝 : .강조 라벨';
+    if (problem === 'style-before-colon')
+      return '스타일은 도착점과 콜론 사이에 둘 수 없습니다. 선 스타일은 출발점 앞에, 라벨의 스타일은 콜론 뒤에 둡니다. 예) .선 #시작 -> #끝 : .강조 라벨';
+    return '연결 양쪽에 #이름을 쓰세요. 예) #시작 -> #끝. 선 스타일은 출발점 앞에 적으세요.';
+  },
+  'repeat-style': (arg: string) => `스타일 "${arg}" 앞에 점을 붙이세요. 예) .강조`,
+  'repeat-empty': () => 'repeat에 값 행이 없음.',
+  'repeat-columns': (arg: string) => `repeat의 칸 수가 다름 (${arg}). 이 행을 건너뜀.`,
+  'repeat-name': (arg: string) =>
+    arg
+      ? `연결 이름 "${arg}"을 사용할 수 없음. # 열에는 #이름을 적어야 함.`
+      : 'repeat 줄에는 공통 이름을 붙일 수 없음. # 열에 행마다 이름을 적어야 함.',
   'table-empty': () => '표에 행이 없음.',
   'duplicate-config': () => '설정 블록 중복. 먼저 적은 설정 블록을 적용함.',
   'bad-config-line': (arg: string) =>
@@ -215,6 +259,7 @@ export const MESSAGE_NUMBERS: Record<MessageCode, number> = {
   'height-ratio-without-ratio': 3002,
   'ratio-broken': 3003,
   'sizes-exceed': 3004,
+  'auto-shrunk': 3005,
   'duplicate-name': 4001,
   'unknown-name': 4002,
   'missing-ref-name': 4003,
@@ -233,7 +278,16 @@ export const MESSAGE_NUMBERS: Record<MessageCode, number> = {
   'table-ragged': 2010,
   'table-merge': 2011,
   'table-empty': 2012,
+  'repeat-header': 2013,
+  'repeat-empty': 2014,
+  'repeat-columns': 2015,
+  'repeat-name': 2016,
   'bad-config-line': 1011,
+  'quote-text': 1012,
+  'bad-escape': 1013,
+  'bad-variable': 1014,
+  'bad-connection': 1015,
+  'repeat-style': 2017,
   'image-not-found': 5005,
   'image-remote': 5006,
   'image-standalone': 5001,
@@ -248,10 +302,14 @@ export const HELP_SUMMARY = [
   '줄의 종류',
   '  종류 #이름 .스타일 내용 @크기 {속성}    오브젝트 (종류만 필수)',
   '  키: 값                                  속성 (들여쓰면 위 오브젝트의, 아니면 블록의)',
-  '  a -> b : 라벨    a -- b    a <-> b      연결 (#이름끼리. 들여쓰지 않음)',
+  '  #a -> #b : 라벨   #a -- #b   #a <-> #b      연결 (#이름끼리. 들여쓰지 않음)',
+  '  .선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}    선과 라벨 꾸미기',
   '',
   '놓기      rows(위아래)  cols(좌우)   들여쓴 줄은 위 오브젝트의 자식',
   '          자식이 모두 도형이면 모으고, md/image 나 @크기가 있으면 칸으로 나눔',
+  '크기      @120 고정 · @30% 비율 · @auto 또는 size: auto 내용 크기 · 생략하면 남은 공간을 나눔',
+  '          칸은 size 또는 @크기, 칸 안 도형은 width와 height로 조정. @40px 대신 @40',
+  '순서      아래 속성 줄 > {속성} > 오른쪽 스타일 > 왼쪽 스타일 > 부모 each',
   '도형      box  round  group  circle  diamond  text',
   '표        table {head: 1, widths: 30% * *} 아래에 | 칸 | 칸 |   합치기: < (왼쪽) ^ (위)',
   '내용      md(아래에 Markdown)   image 경로',
@@ -260,7 +318,10 @@ export const HELP_SUMMARY = [
   '          fill stroke border color divider      색: 이름 또는 #rrggbb',
   '블록      title  ratio(16:9)  background',
   '스타일    style 이름 {속성}   →   종류 .이름 내용   /   부모에 each: 이름',
-  '양식      $이름 자리 + --- 아래 "이름: 값"   /   define 이름, use 이름',
-  '조각      define 이름 아래에 들여써서 정의   →   use 이름 아래에 들여쓴 "이름: 값"',
+  '문장      text "안녕 $이름"   text "${이름}입니다"   글자로 표시할 기호는 \\" 또는 \\$ 또는 \\\\',
+  '양식      $이름 자리 + --- 아래 "$이름 = 값"   /   define 이름, use 이름',
+  '조각      define 이름 아래에 들여써서 정의   →   use 이름 아래에 들여쓴 "$이름 = 값"',
+  '반복      repeat 이름 .스타일 @크기 아래에 | # | . | $값이름 | 과 자료 행 (이름과 스타일 열은 선택)',
+  '가이드    가이드를 켜고 칸을 가리키면 포인터 옆에 #이름과 조각 이름 표시. 클릭해 고정하고 Esc로 해제',
   '설정      config 블록: 문서 전체의 기본 속성과 스타일',
 ].join('\n');

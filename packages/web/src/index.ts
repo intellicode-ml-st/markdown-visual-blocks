@@ -1,5 +1,16 @@
-export { configure, mountAll, refitAll, resultOf, watch, stats, BLOCK_SELECTOR, MAX_SCALE } from './mount';
+export {
+  configure,
+  mountAll,
+  refitAll,
+  releaseRoot,
+  resultOf,
+  watch,
+  stats,
+  BLOCK_SELECTOR,
+  MAX_SCALE,
+} from './mount';
 export { composeSvg, convertedPage, FRAGMENT_CSS } from './capture';
+export { guideStates, resetGuides, type GuideState } from './guides';
 export type { MountOptions } from './mount';
 export { addPngs, captureDocument, convertDocument, type BlockFigure } from './convert';
 export { createLatestRunner, type LatestRunner } from './latest';

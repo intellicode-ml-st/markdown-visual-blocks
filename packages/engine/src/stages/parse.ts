@@ -3,7 +3,27 @@
  * 틀린 줄은 건너뛰고 계속 해석한다. 건너뛴 줄 아래에서 비롯된 경고는 내지 않는다 (ADR-012).
  * 블록 전체를 못 그리는 것은 뒤따르는 모든 줄의 뜻이 바뀌는 경우뿐이다 (닫히지 않은 """ 등).
  */
-import { inspectBlock, isNoise, TEXT_FENCE, VALUE } from '../block-syntax';
+import {
+  ASSIGNMENT,
+  assignmentFence,
+  ATTRIBUTE,
+  CONNECTION,
+  STYLE_USE,
+  STYLE_DEFINITION,
+  blockContext,
+  objectPrefix,
+  leadingStyles,
+  STYLE,
+  readSourceLine,
+  readStatement,
+  ownerOf,
+  objectParent,
+  inspectBlock,
+  isNoise,
+  TEXT_FENCE,
+} from '../block-syntax';
+import { PLACEHOLDER, readText, scanLine } from '../display-text';
+import { splitRow } from '../pipe-row';
 import { dict } from '../dict';
 import { objectAttributes, type KindRegistry } from '../kinds/registry';
 import type {
@@ -15,18 +35,45 @@ import type {
   SourceValue,
   Warning,
 } from '../model';
-import { COMMON_ATTRS, BLOCK_ATTRS, CONFIG_KEYS, MAX_DEPTH, STYLE_ATTRS, type MessageCode } from '../tables';
+import {
+  LINE_KEYS,
+  LABEL_KEYS,
+  COMMON_ATTRS,
+  BLOCK_ATTRS,
+  CONFIG_KEYS,
+  MAX_DEPTH,
+  STYLE_ATTRS,
+  type MessageCode,
+} from '../tables';
 import { attributeHint, closest, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
 
 const SEPARATOR = '---';
-const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:(?:\s+(.*))?$/;
-const CONNECTION = /^#?([^\s#<>-][^\s#<>]*?)\s*(<->|->|--)\s*#?([^\s#<>:-][^\s#<>:]*)(?:\s+:\s*(.*))?$/;
+/** 연결 줄 진단에서 보는 .스타일 하나. 이름의 글자는 STYLE_USE와 같다(.강조:특수, .강조::특수, .:특수 를 받는다).
+ *  다만 이름 끝에 붙은 콜론은 라벨 구분으로 본다(.선: 처럼 붙여 쓴 줄은 띄어 쓴 .선 : 과 같은 안내를 받는다) */
+const HINT_STYLE = String.raw`\.[^\s.{}@#]*[^\s.{}@#:]`;
+/** 연결 줄 진단에서 보는 앞부분: #출발점, 연결 기호, #도착점 */
+const HINT_ENDS = String.raw`^#[^\s#<>:{}-][^\s#<>:{}]*?\s*(?:<->|->|--)\s*#[^\s#<>:{}-][^\s#<>:{}]*`;
+/** 점만으로 된 낱말(.., ...). STYLE_USE는 점 다음에 이름 글자가 있어야 스타일로 읽으므로 라벨 글자다.
+ *  점 하나(. 실패)나 점 뒤에 글자가 붙은 것(..강조, ...대기)은 이름을 빠뜨리거나 점을 더 친 스타일과 가릴 수 없어 넣지 않는다 */
+const DOTS_WORD = String.raw`\.{2,}(?=\s|$)`;
+/** 양 끝은 맞는데 도착점 뒤에 라벨 글자가 오는 줄(라벨 앞 콜론이 빠짐). 도착점 뒤의 .스타일은 라벨 스타일로 보고 건너뛴다(1번 묶음).
+ *  그다음이 {, :, 화살표, #이름이면 라벨이 아니다(연쇄 연결 #a -> #b -> #c 는 콜론으로 고쳐지지 않는다).
+ *  점으로 시작하면 점만으로 된 낱말일 때만 라벨이다 */
+const LABEL_WITHOUT_COLON = new RegExp(
+  String.raw`${HINT_ENDS}((?:\s+${HINT_STYLE})*)\s+(?!<->|->|--|#)(?:[^\s.{:]|${DOTS_WORD})`,
+);
+/** 선 속성 뒤에서 스타일을 건너뛴 나머지가 라벨 글자로 시작하는지. LABEL_WITHOUT_COLON과 같은 글자를 보되 { 는 라벨 속성으로 본다 */
+const LABEL_AFTER_LINE_ATTRS = new RegExp(String.raw`^(?!<->|->|--|#)(?:[^:.]|${DOTS_WORD})`);
+/** 양 끝은 맞는데 도착점 뒤의 .스타일 다음에 콜론이 오는 줄. 해석 단계는 그 스타일이 선의 것인지 라벨의 것인지 모른다.
+ *  이름 끝에 붙은 콜론은 뒤가 공백이나 줄 끝일 때만 구분으로 본다(.강조:실패 는 이름이 강조:실패 인 스타일이다) */
+const STYLES_BEFORE_COLON = new RegExp(String.raw`${HINT_ENDS}(?:\s+${HINT_STYLE})+(?:\s+:|:(?=\s|$))`);
+/** 선 속성의 닫는 } 뒤. 앞의 .스타일(1번 묶음)과 나머지(2번 묶음)로 나눈다. 스타일에 콜론을 붙여 써도(.선: 실패) 스타일로 본다.
+ *  붙은 콜론은 STYLES_BEFORE_COLON과 같이 뒤가 공백이나 줄 끝일 때만 구분으로 본다.
+ *  s 플래그: 줄은 LF와 CRLF로만 나누므로 줄 안에 CR, U+2028, U+2029가 남을 수 있다. 나머지가 이들을 넘어야 언제나 맞는다 */
+const AFTER_LINE_ATTRS = new RegExp(String.raw`^((?:${HINT_STYLE}(?:\s+|(?=:(?:\s|$))|$))*)(.*)$`, 's');
 const SIZE = /(?:^|\s)@(\S+)$/;
-const SIZE_VALUE = /^\d+(?:\.\d+)?%?$/;
-const STYLE = /^style(?:\s+(.*))?$/;
-const STYLE_USE = /^\.([^\s.{}@#]+)(?:\s+|$)/;
-
+const SIZE_VALUE = /^(?:auto|\d+(?:\.\d+)?%?)$/;
 interface Line {
   indent: number;
   text: string;
@@ -59,9 +106,6 @@ function dedent(lines: string[]): string {
   if (!Number.isFinite(common)) common = 0;
   return kept.map((line) => line.slice(common)).join('\n');
 }
-
-/** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
-const USE_LINE = { children: 'none', countsAsDepth: false, slot: undefined, expand: undefined } as const;
 
 export type SharedStyles = Record<string, Record<string, SourceValue>>;
 
@@ -104,14 +148,10 @@ export function parse(
 
   const base = block.startLine > 0 ? block.startLine : 1;
   const lines: Line[] = block.source.split(/\r?\n/).map((source, index) => {
-    const lead = /^[ \t]*/.exec(source)![0];
+    const parsed = readSourceLine(source);
     const line = base + index;
-    let raw = source;
-    if (lead.includes('\t')) {
-      warn('tab', line);
-      raw = lead.replace(/\t/g, '  ') + source.slice(lead.length);
-    }
-    return { indent: indentOf(raw), text: raw.trim(), line, raw };
+    if (parsed.raw !== source) warn('tab', line);
+    return { ...parsed, line };
   });
 
   /** from 의 다음 줄부터 닫는 """ 까지 모은다. 닫는 줄의 위치를 돌려준다. 없으면 -1 */
@@ -124,43 +164,73 @@ export function parse(
     return { body, end: -1 };
   }
 
-  /** 이름: 값 줄들을 읽는다 (--- 아래, use 블록) */
-  function parseValues(from: number): void {
-    for (let i = from; i < lines.length; i++) {
-      const l = lines[i]!;
-      if (isNoise(l)) continue;
-      const match = VALUE.exec(l.text);
-      if (!match) {
-        warn('bad-value-line', l.line, l.text);
-        continue;
-      }
-      const name = match[1]!.replace(/^\$/, '');
-      let value = match[2] ?? '';
-      let opener = -1;
-      if (value === TEXT_FENCE) opener = i;
-      else if (value === '') {
-        let j = i + 1;
-        while (j < lines.length && lines[j]!.text === '') j++;
-        if (lines[j]?.text === TEXT_FENCE) opener = j;
-      }
-      if (opener >= 0) {
-        const fenced = collectFenced(opener);
-        if (fenced.end < 0) {
-          warn('unclosed-text', lines[opener]!.line, '', 'fatal');
-          return;
-        }
-        value = dedent(fenced.body);
-        i = fenced.end;
-      }
-      result.values[name] = { value, line: l.line };
+  /** 조각에서만 오른쪽의 단일 변수를 바깥 참조로 본다. 최종 값과 여러 줄은 원문이다. */
+  function assignment(i: number, into: Record<string, SourceValue>, local = false): number {
+    const l = lines[i]!;
+    const match = ASSIGNMENT.exec(l.text);
+    if (!match) {
+      warn('bad-value-line', l.line, l.text);
+      return i;
     }
+    const value = match[2]!;
+    const opener = assignmentFence(lines, i, value);
+    const entry: SourceValue = { value, line: l.line };
+    if (opener >= 0) {
+      const fenced = collectFenced(opener);
+      if (fenced.end < 0) {
+        warn('unclosed-text', lines[opener]!.line, '', 'fatal');
+        return lines.length;
+      }
+      entry.value = dedent(fenced.body);
+      i = fenced.end;
+    } else if (local) {
+      const ref = PLACEHOLDER.exec(value)?.[1];
+      if (ref) entry.reference = ref;
+    }
+    into[match[1]!] = entry;
+    return i;
+  }
+
+  function parseValues(from: number): void {
+    for (let i = from; i < lines.length; i++) if (!isNoise(lines[i]!)) i = assignment(i, result.values);
+  }
+
+  // 본문, 경로, 여러 줄은 전체가 하나의 자리일 때만 채운다.
+  function rawContent(node: AstNode) {
+    const raw = (node.body ?? node.text).trim();
+    const name = PLACEHOLDER.exec(raw)?.[1];
+    if (name) node.template = [{ name, raw }];
+    else delete node.template;
+  }
+
+  /** each 는 묶음 줄에 직접 적는다(syntax-spec 4절). 스타일 정의에 적으면 읽는 자리에서 그 줄에 경고하고 넣지 않는다.
+   *  다 읽은 뒤에 고르면 뒤의 정의나 줄이 덮은 앞 줄을 놓친다 */
+  function putStyleAttr(style: Record<string, SourceValue>, key: string, value: SourceValue) {
+    if (key === 'each') {
+      const hint = '스타일이 아닌 묶음 줄에 직접 적으세요. 예) cols {each: 이름}';
+      warn('unknown-attr', value.line, 'each', 'recoverable', hint);
+      return;
+    }
+    style[key] = value;
+  }
+
+  function parseStyleAttrs(text: string, line: number, style: Record<string, SourceValue>) {
+    const read: Record<string, SourceValue> = dict();
+    parseInlineAttrs(text, line, read);
+    for (const [key, value] of Object.entries(read)) putStyleAttr(style, key, value);
+  }
+
+  // 반대쪽에서만 쓰는 키라면 구분자만 고쳐도 유효한 속성이 되지 않는다.
+  function positionHint(key: string, allowed: Iterable<string>) {
+    if (allowed === LINE_KEYS && LABEL_KEYS.includes(key)) return '콜론 뒤 라벨의 속성에 적으세요.';
+    if (allowed === LABEL_KEYS && LINE_KEYS.includes(key)) return '도착점 뒤 선의 속성에 적으세요.';
   }
 
   function parseInlineAttrs(
     text: string,
     line: number,
     into: Record<string, SourceValue>,
-    kind?: string,
+    keys: Iterable<string> = STYLE_ATTRS,
   ): void {
     for (const part of text.split(',')) {
       const piece = part.trim();
@@ -172,7 +242,7 @@ export function parse(
           line,
           piece,
           'recoverable',
-          attributeHint(piece, kind ? objectKeys(kind) : STYLE_ATTRS),
+          positionHint(piece.split(/[\s:=]/, 1)[0]!, keys) ?? attributeHint(piece, keys),
         );
         continue;
       }
@@ -202,15 +272,15 @@ export function parse(
       const attribute = ATTRIBUTE.exec(l.text);
       const inStyle = l.indent > 0 && open !== undefined;
       if (inStyle && open && attribute) {
-        open[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+        putStyleAttr(open, attribute[1]!, { value: (attribute[2] ?? '').trim(), line: l.line });
         continue;
       }
       open = undefined;
-      const style = l.indent === 0 ? /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/.exec(l.text) : null;
+      const style = l.indent === 0 ? STYLE_DEFINITION.exec(l.text) : null;
       if (style) {
         if (result.styles[style[1]!]) warn('duplicate-style', l.line, style[1]!);
         open = {};
-        if (style[2] !== undefined) parseInlineAttrs(style[2], l.line, open);
+        if (style[2] !== undefined) parseStyleAttrs(style[2], l.line, open);
         result.styles[style[1]!] = open;
       } else if (attribute && l.indent === 0) {
         result.attrs[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
@@ -252,37 +322,25 @@ export function parse(
   /** 조각의 정의를 담는 임시 오브젝트와, 조각을 쓰는 줄 */
   const partNodes = new Set<AstNode>();
   const useNodes = new Set<AstNode>();
-  const useKind = registry.get(USE_KIND) === undefined;
   const childrenOf = (node: AstNode): 'none' | 'objects' | 'body' | undefined =>
     partNodes.has(node) ? 'objects' : useNodes.has(node) ? 'none' : registry.get(node.kind)?.children;
   /** 종류가 자신을 다른 오브젝트로 푸는 일은 스타일을 다 모은 뒤에 한다 */
   const pending: { node: AstNode; siblings: AstNode[] }[] = [];
 
+  // 연결선과 라벨도 나중에 정의한 스타일을 쓸 수 있다.
+  const pendingLines: { connection: Connection; lineNames: string[]; labelNames: string[] }[] = [];
+
   // 스타일: 블록 안에서 이름을 붙여 둔 속성 묶음 (syntax-spec 6절).
   // 정의의 위치는 쓰는 곳의 앞이든 뒤든 상관없다. 이름만 먼저 모으고, 적용은 끝에서 한다
   const hasStyleKind = registry.get('style') !== undefined;
   const styles = new Map<string, Record<string, SourceValue>>(Object.entries(shared));
-  const styleNames = new Set<string>(Object.keys(shared));
+  const styleNames = hasStyleKind ? new Set<string>() : blockContext(lines, registry, partLines).styles;
+  for (const name of styles.keys()) styleNames.add(name);
   const localStyles = new Set<string>();
-  if (!hasStyleKind) {
-    for (const l of lines.slice(start)) {
-      if (l.indent === 0 && l.text === SEPARATOR) break;
-      const name = l.indent === 0 ? /^style\s+([^\s{]+)/.exec(l.text)?.[1] : undefined;
-      if (name) styleNames.add(name);
-    }
-  }
   const applied = new Map<AstNode, string[]>();
   let openStyle: Record<string, SourceValue> | undefined;
   let skipDeeperThan = -1;
   let slotCount = 0;
-
-  /** 이 들여쓰기의 줄이 속하는 오브젝트 */
-  function ownerOf(indent: number): Open | undefined {
-    for (let k = stack.length - 1; k >= 0; k--) {
-      if (stack[k]!.indent < indent) return stack[k];
-    }
-    return undefined;
-  }
 
   function noteChildIndent(owner: Open | undefined, l: Line): void {
     if (!owner) return;
@@ -310,6 +368,63 @@ export function parse(
     return false;
   }
 
+  /** 중간 영역 없이 자료 행마다 조각 사용 한 개를 같은 자리에 넣는다. */
+  function repeat(from: number, template: AstNode, siblings: AstNode[]): number {
+    const first = lines[from]!;
+    let end = from;
+    const rows: Line[] = [];
+    while (end + 1 < lines.length) {
+      const next = lines[end + 1]!;
+      if (!isNoise(next) && next.indent <= first.indent) break;
+      if (!isNoise(next)) rows.push(next);
+      end++;
+    }
+    if (!template.text) return end;
+    const header = rows.shift();
+    const keys = header?.text.startsWith('|') ? splitRow(header.text) : [];
+    const invalid = keys.find((key) => key !== '#' && key !== '.' && !PLACEHOLDER.test(key));
+    if (!keys.length || invalid !== undefined || new Set(keys).size !== keys.length) {
+      warn('repeat-header', header?.line ?? first.line);
+      return end;
+    }
+    if (!rows.length) warn('repeat-empty', header!.line);
+    for (const row of rows) {
+      const cells = row.text.startsWith('|') ? splitRow(row.text) : [];
+      if (cells.length !== keys.length) {
+        warn('repeat-columns', row.line, `${keys.length}칸 필요, ${cells.length}칸 입력`);
+        continue;
+      }
+      const values: Record<string, SourceValue> = dict();
+      const item: AstNode = {
+        ...template,
+        attrs: { ...template.attrs },
+        children: [],
+        values,
+        line: row.line,
+      };
+      const styles = [...(applied.get(template) ?? [])];
+      keys.forEach((key, i) => {
+        const value = cells[i]!;
+        if (key === '#') {
+          if (value && !/^#[^\s#<>:-][^\s#<>:]*$/.test(value)) warn('repeat-name', row.line, value);
+          else if (value) shorthand(item, 'id', { value, line: row.line });
+        } else if (key === '.') {
+          for (const token of value.split(/\s+/).filter(Boolean)) {
+            if (STYLE_USE.test(token)) styles.push(token.slice(1));
+            else warn('repeat-style', row.line, token);
+          }
+        } else {
+          const reference = PLACEHOLDER.exec(value)?.[1];
+          values[key.slice(1)] = { value, line: row.line, reference };
+        }
+      });
+      applied.set(item, styles);
+      useNodes.add(item);
+      siblings.push(item);
+    }
+    return end;
+  }
+
   for (let i = start; i < lines.length; i++) {
     const l = lines[i]!;
     if (isNoise(l)) continue;
@@ -326,14 +441,14 @@ export function parse(
     if (l.indent === 0) openStyle = undefined;
     else if (openStyle) {
       const attribute = ATTRIBUTE.exec(l.text);
-      if (attribute) openStyle[attribute[1]!] = { value: (attribute[2] ?? '').trim(), line: l.line };
+      if (attribute)
+        putStyleAttr(openStyle, attribute[1]!, { value: (attribute[2] ?? '').trim(), line: l.line });
       else warn('bad-attr', l.line, l.text, 'recoverable', attributeHint(l.text, STYLE_ATTRS));
       continue;
     }
     const styleLine = !hasStyleKind && l.indent === 0 ? STYLE.exec(l.text) : null;
     if (styleLine) {
-      const body = (styleLine[1] ?? '').trim();
-      const parts = /^([^\s{]+)\s*(?:\{(.*)\})?$/.exec(body);
+      const parts = STYLE_DEFINITION.exec(l.text);
       if (!parts) {
         warn('bad-style', l.line, l.text);
         continue;
@@ -341,7 +456,7 @@ export function parse(
       if (localStyles.has(parts[1]!)) warn('duplicate-style', l.line, parts[1]!);
       localStyles.add(parts[1]!);
       openStyle = {};
-      if (parts[2] !== undefined) parseInlineAttrs(parts[2], l.line, openStyle);
+      if (parts[2] !== undefined) parseStyleAttrs(parts[2], l.line, openStyle);
       styles.set(parts[1]!, openStyle);
       continue;
     }
@@ -368,32 +483,9 @@ export function parse(
       continue;
     }
 
-    // 조각을 쓰는 줄 아래의 "이름: 값" 은 속성이 아니라 값이다
-    const using = ownerOf(l.indent);
-    if (using && useNodes.has(using.node)) {
-      const match = VALUE.exec(l.text);
-      if (!match) {
-        warn('bad-value-line', l.line, l.text);
-        continue;
-      }
-      let value = match[2] ?? '';
-      let opener = -1;
-      if (value === TEXT_FENCE) opener = i;
-      else if (value === '') {
-        let j = i + 1;
-        while (j < lines.length && lines[j]!.text === '') j++;
-        if (lines[j]?.text === TEXT_FENCE) opener = j;
-      }
-      if (opener >= 0) {
-        const fenced = collectFenced(opener);
-        if (fenced.end < 0) {
-          warn('unclosed-text', lines[opener]!.line, '', 'fatal');
-          break;
-        }
-        value = dedent(fenced.body);
-        i = fenced.end;
-      }
-      (using.node.values ??= dict())[match[1]!.replace(/^\$/, '')] = { value, line: l.line };
+    const parent = ownerOf(stack, l.indent);
+    if (parent && useNodes.has(parent.node)) {
+      i = assignment(i, (parent.node.values ??= dict()), true);
       continue;
     }
 
@@ -404,31 +496,31 @@ export function parse(
         warn('unclosed-text', l.line, '', 'fatal');
         break;
       }
-      const owner = ownerOf(l.indent);
-      if (!owner) warn('stray-text', l.line);
-      else if (childrenOf(owner.node) === 'body') owner.node.body = dedent(fenced.body);
-      else owner.node.text = fenced.body.map((raw) => raw.trim()).join('\n');
+      if (!parent) warn('stray-text', l.line);
+      else if (childrenOf(parent.node) === 'body') parent.node.body = dedent(fenced.body);
+      else parent.node.text = fenced.body.map((raw) => raw.trim()).join('\n');
+      if (parent) rawContent(parent.node);
       i = fenced.end;
       continue;
     }
 
-    const space = l.text.search(/\s/);
-    const head = space < 0 ? l.text : l.text.slice(0, space);
-    const isUse = useKind && head === USE_KIND;
-    const def = isUse ? USE_LINE : registry.get(head);
-
+    const statement = readStatement(l.text, registry);
+    const { head, space, def, isUse, isRepeat } = statement;
     if (!def) {
-      const attribute = ATTRIBUTE.exec(l.text);
+      const { attribute, prefix, conn, badConnection } = statement;
       if (attribute) {
-        const owner = ownerOf(l.indent);
-        noteChildIndent(owner, l);
-        const value = { value: (attribute[2] ?? '').trim(), line: l.line };
-        if (!owner || !shorthand(owner.node, attribute[1]!, value)) {
-          (owner ? owner.node.attrs : result.attrs)[attribute[1]!] = value;
+        noteChildIndent(parent, l);
+        const value: SourceValue = { value: (attribute[2] ?? '').trim(), line: l.line };
+        if (!parent && attribute[1] === 'title') {
+          const parsed = readText(value.value, l.line, warn);
+          value.value = parsed.text;
+          value.template = parsed.template;
+        }
+        if (!parent || !shorthand(parent.node, attribute[1]!, value)) {
+          (parent ? parent.node.attrs : result.attrs)[attribute[1]!] = value;
         }
         continue;
       }
-      const conn = CONNECTION.exec(l.text);
       if (conn) {
         if (l.indent > 0 && stack[0] && partNodes.has(stack[0].node)) {
           warn('part-connection', l.line);
@@ -441,12 +533,58 @@ export function parse(
           kind: conn[2] as ConnectionKind,
           line: l.line,
         };
-        const label = (conn[4] ?? '').trim();
-        if (label !== '') connection.label = label;
+        if (conn[4] !== undefined)
+          parseInlineAttrs(conn[4], l.line, (connection.lineAttrs = dict()), LINE_KEYS);
+        const label = leadingStyles((conn[5] ?? '').trim());
+        let source = label.rest;
+        const { outside } = scanLine(source);
+        const attrs = /(?:^|\s)\{([^{}]*)\}$/.exec(outside);
+        if (attrs) {
+          const open = outside.lastIndexOf('{');
+          parseInlineAttrs(source.slice(open + 1, -1), l.line, (connection.labelAttrs = dict()), LABEL_KEYS);
+          source = source.slice(0, open).trim();
+        } else if (/(?:^|\s)\{[^}]*$/.test(outside)) {
+          warn('unclosed-brace', l.line);
+          source = source.slice(0, outside.lastIndexOf('{')).trim();
+        }
+        if (source) {
+          const parsed = readText(source, l.line, warn);
+          connection.label = parsed.text;
+          if (parsed.template) connection.template = parsed.template;
+        }
+        pendingLines.push({ connection, lineNames: prefix.names, labelNames: label.names });
         result.connections.push(connection);
         continue;
       }
-      const choices = [...registry.names(), USE_KIND];
+      if (badConnection) {
+        const open = prefix.rest.indexOf('{');
+        const ends = open > 0 && CONNECTION.exec(prefix.rest.slice(0, open).trimEnd());
+        let problem = '';
+        if (ends && ends[5] === undefined) {
+          const close = prefix.rest.indexOf('}', open);
+          if (!/\s/.test(prefix.rest[open - 1]!)) problem = 'space';
+          else if (close < 0) problem = 'brace';
+          else {
+            // 닫는 } 뒤의 .스타일은 건너뛰고 본다. 그다음이 화살표나 #이름이면 라벨이 아니라 연쇄 연결이다(콜론을 넣으면 "-> #c"가 라벨이 된다).
+            // 스타일 다음에 라벨 글자가 오면 선 속성이 없는 줄과 같은 라벨 스타일 안내를 낸다.
+            // 스타일로 읽지 못한 점(.강조->#c)은 점만으로 된 낱말(...)이 아니면 라벨 글자로 보지 않는다(선 속성이 없는 줄과 같다).
+            // { 는 남긴다: 선 속성을 이미 썼으면 뒤의 { 는 라벨 속성이고, 라벨 속성의 자리는 콜론 뒤다
+            const [, styles, rest] = AFTER_LINE_ATTRS.exec(prefix.rest.slice(close + 1).trimStart())!;
+            if (LABEL_AFTER_LINE_ATTRS.test(rest!)) problem = styles ? 'label-style-colon' : 'colon';
+            // 스타일 다음이 콜론이면 선 속성이 없는 줄과 같이 두 자리를 함께 알린다
+            else if (styles && rest!.startsWith(':')) problem = 'style-before-colon';
+          }
+        } else {
+          const label = LABEL_WITHOUT_COLON.exec(prefix.rest);
+          // 라벨 스타일을 건너뛰었으면 스타일도 콜론 뒤에 둔다고 알린다. 글자 앞에만 넣으면 선 스타일이 된다
+          if (label) problem = label[1] ? 'label-style-colon' : 'label-colon';
+          // 스타일 다음이 콜론이면 출발점 앞으로만 보내지 않는다. 라벨의 스타일이었다면 경고 없이 글자색이 빠진다
+          else if (STYLES_BEFORE_COLON.test(prefix.rest)) problem = 'style-before-colon';
+        }
+        warn('bad-connection', l.line, problem);
+        continue;
+      }
+      const choices = [...registry.names(), USE_KIND, 'repeat'];
       if (l.indent === 0) {
         choices.push('style', 'define');
         if (l === first && !fragment) {
@@ -454,8 +592,7 @@ export function parse(
           if (meaningful === 1) choices.push('/help');
         }
       }
-      const owner = ownerOf(l.indent);
-      const keys = owner ? objectKeys(owner.node.kind) : [...COMMON_ATTRS, ...BLOCK_ATTRS];
+      const keys = parent ? objectKeys(parent.node.kind) : [...COMMON_ATTRS, ...BLOCK_ATTRS];
       const hint = attributeHint(l.text, keys) ?? closest(head, choices);
       warn('unknown-line', l.line, head, 'recoverable', hint);
       skipDeeperThan = l.indent;
@@ -464,51 +601,59 @@ export function parse(
 
     // 오브젝트 줄: 종류 #이름 내용 @크기 {속성}
     let rest = space < 0 ? '' : l.text.slice(space).trim();
-    const node: AstNode = { kind: head, text: '', attrs: dict(), children: [], line: l.line };
+    const node: AstNode = {
+      kind: isRepeat ? USE_KIND : head,
+      text: '',
+      attrs: dict(),
+      children: [],
+      line: l.line,
+    };
 
     const inline: Record<string, SourceValue> = dict();
-    if (rest.endsWith('}')) {
-      const open = rest.lastIndexOf('{');
+    let { outside } = scanLine(rest, def, styleNames);
+    if (outside.endsWith('}')) {
+      const open = outside.lastIndexOf('{');
       if (open >= 0 && (open === 0 || /\s/.test(rest[open - 1]!))) {
-        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, head);
+        parseInlineAttrs(rest.slice(open + 1, -1), l.line, inline, objectKeys(head));
         rest = rest.slice(0, open).trim();
       }
     } else {
-      const open = rest.search(/(?:^|\s)\{[^}]*$/);
+      const open = outside.search(/(?:^|\s)\{[^}]*$/);
       if (open >= 0) {
         warn('unclosed-brace', l.line);
         rest = rest.slice(0, open).trim();
       }
     }
-    const size = SIZE.exec(rest);
+    outside = outside.slice(0, rest.length);
+    const size = SIZE.exec(outside);
     if (size) {
       if (SIZE_VALUE.test(size[1]!)) node.size = size[1]!;
       else warn('bad-size', l.line, size[1]!);
       rest = rest.slice(0, size.index).trim();
     }
-    // .스타일 은 정의된 이름일 때만 스타일로 읽는다. 아니면 글자다 (".env 파일" 같은 내용)
-    const takeStyles = (): void => {
-      for (;;) {
-        const use = STYLE_USE.exec(rest);
-        if (!use || !styleNames.has(use[1]!)) return;
-        applied.set(node, [...(applied.get(node) ?? []), use[1]!]);
-        rest = rest.slice(use[0].length).trim();
-      }
-    };
     // 조각을 쓰는 줄은 조각의 이름이 먼저 온다: use 이름 #이름 .스타일
     let partName = '';
     if (isUse) {
       const target = /^(\S+)\s*(.*)$/.exec(rest);
       partName = target?.[1] ?? '';
       rest = (target?.[2] ?? '').trim();
-      if (partName === '') warn('missing-ref-name', l.line, 'use');
+      if (partName === '') warn('missing-ref-name', l.line, head);
     }
-    takeStyles();
-    const named = /^#(\S+)\s*(.*)$/.exec(rest);
-    if (named) {
-      node.name = named[1]!;
-      rest = named[2]!.trim();
-      takeStyles();
+    if (isRepeat && rest) {
+      for (const token of rest.split(/\s+/)) {
+        if (token.startsWith('.')) {
+          const name = token.slice(1);
+          if (styleNames.has(name)) applied.set(node, [...(applied.get(node) ?? []), name]);
+          else warn('unknown-style', l.line, name);
+        } else if (token.startsWith('#')) warn('repeat-name', l.line);
+        else warn('bad-attr', l.line, token);
+      }
+      rest = '';
+    } else {
+      const prefix = objectPrefix(rest, styleNames);
+      if (prefix.name) node.name = prefix.name;
+      if (prefix.names.length) applied.set(node, prefix.names);
+      rest = prefix.rest;
     }
 
     if (def.children === 'body') {
@@ -536,23 +681,13 @@ export function parse(
       node.body = rest ? (body ? `${rest}\n${body}` : rest) : body;
       i = j - 1;
     } else {
-      node.text = isUse ? partName : rest;
+      if (isUse) node.text = partName;
+      else if (def.slot || !def.shape) node.text = rest;
+      else Object.assign(node, readText(rest, l.line, warn));
     }
 
-    while (stack.length > 0 && stack[stack.length - 1]!.indent >= l.indent) stack.pop();
-    // 자식을 받지 않는 오브젝트보다 조금만 더 들여쓴 줄은 어긋난 형제로 본다.
-    // "조금"의 기준은 그 부모가 쓰는 한 단계의 칸 수다
-    const above = stack[stack.length - 1];
-    const grand = stack[stack.length - 2];
-    if (
-      above &&
-      grand &&
-      childrenOf(above.node) !== 'objects' &&
-      l.indent - above.indent < above.indent - grand.indent
-    ) {
-      stack.pop();
-    }
-    const owner = stack[stack.length - 1];
+    if (!isUse && (def.slot || def.children === 'body')) rawContent(node);
+    const owner = objectParent(stack, l.indent, (p) => childrenOf(p.node) === 'objects');
     if (owner && childrenOf(owner.node) !== 'objects') {
       warn('no-children', l.line, owner.node.kind);
       skipDeeperThan = l.indent;
@@ -569,12 +704,17 @@ export function parse(
     }
     // 한 줄 속성은 먼저 넣는다. 뒤에 오는 속성 줄이 같은 키를 덮어쓴다 (syntax-spec 4절)
     for (const [key, value] of Object.entries(inline)) {
-      if (!shorthand(node, key, value)) node.attrs[key] = value;
+      if (isRepeat && key === 'id') warn('repeat-name', l.line);
+      else if (!shorthand(node, key, value)) node.attrs[key] = value;
     }
     if (def.slot) node.slotId = `${block.id}:${slotCount++}`;
     if (isUse) useNodes.add(node);
 
     const siblings = owner ? owner.node.children : result.roots;
+    if (isRepeat) {
+      i = repeat(i, node, siblings);
+      continue;
+    }
     siblings.push(node);
     if (def.expand) pending.push({ node, siblings });
     stack.push({ indent: l.indent, node, depth });
@@ -615,6 +755,25 @@ export function parse(
     }
     return merged;
   };
+  // 한 스타일을 양쪽에서 쓸 수 있다. 해당 자리의 속성만 골라 직접 속성보다 먼저 적용한다.
+  for (const { connection, lineNames, labelNames } of pendingLines) {
+    function apply(key: 'lineAttrs' | 'labelAttrs', names: string[], allowed: string[]) {
+      const direct = connection[key];
+      if (!direct && !names.length) return;
+      const merged: Record<string, SourceValue> = dict();
+      for (const [k, v] of Object.entries(fromStyles(names, connection.line))) {
+        if (allowed.includes(k)) merged[k] = v;
+      }
+      for (const [k, v] of Object.entries(direct ?? {})) {
+        if (allowed.includes(k)) merged[k] = v;
+        else warn('unknown-attr', v.line, k, 'recoverable', positionHint(k, allowed) ?? closest(k, allowed));
+      }
+      connection[key] = merged;
+    }
+    apply('lineAttrs', lineNames, LINE_KEYS);
+    apply('labelAttrs', labelNames, LABEL_KEYS);
+  }
+
   const applyStyles = (nodes: AstNode[], each: Record<string, SourceValue>): void => {
     for (const node of nodes) {
       const own = node.attrs;

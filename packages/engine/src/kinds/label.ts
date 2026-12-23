@@ -4,7 +4,7 @@
  */
 import type { Box, Measured, PlacedNode, SizeRequest } from '../model';
 import { esc, num } from '../svg';
-import { clampLines, ellipsize, wrapText } from '../text';
+import { clampLines, ellipsize, fitsText, wrapText } from '../text';
 import type { DrawContext, LayoutContext } from './registry';
 import { textColor } from './shapes';
 
@@ -21,10 +21,10 @@ export function measureLabel(text: string, request: SizeRequest, ctx: LayoutCont
   const lineHeight = wrapped.lineHeight;
   let lines = wrapped.lines;
   let contentWidth = wrapped.width;
-  if (contentWidth > inner && !grow) {
+  if (!fitsText(contentWidth, inner) && (!grow || style.autoWidth)) {
     // 나눌 수 없는 긴 조각이 폭을 넘었다
     lines = lines.map((line) =>
-      measurer.measureText(line, textStyle).width > inner
+      !fitsText(measurer.measureText(line, textStyle).width, inner)
         ? ellipsize(line, inner, textStyle, measurer)
         : line,
     );
@@ -35,7 +35,7 @@ export function measureLabel(text: string, request: SizeRequest, ctx: LayoutCont
   const natural = lines.length * lineHeight + padH;
   const limit = request.height ?? request.maxHeight;
   let height = request.height ?? natural;
-  if (limit !== undefined && natural > limit) {
+  if (limit !== undefined && (style.autoHeight ? !fitsText(natural, limit) : natural > limit)) {
     if (grow) {
       height = natural;
     } else {

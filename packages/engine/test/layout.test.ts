@@ -200,11 +200,13 @@ describe('줄바꿈과 넘침 (ADR-007, ADR-008)', () => {
     expect(lay(['box #a abcdefghijkl {width: 74}']).named('a').lines).toEqual(['abcd…']);
   });
 
-  it('md 영역은 자리를 넘으면 자르기만 한다', () => {
+  it('md는 grow로 늘린 높이에서도 경계를 지키고 이미지는 기존 처리를 유지한다', () => {
     const { block } = lay(['rows', '  md @60'], 300);
     expect(block.slots[0]).toMatchObject({ height: 60, clip: true });
     const grown = lay(['rows', '  md @60 {overflow: grow}'], 300).block;
-    expect(grown.slots[0]).toMatchObject({ height: 300, clip: false });
+    expect(grown.slots[0]).toMatchObject({ height: 300, clip: true });
+    const image = lay(['rows', '  image a.png @60 {overflow: grow}'], 300).block;
+    expect(image.slots[0]).toMatchObject({ height: 60, clip: false });
   });
 
   it('단독 파일의 md 는 폭 안에서 줄을 바꾼다', () => {
@@ -350,4 +352,173 @@ describe('조합: 어떤 구조에도 무너지지 않는다', () => {
     );
     expect(unexpected / total).toBeLessThanOrEqual(0.02);
   }, 30000);
+});
+
+describe('가로 칸의 폭 증감 (#54)', () => {
+  it.each(['md 본문', 'image ./a.png', 'rows', 'cols', 'box 본문'])(
+    '%s의 폭을 늘려도 끝 칸이 그림 안에 남는다',
+    (kind) => {
+      const { block } = lay(['cols {gap: 0}', '  ' + kind + ' {width: +80}', '  box 끝 @50']);
+      const [first, end] = block.roots[0]!.children;
+      expect(first!.box.width).toBe(718);
+      expect(end!.box).toMatchObject({ x: 734, width: 50 });
+      expect(block.warnings.map((w) => [w.ref, w.line])).toEqual(kind === 'box 본문' ? [] : [['MDV3005', 1]]);
+    },
+  );
+
+  it('중첩된 칸은 바깥 형제 앞에서 끝나고 안쪽 배치 줄에 한 번만 경고한다', () => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  cols @300',
+      '    md 본문 {width: +100}',
+      '    box 옆 @50',
+      '  box 끝',
+    ]);
+    const [group, end] = block.roots[0]!.children;
+    expect(group!.children.map((c) => c.box.width)).toEqual([250, 50]);
+    expect(group!.children[1]!.box.x + 50).toBe(end!.box.x);
+    expect(codes).toEqual([['auto-shrunk', 2]]);
+  });
+
+  it.each(['', '@auto'])('일반 칸과 md %s의 증감 후 요청 폭에 비례해 줄인다', (size) => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  md 본문 {width: +80}',
+      '  md 다음 ' + size + ' {width: -20}',
+      '  box 끝 @568',
+    ]);
+    expect(block.slots.map((s) => s.width)).toEqual([
+      expect.closeTo((200 * 180) / 260),
+      expect.closeTo((200 * 80) / 260),
+    ]);
+    expect(codes).toEqual([['auto-shrunk', 1]]);
+  });
+
+  it.each([59, 80])('폭을 +%i 늘려 남은 폭을 다 쓰면 크기 없는 칸은 폭이 0이다', (delta) => {
+    const { block, codes } = lay([
+      'cols {gap: 0}',
+      '  md 본문 {width: +' + delta + '}',
+      '  md 옆',
+      '  box 끝 @650',
+    ]);
+    expect(block.slots.map((s) => s.width)).toEqual([118, 0]);
+    expect(codes).toEqual(delta === 59 ? [] : [['auto-shrunk', 1]]);
+  });
+
+  it('비율 합이 넘치고 증감한 칸도 줄어들면 두 원인을 모두 알린다', () => {
+    const { block, codes } = lay(['cols', '  md @80%', '  md @50%', '  md x {width: +10}']);
+    expect(block.slots[2]!.width).toBe(0);
+    expect(codes).toEqual([
+      ['sizes-exceed', 1],
+      ['auto-shrunk', 1],
+    ]);
+  });
+
+  it('공간이 충분하면 증감 뒤 남은 폭을 크기 없는 칸에 준다', () => {
+    const { block, codes } = lay(['cols {gap: 0}', '  md 본문 {width: +80}', '  md 다음', '  md 끝 @50%']);
+    expect(block.slots.map((s) => s.width)).toEqual([272, 112, 384]);
+    expect(codes).toEqual([]);
+  });
+
+  it('여백과 간격을 뺀 중첩 영역에서 비율 칸의 위치와 폭을 지킨다', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 200, max: 700 }),
+        fc.integer({ min: 0, max: 20 }),
+        fc.integer({ min: 0, max: 20 }),
+        fc.integer({ min: 1, max: 90 }),
+        fc.integer({ min: -100, max: 500 }),
+        (width, pad, gap, percent, delta) => {
+          const { block } = lay([
+            'cols {gap: 0}',
+            '  cols @' + width + ' {padding: ' + pad + ', gap: ' + gap + '}',
+            '    md 본문 {width: ' + (delta >= 0 ? '+' : '') + delta + '}',
+            '    md 다음',
+            '    md 끝 @' + percent + '%',
+            '  box 바깥',
+          ]);
+          const [first, middle, last] = block.slots;
+          const fixed = ((width - 2 * pad - 2 * gap) * percent) / 100;
+          expect(last!.width).toBeCloseTo(fixed);
+          expect(last!.x + fixed).toBeCloseTo(16 + width - pad);
+          expect(first!.width).toBeGreaterThanOrEqual(0);
+          expect(middle!.width).toBeGreaterThanOrEqual(0);
+        },
+      ),
+    );
+  });
+});
+
+describe('Markdown 가로 넘침 (#53)', () => {
+  const word = 'W'.repeat(20);
+
+  it.each(['', ' @68', ' @auto', ' @8%'])('단독 그림의 md%s는 들어가는 글자만 그린다', (size) => {
+    const source = `cols {gap: 0}
+  box 첫째 @650
+  md ${word}${size}
+  text 끝 @50`;
+    const blocks = [{ id: 'b', source, startLine: 1 }];
+    const b = render({ blocks, mode: 'standalone', includeLayout: true }).blocks[0]!;
+    const cell = b.layout![0]!.children[1]!;
+    expect(cell.frame.width).toBeCloseTo(size === ' @8%' ? 61.44 : 68);
+    expect(b.svg).toContain(size === ' @8%' ? '>WWWW</text>' : '>WWWWW</text>');
+    expect(b.svg).not.toContain('…');
+  });
+
+  it('grow는 줄을 먼저 나눈 뒤 넘친 단어만 자르고 높이를 늘린다', () => {
+    const lines = [
+      'cols {gap: 0}',
+      '  md 가나 ' + word + ' 다음 @50 {height: 20, overflow: grow}',
+      '  box 끝',
+    ];
+    const { block } = lay(lines, 100, 'standalone');
+    const cell = block.roots[0]!.children[0]!;
+    expect(cell.box).toMatchObject({ width: 50, height: 60 });
+    expect(cell.lines).toEqual(['가나', 'WWWWW', '다음']);
+    expect(lay(lines).block.slots[0]).toMatchObject({
+      width: 50,
+      height: 100,
+      clip: true,
+      source: '가나 ' + word + ' 다음',
+    });
+  });
+
+  it.each([0, 9, 10])('폭 %i에서 한 글자보다 좁아도 이모지와 한글을 쪼개지 않는다', (width) => {
+    const { block } = lay(['cols {gap: 0}', '  md 😀😀 한 @' + width, '  box 끝'], 100, 'standalone');
+    const cell = block.roots[0]!.children[0]!;
+    expect(cell.box).toMatchObject({ x: 16, width });
+    expect(cell.lines).toEqual(width < 10 ? ['', ''] : ['😀', '한']);
+  });
+});
+
+describe('단독 Markdown의 본문 경계 (#53)', () => {
+  it('안쪽 여백을 뺀 본문 범위에서만 글자를 그린다', () => {
+    const source = 'cols {gap: 0}\n  md 본문 @100 {padding: 4 8, overflow: grow}\n  md 다음';
+    const { svg } = render({ mode: 'standalone', blocks: [{ id: 'b', startLine: 1, source }] }).blocks[0]!;
+    expect(svg).toMatch(
+      /<svg x="24" y="20" width="84" height="19\.6" overflow="hidden"><text [^>]+>본문<\/text><\/svg>/,
+    );
+  });
+
+  it.each(['🇰🇷', '👍🏽', '👩‍💻', '1️⃣'])('폭 68에서 %s의 일부만 남기지 않는다', (emoji) => {
+    const source = 'cols {gap: 0}\n  box 첫째 @650\n  md ' + emoji.repeat(6) + '\n  text 끝 @50';
+    const { svg } = render({ mode: 'standalone', blocks: [{ id: 'b', startLine: 1, source }] }).blocks[0]!;
+    const count = Array.from(emoji).length === 2 ? 3 : 2;
+    expect(svg).toContain('>' + emoji.repeat(count) + '</text>');
+  });
+
+  it('전각 기호와 이모지 선택 문자를 같은 줄에 둔다', () => {
+    const { block } = lay(['cols {gap: 0}', '  md 가㊗️나 @20', '  box 끝'], 100, 'standalone');
+    expect(block.roots[0]!.children[0]!.lines).toEqual(['가', '㊗️', '나']);
+  });
+
+  it('이음 문자 뒤의 공백이 앞 글자를 지우지 않는다', () => {
+    const { block } = lay(['md 가\u200d 나'], 100, 'standalone');
+    expect(block.roots[0]!.lines).toEqual(['가\u200d 나']);
+  });
+
+  it('이모지 하나보다 좁으면 이음 문자의 앞부분도 그리지 않는다', () => {
+    const { block } = lay(['cols {gap: 0}', '  md 👩‍💻 @18', '  box 끝'], 100, 'standalone');
+    expect(block.roots[0]!.children[0]!.lines).toEqual(['']);
+  });
 });

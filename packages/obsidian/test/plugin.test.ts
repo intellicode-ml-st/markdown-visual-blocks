@@ -76,6 +76,7 @@ async function idle(): Promise<void> {
   }
 }
 afterEach(() => {
+  plugin.unload();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -104,6 +105,19 @@ describe('GitHub용 변환 명령', () => {
     expect(text(DOC)).toBe(TEXT);
     expect(Notice.shown).toEqual([
       'MDV: 노트/내 문서_converted.md와 이미지 2개 저장 완료. 이후에는 문서가 바뀔 때마다 다시 만든다.',
+    ]);
+  });
+
+  it('문서 이름이 NFD 여도 저장한 이미지의 이름과 링크가 똑같이 NFC 다 (#65)', async () => {
+    const [folder, name] = ['노트'.normalize('NFD'), '풀린이름'.normalize('NFD')];
+    app.open(`${folder}/${name}.md`, TEXT);
+    run('convert-document-markdown');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
+    const link = encodeURIComponent('풀린이름-mdv-1.svg');
+    expect(text(`${folder}/${name}_converted.md`)).toContain(`![그림 1](${link})`);
+    expect([...app.files.keys()].filter((path) => path.includes('-mdv-1.'))).toEqual([
+      `${folder}/풀린이름-mdv-1.svg`,
+      `${folder}/풀린이름-mdv-1.png`,
     ]);
   });
 
@@ -159,6 +173,22 @@ describe('문서가 바뀔 때 다시 만들기', () => {
     await idle();
     expect(text('노트/내 문서_converted.md')).toContain('바뀐 끝 줄');
     expect(Notice.shown).toHaveLength(1);
+  });
+
+  it('저장 전 화면 갱신은 HTML 변환 타이머를 앞당기지 않는다', async () => {
+    const target = '노트/내 문서_converted.html';
+    app.files.set(target, '이전');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    app.edit(DOC, TEXT);
+    app.modify(DOC, TEXT + '\n\n새 본문');
+    vi.advanceTimersByTime(1499);
+    expect(conversions.html).toBe(0);
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
+    await idle();
+    expect(conversions.html).toBe(1);
+    expect(text(target)).toContain('새 본문');
+    expect(Notice.shown).toHaveLength(0);
   });
 
   it('잠잠해지기 전에 또 바뀌면 한 번만 다시 만든다', async () => {
@@ -240,13 +270,13 @@ describe('블록 처리기', () => {
 
   it('블록 자리에 그 블록과 문서의 설정 블록을 함께 놓는다. 원문은 코드 블록으로 먼저 보인다', async () => {
     const el = await draw('box 나 -> box 다\n', 11);
-    expect(ids(el)).toEqual(['b11', 'b6']);
-    const own = el.querySelector<HTMLElement>('.mdv-block')!;
+    expect(ids(el)).toEqual(['b6', 'b11']);
+    const own = el.querySelector<HTMLElement>('.mdv-block[data-own]')!;
     // 블록 내용의 첫 줄 (1부터)
     expect(own.dataset.mdvLine).toBe('13');
     expect(own.querySelector('.mdv-source pre code')!.textContent).toBe('box 나 -> box 다\n');
     // 함께 놓은 설정 블록은 보이지 않는다
-    expect(el.querySelectorAll<HTMLElement>('.mdv-block')[1]!.style.visibility).toBe('hidden');
+    expect(el.querySelectorAll<HTMLElement>('.mdv-block')[0]!.style.visibility).toBe('hidden');
   });
 
   it('원문에서 짝을 찾지 못한 블록은 줄 번호 id 와 겹치지 않는 id 를 받는다', async () => {
@@ -257,7 +287,6 @@ describe('블록 처리기', () => {
 });
 
 describe('아직 검사하지 않은 흐름', () => {
-  it.todo('블록 자리가 화면에 놓여 폭이 생기면 그리고, 닫을 때 크기 감시를 멈춘다 (ResizeObserver)');
   it.todo('문서의 이미지를 자료로 바꿔 변환본에 넣는다 (inlineImages)');
 });
 
@@ -283,5 +312,26 @@ describe('Obsidian 문법 안내', () => {
     expect(
       suggest.onTrigger({ line: 0, ch: 2 }, { getLine: () => 'bo', getValue: () => 'bo' } as never),
     ).toBeNull();
+  });
+
+  it.each(['.완룔2', '.완료22'])('한글 스타일 %s에서 후보를 선택해야만 단어 전체가 바뀐다', (word) => {
+    const { suggest } = plugin as unknown as { suggest: import('../src/completion').MdvSuggest };
+    const editor = {
+      getLine: () => 'box ' + word + ' 설계',
+      getValue: () => [F + 'mdv', 'style 완료2 {fill:red}', editor.getLine(), F].join('\n'),
+      replaceRange: vi.fn(),
+      setCursor: vi.fn(),
+    };
+    const range = suggest.onTrigger({ line: 2, ch: 8 }, editor as never);
+    expect(range?.query).toBe(word.slice(0, 4));
+    expect(editor.replaceRange).not.toHaveBeenCalled();
+    suggest.context = { ...range!, editor: editor as never, file: app.workspace.getActiveFile() as never };
+    suggest.selectSuggestion(suggest.getSuggestions()[0]!);
+    expect(editor.replaceRange).toHaveBeenCalledWith(
+      '.완료2',
+      { line: 2, ch: 4 },
+      { line: 2, ch: 4 + word.length },
+    );
+    expect(editor.setCursor).toHaveBeenCalledWith({ line: 2, ch: 8 });
   });
 });

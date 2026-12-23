@@ -6,6 +6,11 @@ import type { Measurer, TextStyle } from './measurer';
 
 export const ELLIPSIS = '…';
 
+/** 여백을 더했다가 뺄 때 생기는 소수 오차는 글자가 넘친 것으로 보지 않는다. */
+export function fitsText(width: number, limit: number): boolean {
+  return width <= limit + 1e-9;
+}
+
 /** 줄의 첫머리에 오면 안 되는 글자. 앞 글자에 붙인다 */
 const CLOSERS = new Set(Array.from(',.!?:;)]}%…、。，．！？：；）］｝」』〉》'));
 /** 줄의 끝에 오면 안 되는 글자. 뒤 글자에 붙인다 */
@@ -23,6 +28,29 @@ export function isWide(ch: string): boolean {
   );
 }
 
+// 실행 환경의 문자소 표에 따라 SVG가 달라지지 않도록, 함께 그릴 이모지 조합을 명시한다.
+const REGIONAL_INDICATOR = /^[\u{1f1e6}-\u{1f1ff}]$/u;
+// 이음 문자, 키캡, 모양 선택, 피부색, 국기의 태그 문자
+const EMOJI_PART = /\u200d|\u20e3|[\ufe0e\ufe0f]|[\u{1f3fb}-\u{1f3ff}]|[\u{e0020}-\u{e007f}]/u;
+
+export function textCharacters(text: string): string[] {
+  const chars: string[] = [];
+  for (const ch of text) {
+    const last = chars.at(-1);
+    if (
+      last &&
+      !/^\s/u.test(last) &&
+      !/\s/u.test(ch) &&
+      (EMOJI_PART.test(ch) ||
+        last.endsWith('\u200d') ||
+        (REGIONAL_INDICATOR.test(ch) && REGIONAL_INDICATOR.test(last)))
+    )
+      chars[chars.length - 1] += ch;
+    else chars.push(ch);
+  }
+  return chars;
+}
+
 interface Unit {
   text: string;
   /** 앞에 띄어쓰기가 있었는가 */
@@ -34,19 +62,20 @@ function units(paragraph: string): Unit[] {
   const out: Unit[] = [];
   let spaced = false;
   let glueNext = false;
-  for (const ch of Array.from(paragraph)) {
+  let lastChar = '';
+  for (const ch of textCharacters(paragraph)) {
     if (/\s/.test(ch)) {
       spaced = true;
       glueNext = false;
       continue;
     }
     const last = out[out.length - 1];
-    const lastChar = last ? Array.from(last.text).pop()! : '';
     const joinWord = last !== undefined && !spaced && !isWide(ch) && !isWide(lastChar) && !OPENERS.has(ch);
     if (last && !spaced && (glueNext || CLOSERS.has(ch) || joinWord)) last.text += ch;
     else out.push({ text: ch, spaced });
     spaced = false;
     glueNext = OPENERS.has(ch);
+    lastChar = ch;
   }
   return out;
 }
@@ -74,7 +103,7 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle, measu
     for (const unit of units(paragraph)) {
       const candidate = current === '' ? unit.text : current + (unit.spaced ? ' ' : '') + unit.text;
       const candidateWidth = widthOf(candidate);
-      if (current === '' || candidateWidth <= maxWidth) {
+      if (current === '' || fitsText(candidateWidth, maxWidth)) {
         current = candidate;
         currentWidth = candidateWidth;
       } else {
@@ -90,10 +119,10 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle, measu
 
 /** 폭에 들어갈 때까지 뒤를 잘라 내고 말줄임표를 붙인다 */
 export function ellipsize(line: string, maxWidth: number, style: TextStyle, measurer: Measurer): string {
-  const chars = Array.from(line);
+  const chars = textCharacters(line);
   while (chars.length > 0) {
     const candidate = chars.join('').trimEnd() + ELLIPSIS;
-    if (measurer.measureText(candidate, style).width <= maxWidth) return candidate;
+    if (fitsText(measurer.measureText(candidate, style).width, maxWidth)) return candidate;
     chars.pop();
   }
   return ELLIPSIS;

@@ -14,7 +14,7 @@ import {
   type ImageTable,
   type SourceBlock,
 } from '@mdv/engine';
-import { convertedPath, findBlocks, linkBlockImages, readImageInfo } from '@mdv/markdown';
+import { blockImageName, convertedPath, findBlocks, linkBlockImages, readImageInfo } from '@mdv/markdown';
 import { convertedPage, createLatestRunner } from '@mdv/web';
 import { openResultPanel } from './panel';
 
@@ -152,7 +152,7 @@ export async function saveBlockImage(context: vscode.ExtensionContext): Promise<
     void vscode.window.showWarningMessage('MDV: 커서가 mdv 블록 안에 있어야 함.');
     return;
   }
-  const base = `${uri.path.replace(/\.[^./]+$/, '')}-mdv-${index + 1}`;
+  const base = blockImageName(uri.path, index + 1);
   const name = base.split('/').pop() ?? 'mdv';
   // 결과 창에서 실제 측정값으로 그린다. 칸 안의 Markdown 이 서식대로 들어간다 (ADR-011)
   try {

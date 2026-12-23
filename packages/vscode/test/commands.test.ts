@@ -114,6 +114,18 @@ describe('GitHub용 변환 명령', () => {
     ]);
   });
 
+  it('문서 이름이 NFD 여도 저장한 이미지의 이름과 링크가 똑같이 NFC 다 (#65)', async () => {
+    const name = '풀린이름'.normalize('NFD');
+    host.open(host.document(`/work/${name}.md`, TEXT));
+    await run('mdv.convertDocumentToMarkdown');
+    const link = encodeURIComponent('풀린이름-mdv-1.svg');
+    expect(host.text(`/work/${name}_converted.md`)).toContain(`![그림 1](${link})`);
+    expect([...host.files.keys()].filter((path) => path.includes('-mdv-1.'))).toEqual([
+      '/work/풀린이름-mdv-1.svg',
+      '/work/풀린이름-mdv-1.png',
+    ]);
+  });
+
   it('결과 창에는 문서를 그린 HTML 을 보내고, 일이 끝나면 창을 닫는다', async () => {
     await run('mdv.convertDocumentToMarkdown');
     expect(host.panels).toHaveLength(1);
@@ -268,9 +280,21 @@ describe('편집기의 오류 표시', () => {
   });
 });
 
+describe('블록 이미지 저장 명령', () => {
+  it('커서가 있는 블록 하나를 GitHub용 변환과 같은 이름으로 저장한다 (#65)', async () => {
+    const name = '풀린이름'.normalize('NFD');
+    host.open(host.document(`/work/${name}.md`, TEXT), { line: TEXT.split('\n').length - 2, character: 0 });
+    await run('mdv.saveBlockImage');
+    expect([...host.files.keys()].filter((path) => path.includes('-mdv-'))).toEqual([
+      '/work/풀린이름-mdv-3.svg',
+      '/work/풀린이름-mdv-3.png',
+    ]);
+    expect(host.text('/work/풀린이름-mdv-3.svg')).toMatch(/^<svg/);
+  });
+});
+
 describe('아직 검사하지 않은 흐름', () => {
   it.todo('단독 파일 빌드: .mdv 파일을 결과 창에 보이고 SVG 와 PNG 를 쓴다 (buildFile)');
-  it.todo('블록 이미지 저장: 커서가 있는 블록 하나를 결과 창에서 그려 저장한다 (saveBlockImage)');
   it.todo('미리보기 스크립트: 미리보기가 바뀔 때 블록을 다시 그린다 (preview-entry)');
 });
 
@@ -290,4 +314,16 @@ describe('VS Code 문법 안내', () => {
     const file = host.document('a.mdv', 'box {font-s}', 'mdv');
     expect(complete(file, { line: 0, character: 11 })).toMatchObject([{ insertText: 'font-size: ' }]);
   });
+});
+
+it('VS Code가 뒤바뀐 철자도 걸러 내지 않도록 원래 토큰으로 검색하고 전체 이름만 바꾼다', () => {
+  const doc = host.document('a.mdv', 'style done {fill:red}\nbox .dnoe 설계', 'mdv');
+  expect(host.completions!.provideCompletionItems(doc, { line: 1, character: 9 })).toMatchObject([
+    {
+      filterText: '.dnoe',
+      label: '.done',
+      insertText: '.done',
+      range: { line: 1, start: 4, endLine: 1, end: 9 },
+    },
+  ]);
 });

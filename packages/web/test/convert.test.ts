@@ -2,7 +2,7 @@
 import { findSlots, render } from '@mdv/engine';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { composeSvg } from '../src/capture';
-import { captureDocument, convertDocument } from '../src/convert';
+import { captureDocument, convertDocument, withStagedDocument } from '../src/convert';
 import { configure, mountAll, resultOf } from '../src/mount';
 
 const esc = (text: string): string =>
@@ -29,6 +29,19 @@ beforeEach(() => {
 
 describe('문서 변환은 화면 실행부의 전체 설정을 바꾸지 않는다', () => {
   const page = `<h1>제목</h1>${blockHtml('b2', 3, 'box 가')}<p>글</p>`;
+
+  it('저장할 블록을 읽다가 실패해도 임시 영역과 배치 결과를 정리한다', async () => {
+    let wrapper!: HTMLElement;
+    await expect(
+      withStagedDocument(document, page, true, (work) => {
+        wrapper = work.querySelector<HTMLElement>('.mdv-block')!;
+        expect(resultOf(wrapper)).toBeDefined();
+        throw new Error('저장 중단');
+      }),
+    ).rejects.toThrow('저장 중단');
+    expect(wrapper.isConnected).toBe(false);
+    expect(resultOf(wrapper)).toBeUndefined();
+  });
 
   it('변환하는 동안 다시 그려진 미리보기는 호스트의 색으로 그려진다', async () => {
     document.body.innerHTML = blockHtml('b2', 3, 'box 가');
@@ -106,7 +119,7 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
     const page =
       `<h1>제목</h1>` +
       blockHtml('b2', 3, 'define 카드\nhide: yes\nbox $이름') +
-      blockHtml('b8', 9, 'use 카드\n이름: 김') +
+      blockHtml('b8', 9, 'use 카드\n$이름 = 김') +
       `<p>글</p>` +
       blockHtml('b13', 14, 'config\nfill: lightyellow') +
       blockHtml('b17', 18, 'box 가\n없는종류 나');
@@ -122,4 +135,46 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
     // 재는 자리는 치운다
     expect(document.body.querySelectorAll('.mdv-block')).toHaveLength(0);
   });
+});
+
+it('가이드를 켠 상태에서도 저장용 SVG와 변환본에 가이드가 들어가지 않는다', async () => {
+  const page = blockHtml('b', 1, 'cols\n  text 시작 @auto\n  md 내용');
+  document.body.innerHTML = page;
+  mountAll(document);
+  const preview = document.querySelector<HTMLElement>('.mdv-block')!;
+  const { block, slots } = resultOf(preview)!;
+  const before = composeSvg(block, slots);
+  const guides = preview.querySelector('.mdv-guides')!.shadowRoot!;
+  guides.querySelector('button')!.click();
+  expect(guides.querySelector('svg')).toBeTruthy();
+  expect(composeSvg(block, slots)).toBe(before);
+  const { html } = await convertDocument(document, page);
+  expect(html).not.toContain('mdv-guides');
+  expect(html).not.toContain('가이드');
+  expect(html).toContain('시작');
+});
+
+it('같은 문서를 거듭 저장하거나 미리보기를 함께 열어도 칸 제목과 링크가 같은 HTML과 SVG를 만든다', async () => {
+  const page = blockHtml('b2', 3, 'md 제목').replace(
+    '<p>제목</p>',
+    '<h2 id="t">제목</h2><a href="#t">이동</a>',
+  );
+  const first = await convertDocument(document, page);
+  const svg = (await captureDocument(document, page)).figures[0]!.svg!;
+  expect(svg).toContain('mdv-heading-');
+  document.body.innerHTML = page;
+  mountAll(document);
+  const [second, third, saved] = await Promise.all([
+    convertDocument(document, page),
+    convertDocument(document, page),
+    captureDocument(document, page),
+  ]);
+  expect(saved.figures[0]!.svg).toBe(svg);
+  expect(second.html).toBe(first.html);
+  expect(third.html).toBe(first.html);
+  const id = first.html.match(/<h2 id="([^"]+)"/)![1]!;
+  const collision = await convertDocument(document, '<h1 id="' + id + '">본문</h1>' + page);
+  const next = collision.html.match(/<h2 id="([^"]+)"/)![1]!;
+  expect(next).not.toBe(id);
+  expect(collision.html).toContain('href="#' + next + '"');
 });

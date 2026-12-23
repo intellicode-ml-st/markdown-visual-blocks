@@ -44,7 +44,7 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
   });
 
   it('#이름과 함께 쓸 수 있다. 순서는 상관없다', () => {
-    const { parsed } = attrs('style s {fill: navy}\ncols\n  box #a .s 가\n  box .s #b 나\na -> b');
+    const { parsed } = attrs('style s {fill: navy}\ncols\n  box #a .s 가\n  box .s #b 나\n#a -> #b');
     const [a, b] = parsed.roots[0]!.children;
     expect([a!.name, a!.text, a!.attrs['fill']!.value]).toEqual(['a', '가', 'navy']);
     expect([b!.name, b!.text, b!.attrs['fill']!.value]).toEqual(['b', '나', 'navy']);
@@ -63,6 +63,36 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
     expect(parsed.roots[0]!.text).toBe('.env 파일');
     expect(parsed.warnings).toEqual([]);
     expect(attrs('cols {each: 없음}\n  box 가').codes).toEqual([['unknown-style', 1]]);
+  });
+
+  it('스타일 정의에 적은 each 는 그 줄에 경고하고 무시한다. each 는 묶음 줄에 직접 적는다', () => {
+    // PR #33 리뷰: 스타일에서 온 each 는 효과도 경고도 없이 사라졌다
+    for (const [source, line] of [
+      ['style accent {fill: red}\nstyle parent {each: accent}\ncols .parent\n  box A', 2],
+      ['style accent {fill: red}\nstyle parent\n  each: accent\ncols .parent\n  box A', 3],
+    ] as const) {
+      const { flat, codes, parsed } = attrs(source);
+      expect(codes, source).toEqual([['unknown-attr', line]]);
+      expect(parsed.warnings[0]!.message).toContain('묶음 줄에 직접');
+      expect(flat, source).toEqual([{}, {}]);
+    }
+    // 같은 스타일 안의 다른 속성은 그대로 쓴다
+    expect(
+      attrs('style accent {fill: red}\nstyle parent {each: accent, gap: 4}\ncols .parent\n  box A').flat,
+    ).toEqual([{ gap: '4' }, {}]);
+  });
+
+  it('덮어쓴 정의와 같은 정의 안에서 반복한 each 도 줄마다 경고한다', () => {
+    // PR #55 리뷰: 다 읽은 뒤에 남은 each 만 경고해서, 뒤의 정의나 줄이 덮은 앞 줄은 경고 없이 사라졌다
+    expect(attrs('style p {each: 강조}\nstyle p {fill: red}\nbox .p 가').codes).toEqual([
+      ['unknown-attr', 1],
+      ['duplicate-style', 2],
+    ]);
+    expect(attrs('style p\n  each: 가\n  each: 강조\nbox .p 가').codes).toEqual([
+      ['unknown-attr', 2],
+      ['unknown-attr', 3],
+    ]);
+    expect(attrs('style p {each: 가}\nstyle p\n  each: 나\nbox .p 가').flat).toEqual([{}]);
   });
 
   it('잘못 적은 정의와 중복은 그 줄에 경고한다', () => {
@@ -99,7 +129,7 @@ describe('스타일 정의 (확인 지점 3의 요청)', () => {
         source: 'define 표\nstyle head {fill: navy}\ncols {each: head}\n  text $가\n  text $나',
         startLine: 1,
       },
-      { id: 'u', source: 'use 표\n가: 하나\n나: 둘', startLine: 10 },
+      { id: 'u', source: 'use 표\n$가 = 하나\n$나 = 둘', startLine: 10 },
     ];
     const [, use] = render({ blocks, mode: 'embedded', colors: 'fixed' }).blocks;
     expect(use!.warnings).toEqual([]);

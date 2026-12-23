@@ -4,14 +4,13 @@
  * 문서 설정 블록(config)의 값은 다른 블록의 기본으로 깐다.
  */
 import { parseAmounts } from '../attrs';
+import { joinText } from '../display-text';
 import { dict, own } from '../dict';
 import type { KindRegistry } from '../kinds/registry';
-import type { AstNode, ParsedBlock, SourceValue } from '../model';
+import type { AstNode, Location, ParsedBlock, SourceValue, TextPart } from '../model';
 import { CONFIG_KEYS, MAX_DEPTH, type MessageCode } from '../tables';
 import { closest, referenceBudget, referenceHints } from '../suggest';
 import { makeWarning } from '../warn';
-
-const PLACEHOLDER = /^\$(\S+)$/;
 
 /** 조각을 쓰는 줄의 종류 이름. 해석 단계가 만들고 여기서 조각으로 바꾼다 */
 const USE_KIND = 'use';
@@ -28,27 +27,54 @@ function clone(node: AstNode): AstNode {
   return copy;
 }
 
-/** 오브젝트의 내용이 $이름 하나면 값으로 바꾼다. 값이 없으면 이름을 돌려준다 */
+// 인용 안에서 조사까지 이름으로 읽었을 때 가장 긴 기존 이름의 끝을 보여 준다.
+function variableHint(name: string, values: Record<string, SourceValue>): string | undefined {
+  if (name.length > 64) return;
+  for (let end = name.length - 1; end > 0; end--) {
+    const prefix = name.slice(0, end);
+    if (own(values, prefix)) return '${' + prefix + '}' + name.slice(end);
+  }
+}
+
+// 참조 하나를 한 단계만 채운다. 받은 문자열은 다시 식으로 읽지 않는다.
+function fillText(
+  parts: TextPart[],
+  values: Record<string, SourceValue>,
+  used: Set<string>,
+  missing?: (name: string, line?: number, hint?: string) => void,
+  body = false,
+): TextPart[] {
+  return parts.map((part) => {
+    if (typeof part === 'string') return part;
+    const entry = own(values, part.name);
+    if (!entry) {
+      // 조각에서 못 채운 자리는 바깥 값까지 확인한 뒤에만 알린다.
+      const hint = part.hint ?? (part.unbraced ? variableHint(part.name, values) : undefined);
+      if (!missing && hint) return { ...part, hint };
+      missing?.(part.name, part.line, hint);
+      return part;
+    }
+    used.add(part.name);
+    if (entry.reference) return { name: entry.reference, raw: entry.value, line: entry.line };
+    return body
+      ? entry.value
+      : entry.value
+          .split('\n')
+          .map((s) => s.trim())
+          .join('\n');
+  });
+}
+
 function substitute(
   node: AstNode,
   values: Record<string, SourceValue>,
-  registry: KindRegistry,
   used: Set<string>,
-): string | undefined {
-  const isBody = registry.get(node.kind)?.children === 'body';
-  const match = PLACEHOLDER.exec((isBody ? (node.body ?? '') : node.text).trim());
-  if (!match) return undefined;
-  const name = match[1]!;
-  const value = own(values, name);
-  if (!value) return name;
-  used.add(name);
-  if (isBody) node.body = value.value;
-  else
-    node.text = value.value
-      .split('\n')
-      .map((line) => line.trim())
-      .join('\n');
-  return undefined;
+  missing?: (name: string, line?: number, hint?: string) => void,
+): void {
+  if (!node.template) return;
+  node.template = fillText(node.template, values, used, missing, node.body !== undefined);
+  if (node.body !== undefined) node.body = joinText(node.template);
+  else node.text = joinText(node.template);
 }
 
 export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBlock[] {
@@ -136,11 +162,29 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
      * 조각을 쓰는 줄을 조각의 내용으로 바꾼다. parts 는 그 줄이 적힌 블록의 조각들이다.
      * 같은 블록의 조각을 먼저 찾고, 없으면 문서의 정의 블록을 조각으로 쓴다.
      */
-    const expand = (nodes: AstNode[], parts: Parts, trail: string[], depth: number): AstNode[] =>
+    const expand = (
+      nodes: AstNode[],
+      parts: Parts,
+      trail: string[],
+      depth: number,
+      owner = block.id,
+      uses: Location[] = [],
+    ): AstNode[] =>
       nodes.flatMap((node): AstNode[] => {
         const def = registry.get(node.kind);
         if (!isUse(node)) {
-          node.children = expand(node.children, parts, trail, depth + (def?.countsAsDepth ? 1 : 0));
+          if (uses.length) {
+            node.origin = { blockId: owner, line: node.line };
+            node.uses = uses;
+          }
+          node.children = expand(
+            node.children,
+            parts,
+            trail,
+            depth + (def?.countsAsDepth ? 1 : 0),
+            owner,
+            uses,
+          );
           return [node];
         }
         const name = node.text.trim();
@@ -162,19 +206,22 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
         const values = node.values ?? {};
         const fillPart = (inner: AstNode): void => {
           if (isUse(inner)) {
-            // 조각 안에서 다른 조각을 쓸 때 "이름: $이름" 으로 값을 넘길 수 있다
+            // 조각 안의 $이름 = $담당자는 현재 조각에 주어진 값만 한 번 넘긴다.
             for (const entry of Object.values(inner.values ?? {})) {
-              const pass = PLACEHOLDER.exec(entry.value.trim());
-              const given = pass ? values[pass[1]!] : undefined;
-              if (pass && given) {
-                used.add(pass[1]!);
+              if (!entry.reference) continue;
+              const given = own(values, entry.reference);
+              if (given) {
+                used.add(entry.reference);
                 entry.value = given.value;
+                entry.line = given.line;
+                entry.reference = given.reference;
               }
             }
           } else {
-            substitute(inner, values, registry, used);
+            substitute(inner, values, used);
           }
           // 조각 안쪽의 이름은 바깥에서 가리킬 수 없다. 여러 번 쓰여도 겹치지 않게 지운다
+          if (inner.name) inner.localName = inner.name;
           delete inner.name;
           inner.children.forEach(fillPart);
         };
@@ -187,13 +234,25 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
           outer ? outer.parts : parts,
           [outer ? `doc/${name}` : (trail[0] ?? ''), ...trail, key],
           depth,
+          outer?.id ?? owner,
+          [...uses, { blockId: owner, line: node.line }],
         );
         if (inner.length === 0) return [];
         const root: AstNode =
           inner.length === 1
             ? inner[0]!
-            : { kind: registry.defaultStack(), text: '', attrs: {}, children: inner, line: node.line };
+            : {
+                kind: registry.defaultStack(),
+                text: '',
+                attrs: {},
+                children: inner,
+                line: node.line,
+                origin: { blockId: outer?.id ?? owner, line: (local ?? outer!).line },
+                uses: [...uses, { blockId: owner, line: node.line }],
+              };
         root.attrs = { ...(node.inherited ?? {}), ...root.attrs, ...node.attrs };
+        root.definitions = [name, ...(root.definitions ?? [])];
+        if (node.localName) root.localName = node.localName;
         if (node.name !== undefined) root.name = node.name;
         if (node.size !== undefined) root.size = node.size;
         const deepest = (n: AstNode, at: number): number => {
@@ -289,19 +348,40 @@ export function resolve(blocks: ParsedBlock[], registry: KindRegistry): ParsedBl
     } else {
       roots = roots.map(clone);
     }
-    roots = expand(roots, definition ? definition.parts : block.parts, [`${(definition ?? block).id}`], 0);
+    roots = expand(
+      roots,
+      definition ? definition.parts : block.parts,
+      [(definition ?? block).id],
+      0,
+      (definition ?? block).id,
+      definition ? [{ blockId: block.id, line: block.line }] : [],
+    );
     spreadWidths(roots);
     renumber(roots);
 
     // $이름 자리에 값을 채운다
     const used = new Set<string>();
     const fill = (node: AstNode): void => {
-      const missing = substitute(node, block.values, registry, used);
-      // 값이 없으면 이름을 그대로 보이고 경고한다
-      if (missing !== undefined) warn('missing-value', definition ? block.line : node.line, missing);
+      substitute(node, block.values, used, (name, line, hint) =>
+        warn('missing-value', definition ? block.line : (line ?? node.line), name, 'recoverable', hint),
+      );
       node.children.forEach(fill);
     };
     roots.forEach(fill);
+    connections = connections.map((conn) => {
+      if (!conn.template) return conn;
+      const parts = fillText(conn.template, block.values, used, (name, _line, hint) =>
+        warn('missing-value', definition ? block.line : conn.line, name, 'recoverable', hint),
+      );
+      return { ...conn, label: joinText(parts) };
+    });
+    const title = attrs['title'];
+    if (title?.template) {
+      const parts = fillText(title.template, block.values, used, (name, _line, hint) =>
+        warn('missing-value', definition ? block.line : title.line, name, 'recoverable', hint),
+      );
+      attrs = { ...attrs, title: { ...title, value: joinText(parts) } };
+    }
     for (const [name, value] of Object.entries(block.values)) {
       if (!used.has(name)) warn('unused-value', value.line, name);
     }

@@ -27,21 +27,54 @@ export const normalizePath = (path: string): string =>
     .filter((p) => p !== '' && p !== '.')
     .join('/');
 
-export class MarkdownView {}
+export const Platform = { isMobile: false };
+
+export function setIcon(el: HTMLElement, name: string): void {
+  el.dataset.icon = name;
+}
+
+export class MarkdownView {
+  readonly containerEl = document.createElement('div');
+  constructor(
+    readonly file: TFile,
+    readonly editor: { getValue(): string },
+  ) {}
+  getMode() {
+    return 'source';
+  }
+}
 
 /** 그린 것의 수명. 플러그인은 닫을 때 할 일을 register 로 맡긴다 */
-export class MarkdownRenderChild {
-  readonly cleanups: (() => unknown)[] = [];
-  constructor(readonly containerEl: HTMLElement) {}
+class Component {
+  private children = new Set<Component>();
+  private cleanups: (() => unknown)[] = [];
+  addChild<T extends Component>(child: T): T {
+    this.children.add(child);
+    return child;
+  }
+  removeChild(child: Component): void {
+    if (this.children.delete(child)) child.unload();
+  }
   register(cleanup: () => unknown): void {
     this.cleanups.push(cleanup);
+  }
+  unload(): void {
+    for (const child of this.children) this.removeChild(child);
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
+  }
+}
+
+export class MarkdownRenderChild extends Component {
+  constructor(readonly containerEl: HTMLElement) {
+    super();
   }
 }
 
 /** 칸 안의 Markdown 을 Obsidian 이 그리는 자리. 가짜는 글자를 문단 하나로 넣는다 */
 export const MarkdownRenderer = {
-  render: async (_app: unknown, markdown: string, el: HTMLElement): Promise<void> => {
+  render: async (_app: unknown, markdown: string, el: HTMLElement, path: string): Promise<void> => {
     const p = el.ownerDocument.createElement('p');
+    p.dataset.sourcePath = path;
     p.textContent = markdown;
     el.appendChild(p);
   },
@@ -50,13 +83,14 @@ export const MarkdownRenderer = {
 interface Command {
   id: string;
   name: string;
+  callback?: () => void;
   checkCallback?: (checking: boolean) => boolean | void;
 }
 type CodeBlockProcessor = (source: string, el: HTMLElement, ctx: unknown) => unknown;
 
 export class EditorSuggest {}
 
-export class Plugin {
+export class Plugin extends Component {
   suggest?: EditorSuggest;
   registerEditorSuggest(suggest: EditorSuggest): void {
     this.suggest = suggest;
@@ -66,20 +100,33 @@ export class Plugin {
   constructor(
     readonly app: FakeApp,
     readonly manifest: unknown = {},
-  ) {}
+  ) {
+    super();
+  }
   onload(): void {}
+  addStatusBarItem(): HTMLElement {
+    const bar = document.createElement('div');
+    document.body.appendChild(bar);
+    this.register(() => bar.remove());
+    return bar;
+  }
   addCommand(command: Command): Command {
     this.commands.push(command);
     return command;
   }
-  registerEvent(): void {}
-  register(): void {}
+  registerEvent(off: () => void): void {
+    this.register(off);
+  }
   registerMarkdownCodeBlockProcessor(language: string, processor: CodeBlockProcessor): void {
     this.processors.set(language, processor);
   }
   /** 검사용: 명령 팔레트에서 실행하듯 부른다. 실행할 수 없는 상태면 false */
   runCommand(id: string): boolean {
     const command = this.commands.find((c) => c.id === id);
+    if (command?.callback) {
+      command.callback();
+      return true;
+    }
     if (!command?.checkCallback || command.checkCallback(true) === false) return false;
     command.checkCallback(false);
     return true;
@@ -91,12 +138,19 @@ export type FakeApp = ReturnType<typeof fakeApp>;
 /** 메모리 보관함과 작업 공간. modify 는 파일을 바꾸고 바뀜 알림을 보낸다 */
 export function fakeApp() {
   const files = new Map<string, string | ArrayBuffer>();
-  const modifyListeners: ((file: TFile) => unknown)[] = [];
+  type Listener = (file: TFile, oldPath?: string) => unknown;
+  const listeners = new Map<string, Set<Listener>>();
+  type EditorChange = (editor: { getValue(): string }, info: { file: TFile | null }) => unknown;
+  const editors = new Set<EditorChange>();
+  const buffers = new Map<string, MarkdownView>();
   let active: TFile | null = null;
   const missing = (path: string): Error => new Error(`파일 없음: ${path}`);
 
+  const storage = new Map<string, unknown>();
   const app = {
     files,
+    loadLocalStorage: (key: string) => storage.get(key),
+    saveLocalStorage: (key: string, value: unknown) => storage.set(key, value),
     vault: {
       adapter: {
         exists: async (path: string) => files.has(path),
@@ -123,14 +177,20 @@ export function fakeApp() {
         if (typeof value !== 'string') throw missing(file.path);
         return value;
       },
-      on: (name: string, listener: (file: TFile) => unknown) => {
-        if (name === 'modify') modifyListeners.push(listener);
-        return { name };
+      on: (name: string, listener: Listener) => {
+        if (!listeners.has(name)) listeners.set(name, new Set());
+        listeners.get(name)!.add(listener);
+        return () => listeners.get(name)!.delete(listener);
       },
     },
     workspace: {
+      on: (_name: 'editor-change', listener: EditorChange) => {
+        editors.add(listener);
+        return () => editors.delete(listener);
+      },
       getActiveFile: () => active,
       getActiveViewOfType: () => null,
+      getLeavesOfType: () => [...buffers.values()].map((view) => ({ view })),
     },
     /** 검사용: 문서를 보관함에 두고 편집기에서 연다 */
     open(path: string, text: string): TFile {
@@ -142,7 +202,24 @@ export function fakeApp() {
     modify(path: string, text: string): void {
       files.set(path, text);
       const file = new TFile(path);
-      for (const listener of modifyListeners) listener(file);
+      for (const listener of listeners.get('modify') ?? []) listener(file);
+    },
+    edit(path: string | null, text: string): void {
+      const editor = { getValue: () => text };
+      const file = path ? new TFile(path) : null;
+      if (file) buffers.set(file.path, new MarkdownView(file, editor));
+      for (const listener of editors) listener(editor, { file });
+    },
+    closeEditor(path: string): void {
+      buffers.delete(path);
+    },
+    rename(from: string, to: string): void {
+      files.set(to, files.get(from)!);
+      files.delete(from);
+      const view = buffers.get(from);
+      if (view) buffers.set(to, new MarkdownView(new TFile(to), view.editor));
+      buffers.delete(from);
+      for (const listener of listeners.get('rename') ?? []) listener(new TFile(to), from);
     },
   };
   return app;

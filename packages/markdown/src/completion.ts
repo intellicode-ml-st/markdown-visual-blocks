@@ -15,7 +15,8 @@ export function completeAt(
   column: number,
   single = false,
 ): Completion | undefined {
-  const block = single ? undefined : findBlocks(text).find((b) => b.open < line && line <= b.close);
+  const blocks = single ? [] : findBlocks(text);
+  const block = blocks.find((b) => b.open < line && line <= b.close);
   if (!single && !block) return;
   const raw = text.split(/\r?\n/)[line];
   if (raw === undefined || column > raw.length) return;
@@ -24,12 +25,17 @@ export function completeAt(
   const current = lines[index];
   if (current === undefined || (block && line === block.close && /[`~]{3,}\s*$/.test(raw))) return;
   const after = raw.slice(column);
-  const offset = current.length - (block ? after.replace(/\t/g, '    ') : after).length;
-  if (offset < 0) return;
-  const prefix = current.slice(0, offset);
+  // 커서가 아직 인용·목록의 앞머리 안에 있으면 (탭 일부만 본문에 남는 경우도) 완성하지 않는다.
+  if (block && !current.endsWith(after)) return;
+  const prefix = current.slice(0, current.length - after.length);
   const tail = /^[a-z-]*/i.exec(after)![0].length;
-  const items = completeSyntax(lines, index, prefix, after.slice(tail), single);
+  const items = completeSyntax(lines, index, prefix, after.slice(tail), single, blocks);
   if (!items.length) return;
+  const word = items[0]?.replace;
+  if (word) {
+    const start = column - (prefix.length - prefix.lastIndexOf('.'));
+    return { start, end: start + word.length, query: raw.slice(start, column), items };
+  }
   let start = prefix.length;
   while (start > 0 && /[a-z-]/i.test(prefix[start - 1]!)) start--;
   if (prefix[start - 1] === '/') start--;
