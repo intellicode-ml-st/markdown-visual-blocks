@@ -18,7 +18,8 @@ export function renderGuide(source: string): { body: string; headings: Heading[]
   const tokens = md.parse(source, {});
   tokens.forEach((token, i) => {
     if (token.type !== 'heading_open') return;
-    const text = tokens[i + 1]?.content ?? '';
+    // 목차에 쓰는 글자다. 원문(content)에는 백틱 같은 기호가 남으므로 조각의 글자만 잇는다
+    const text = (tokens[i + 1]?.children ?? []).map((child) => child.content).join('');
     const id = `h-${headings.length + 1}`;
     token.attrSet('id', id);
     headings.push({ level: Number(token.tag.slice(1)), text, id });
