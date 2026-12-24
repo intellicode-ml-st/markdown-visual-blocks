@@ -21,23 +21,29 @@ export interface CheckResult {
 /** 문서에서 고칠 수 없는 알림. 단독 파일은 md 서식을 그리지 못한다. 보이기만 하고 실패로 세지 않는다 */
 const NOTES = new Set(['MDV5004']);
 
-/** 파일이 있는지 볼 이미지. 주소(https:, data:, //)와, 기준 폴더를 알 수 없는 / 로 시작하는 경로는 뺀다 */
-export function localImages(text: string, single = false): string[] {
-  return imagePaths(text, single).filter((path) => !/^(\/|[a-z][a-z\d+.-]*:)/i.test(path));
+/**
+ * 파일이 있는지 볼 이미지. 주소(https:, data:, //)와, 기준 폴더를 알 수 없는 / 로 시작하는 경로는 뺀다.
+ * $이름 은 정의 블록의 아직 채우지 않은 자리다. 채운 경로는 부르는 블록에서 따로 나온다
+ */
+export function localImages(text: string): string[] {
+  return imagePaths(text).filter((path) => !/^([/$]|[a-z][a-z\d+.-]*:)/i.test(path));
 }
 
-/** exists: 문서에서 본 상대 경로에 파일이 있는가 */
-export function checkText(
-  text: string,
-  single = false,
-  exists: (path: string) => boolean = () => true,
-): CheckResult {
+/**
+ * 문서의 이미지 표. 없는 것만 담는다. exists: 문서에서 본 상대 경로에 파일이 있는가.
+ * 단독 파일에는 쓰지 않는다. 단독 파일은 있는 이미지까지 담은 변환용 표를 쓴다
+ */
+export function missingImages(text: string, exists: (path: string) => boolean): ImageTable {
+  return Object.fromEntries(
+    localImages(text)
+      .filter((path) => !exists(path))
+      .map((path) => [path, null]),
+  );
+}
+
+export function checkText(text: string, single = false, images?: ImageTable): CheckResult {
   const blocks = single ? 1 : findBlocks(text).length;
   if (blocks === 0) return { lines: ['전용 블록이 없음.'], blocks, failed: false };
-
-  // 있는 이미지는 넣지 않는다. 크기를 모르는 채로 넣으면 배치가 달라진다
-  const images: ImageTable = {};
-  for (const path of localImages(text, single)) if (!exists(path)) images[path] = null;
 
   const count = { 오류: 0, 경고: 0, 참고: 0 };
   const lines = diagnose(text, single, images).map((found) => {

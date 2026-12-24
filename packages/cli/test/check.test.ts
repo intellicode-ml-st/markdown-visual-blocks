@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkText, localImages } from '../src/check';
+import { checkText, localImages, missingImages } from '../src/check';
 
 const F = '```';
 const doc = (...body: string[]) => [`${F}mdv`, ...body, F, ''].join('\n');
@@ -45,12 +46,48 @@ describe('mdv check 의 판정', () => {
 
   it('없는 로컬 이미지를 알린다', () => {
     const text = doc('cols', '  image ./없음.png', '  image ./있음.png');
-    const { lines, failed } = checkText(text, false, (path) => path === './있음.png');
+    const { lines, failed } = checkText(
+      text,
+      false,
+      missingImages(text, (path) => path === './있음.png'),
+    );
     expect(failed).toBe(true);
     expect(lines.filter((line) => line.includes('MDV5005'))).toEqual([
       expect.stringMatching(/\(줄 3\).*\.\/없음\.png/),
     ]);
   });
+
+  it('정의 블록의 아직 채우지 않은 $이름은 이미지 경로로 보지 않는다', () => {
+    const text = doc('define 카드', 'rows', '  image $그림') + doc('use 카드', '$그림 = ./a.png');
+    expect(localImages(text)).toEqual(['./a.png']);
+    expect(
+      checkText(
+        text,
+        false,
+        missingImages(text, (path) => path === './a.png'),
+      ).failed,
+    ).toBe(false);
+  });
+});
+
+it('md 와 표 칸 안의 이미지는 보지 않는다. 안내에도 그렇게 적혀 있다', () => {
+  const text = doc('rows', '  md', '    ![x](./없음.png)', '  table', '    | ![x](./없음.png) | 나 |');
+  expect(
+    checkText(
+      text,
+      false,
+      missingImages(text, () => false),
+    ).failed,
+  ).toBe(false);
+  const guide = readFileSync(new URL('../../../docs/guide/agents.md', import.meta.url), 'utf8');
+  expect(guide.split('## 검사가 잡지 못하는 것')[1]).toContain('`md`와 표 칸 안의 없는 이미지');
+});
+
+it('안내의 링크는 꾸러미만 설치한 곳에서도 열리는 주소다', () => {
+  const guide = readFileSync(new URL('../../../docs/guide/agents.md', import.meta.url), 'utf8');
+  const links = [...guide.matchAll(/(?<!!)\[[^\]]+\]\(([^)]+)\)/g)].map((m) => m[1]!);
+  expect(links.length).toBeGreaterThan(0);
+  for (const link of links) expect(link).toMatch(/^https:\/\//);
 });
 
 it('파일이 있는지 볼 이미지는 문서 기준의 경로뿐이다', () => {

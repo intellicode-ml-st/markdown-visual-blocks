@@ -10,6 +10,11 @@ const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const F = '```';
 const GOOD = `${F}mdv\nrows\n  box 가\n${F}\n`;
 const BAD = `${F}mdv\nrows:\n  box 가\n${F}\n`;
+// 1x1 PNG
+const DOT = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 let root: string;
 let docs: string;
 
@@ -34,6 +39,12 @@ beforeAll(() => {
     join(docs, 'images.md'),
     `${F}mdv\ncols\n  image ./그림%20하나.png\n  image 그림 하나.png\n${F}\n`,
   );
+  writeFileSync(join(docs, 'dot.png'), DOT);
+  mkdirSync(join(docs, '폴더.png'));
+  writeFileSync(join(docs, 'one.mdv'), 'cols\n  image ./dot.png\n  box 설명\n');
+  writeFileSync(join(docs, 'one-bad.mdv'), 'cols\n  image ./none.png\n  image ./그림%20하나.png\n');
+  writeFileSync(join(docs, 'suffix.md'), `${F}mdv\ncols\n  image ./dot.png?v=1\n  image ./dot.png#x\n${F}\n`);
+  writeFileSync(join(docs, 'not-file.md'), `${F}mdv\ncols\n  image ./폴더.png\n  image\n${F}\n`);
 }, 60_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -70,6 +81,28 @@ describe('mdv check', () => {
 
   it('있는 이미지는 주소처럼 적었거나 빈칸이 있어도 알리지 않는다', () => {
     expect(mdv('check', 'images.md')).toMatchObject({ code: 0 });
+  });
+
+  it('경로 뒤에 ?나 #이 붙어도 있는 파일이면 알리지 않는다', () => {
+    expect(mdv('check', 'suffix.md')).toMatchObject({ code: 0 });
+  });
+
+  it('폴더와 비운 경로는 이미지가 없는 것으로 알린다', () => {
+    const run = mdv('check', 'not-file.md');
+    expect(run.code).toBe(1);
+    expect(run.out.match(/MDV5005 \(줄 [34]\)/g)).toEqual(['MDV5005 (줄 3)', 'MDV5005 (줄 4)']);
+  });
+
+  it('단독 파일의 이미지는 convert --image 와 같게 판정한다', () => {
+    expect(mdv('check', 'one.mdv')).toMatchObject({
+      code: 0,
+      out: 'one.mdv: 전용 블록 1개, 오류 0건, 경고 0건\n',
+    });
+    const refs = (text: string) => text.match(/MDV\d+ \(줄 \d+\)/g);
+    const bad = mdv('check', 'one-bad.mdv');
+    expect(bad.code).toBe(1);
+    expect(refs(bad.out)).toEqual(['MDV5005 (줄 2)', 'MDV5005 (줄 3)']);
+    expect(refs(mdv('convert', 'one-bad.mdv', '--image').err)).toEqual(refs(bad.out));
   });
 
   it('파일을 만들지 않는다', () => {

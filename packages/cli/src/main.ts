@@ -7,12 +7,12 @@
  * --md --image 는 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다.
  */
 import MarkdownIt from 'markdown-it';
-import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
 import { blockImageName, convertedPath, readImageInfo } from '@mdv/markdown';
-import { checkText } from './check';
+import { checkText, missingImages } from './check';
 import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
@@ -136,11 +136,18 @@ async function imageFile(file: string, numbers: number[], line: number | undefin
   }
 }
 
-/** 문서에서 본 경로의 파일이 있는가. 주소처럼 적은 경로(빈칸을 %20 으로)도 본다 */
+/** 문서에서 본 경로의 파일이 있는가. 주소처럼 적은 것(빈칸을 %20 으로, 뒤에 붙은 ?와 #)도 본다 */
 function imageExists(folder: string, path: string): boolean {
-  if (existsSync(resolve(folder, path))) return true;
+  const isFile = (candidate: string): boolean => {
+    try {
+      return statSync(resolve(folder, candidate)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  if (isFile(path)) return true;
   try {
-    return existsSync(resolve(folder, decodeURIComponent(path)));
+    return isFile(decodeURIComponent(path.replace(/[?#].*$/, '')));
   } catch {
     return false;
   }
@@ -158,7 +165,12 @@ function check(files: string[]): number {
       console.error(`${file}: 읽지 못함. ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    const result = checkText(text, file.endsWith('.mdv'), (path) => imageExists(dirname(file), path));
+    const folder = dirname(file);
+    const single = file.endsWith('.mdv');
+    const images = single
+      ? loadImages(text, folder, true)
+      : missingImages(text, (path) => imageExists(folder, path));
+    const result = checkText(text, single, images);
     for (const line of result.lines) console.log(`${file}: ${line}`);
     if (result.failed) code = Math.max(code, 1);
   }

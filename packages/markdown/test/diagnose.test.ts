@@ -48,6 +48,20 @@ describe('편집기에 보일 진단', () => {
     expect(single.map((d) => d.line)).toEqual([3]);
   });
 
+  it('다른 블록의 정의에 채운 이미지가 없으면, 값을 적은 블록의 줄에 그 파일의 이름으로 알린다', () => {
+    const block = (...body: string[]) => [`${F}mdv`, ...body, F, ''].join('\n');
+    const define = block('define 카드', 'rows', '  image $그림', '  image ./고정.png');
+    const text = define + block('use 카드', '$그림 = ./없음.png') + block('use 카드', '$그림 = ./없음.png');
+    const lines = (images: Record<string, null>) =>
+      diagnose(text, false, images).map((d) => [d.line, d.ref, /"(.*?)"/.exec(d.message)?.[1]]);
+    expect(lines({ './없음.png': null })).toEqual([
+      [8, 'MDV5005', './없음.png'],
+      [12, 'MDV5005', './없음.png'],
+    ]);
+    // 정의에 바로 적은 경로는 고칠 곳이 정의 한 곳이다. 부르는 블록마다 되풀이하지 않는다
+    expect(lines({ './고정.png': null })).toEqual([[5, 'MDV5005', './고정.png']]);
+  });
+
   it('블록이 없으면 아무것도 없다', () => {
     expect(diagnose('# 글만 있는 문서')).toEqual([]);
   });
