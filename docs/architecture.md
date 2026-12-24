@@ -220,7 +220,7 @@ graph TB
     subgraph A["호스트 어댑터와 명령줄 도구"]
         V["VS Code 어댑터 · 문서 위치와 이미지 정보"]
         O["Obsidian 어댑터 · 화면별 작업 종료"]
-        C["mdv convert"]
+        C["mdv convert - check - guide"]
     end
     subgraph H["호스트 API"]
         VS["VS Code"]
@@ -284,7 +284,7 @@ graph TB
 
 - **VS Code 어댑터**는 미리보기의 코드 블록 처리기를 등록하고 문서 위치와 이미지 처리 정보를 제공한다. 편집기 진단, 자동 완성, 빌드, 그림 저장, 문서 변환과 결과 창을 담당한다. 호스트 API 호출은 이 어댑터 안에 둔다.
 - **Obsidian 어댑터**는 노트별로 편집과 저장을 감지하고 각 창에 필요한 갱신만 예약한다. 블록의 Markdown과 이미지는 Obsidian이 그린다. 문서 변환 명령과 저장 시 변환본 자동 갱신도 맡는다(ADR-025).
-- **명령줄 도구** (Phase 2에서 구현): `mdv convert`. 호스트 어댑터와 같은 층이다. 화면 없이 엔진 진입점을 추정 측정으로 부른다 (ADR-024).
+- **명령줄 도구** (Phase 2에서 구현): `mdv convert`, `mdv check`, `mdv guide`. 호스트 어댑터와 같은 층이다. 화면 없이 엔진 진입점을 추정 측정으로 부른다 (ADR-024). 검사는 문서 공통부의 진단을 쓰고, 이미지 파일이 있는지와 종료 코드만 맡는다 (ADR-031).
 
 문서 공통부 (Phase 2에서 VS Code 어댑터에서 옮김. 호스트와 화면을 모른다):
 
@@ -683,7 +683,7 @@ graph TB
             Ext <-->|변환·저장 메시지| Panel
         end
         Obs["Obsidian · 분할 화면과 별도 창별 배치"]
-        CLI["Node.js · mdv convert"]
+        CLI["Node.js · mdv convert, check, guide"]
         Source["Markdown 원문"]
         Output["HTML·Markdown 변환본과 이미지"]
     end
@@ -720,7 +720,7 @@ graph TB
 - **화면 쪽 묶음 (결과 창)**: 같은 소스에서 나온 묶음이 결과 창에도 실린다. 결과 표시, 블록 이미지 저장의 그리기, 문서 변환, PNG 변환을 맡는다 (AD-F006).
 - **Markdown 원문과 출력 파일**은 따로 둔다. 변환본을 만들거나 다시 생성할 때 원문은 바꾸지 않는다(AD-CON005, AD-CON008).
 - **Obsidian 어댑터 패키지와 플러그인 묶음** (Phase 2): 엔진, 화면 공통부, 문서 공통부를 그대로 가져다 쓰는 두 번째 호스트용 패키지. 묶음 하나가 Obsidian의 화면에서 돈다 (ADR-025).
-- **명령줄 도구 패키지와 묶음** (Phase 2): 화면 없이 Node에서 도는 `mdv convert`. PNG 변환기(`@resvg/resvg-js`)는 묶음에 넣지 않고 실행할 때 불러온다 (ADR-024).
+- **명령줄 도구 패키지와 묶음** (Phase 2): 화면 없이 Node에서 도는 `mdv convert`, `mdv check`, `mdv guide`. 안내의 원본은 `docs/guide/agents.md` 하나이고, 묶을 때 복사한다 (ADR-031). PNG 변환기(`@resvg/resvg-js`)는 묶음에 넣지 않고 실행할 때 불러온다 (ADR-024).
 - **일반 Markdown 뷰어**에서는 원문의 전용 블록을 코드로 읽을 수 있다. Markdown 변환본이 이미지 파일을 참조하면 작성자가 해당 파일도 상대 경로를 유지해 함께 전달한다.
 - **웹 브라우저**에서는 HTML 변환본과 SVG·PNG 파일을 연다. 두 열람 경로 모두 MDV를 설치할 필요가 없다(S13, AD-I001).
 
