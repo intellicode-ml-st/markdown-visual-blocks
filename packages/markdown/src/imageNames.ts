@@ -28,10 +28,13 @@ function decode(text: string): string {
 /**
  * image 줄의 경로를 호스트에 맡길 Markdown. 경로 해석과 보안 정책을 호스트가 적용한다.
  * 줄에 적은 경로는 Markdown 이 아니므로, 이름에 든 &amp; 가 & 로 풀리지 않게 한 번 더 바꿔 적는다.
- * 역슬래시로는 안 된다. Obsidian 은 역슬래시를 지운 뒤에 &amp; 를 푼다
+ * 역슬래시로는 안 된다. Obsidian 은 역슬래시를 지운 뒤에 &amp; 를 푼다.
+ * 웹 주소는 파일 이름이 아니라서 그대로 둔다. HTML 에서 복사한 주소의 &amp; 는 & 라는 뜻이다
  */
 export function imageMarkdown(source: string): string {
-  return `![](<${source.replace(/[<>\n]/g, '').replace(/&(?=#?[\da-z]+;)/gi, '&amp;')}>)`;
+  const path = source.replace(/[<>\n]/g, '');
+  const web = /^https?:\/\//i.test(path);
+  return `![](<${web ? path : path.replace(/&(?=#?[\da-z]+;)/gi, '&amp;')}>)`;
 }
 
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };

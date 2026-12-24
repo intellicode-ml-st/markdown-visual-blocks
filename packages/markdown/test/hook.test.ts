@@ -74,6 +74,14 @@ describe('미리보기 연결부 (ADR-014)', () => {
     expect(html('a&b.png')).toContain('<img src="./a&amp;b.png" alt="">');
   });
 
+  it('웹 주소에 적힌 &amp; 는 & 로 읽는다. HTML 에서 복사한 주소도 같은 그림을 부른다 (#74)', () => {
+    const html = (url: string) =>
+      extendMarkdownIt(new MarkdownIt()).render(`\`\`\`mdv\ncols\n  image ${url}\n\`\`\`\n`);
+    const src = '<img src="https://e.com/a.png?x=1&amp;y=2" alt="">';
+    expect(html('https://e.com/a.png?x=1&amp;y=2')).toContain(src);
+    expect(html('https://e.com/a.png?x=1&y=2')).toContain(src);
+  });
+
   it('원문에 든 따옴표와 꺾쇠가 속성을 깨지 않는다', () => {
     const html = extendMarkdownIt(new MarkdownIt()).render('```mdv\nbox "a" <b>\n```\n');
     expect(html).toContain('data-mdv-source="box &quot;a&quot; &lt;b&gt;&#10;"');

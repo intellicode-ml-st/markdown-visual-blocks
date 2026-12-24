@@ -64,6 +64,9 @@ describe('이미지 경로로 찾아볼 이름 (#74)', () => {
 it('image 줄의 경로를 Markdown 으로 바꿀 때 개체로 읽힐 & 만 바꿔 적는다. 역슬래시는 Obsidian 에서 듣지 않는다 (#74)', () => {
   expect(imageMarkdown('./a&amp;b.png')).toBe('![](<./a&amp;amp;b.png>)');
   expect(imageMarkdown('./a&b.png?x=1&y=2')).toBe('![](<./a&b.png?x=1&y=2>)');
+  // 웹 주소는 파일 이름이 아니다. HTML 에서 복사한 &amp; 는 & 로 풀려야 같은 주소가 된다
+  expect(imageMarkdown('https://e.com/a.png?x=1&amp;y=2')).toBe('![](<https://e.com/a.png?x=1&amp;y=2>)');
+  expect(imageMarkdown('HTTP://e.com/a.png?x=1&amp;y=2')).toBe('![](<HTTP://e.com/a.png?x=1&amp;y=2>)');
 });
 
 it('HTML 속성의 글자를 한 번만 되돌린다. 이름에 &lt; 가 그대로 든 파일도 제 이름이 된다', () => {
