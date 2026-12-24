@@ -79,7 +79,7 @@ describe('가이드의 예제', () => {
     expect(draw(plain)).toEqual(draw(blocks[1]!.source));
   });
 
-  for (const file of ['docs/guide/syntax.md', 'docs/guide/usage.md']) {
+  for (const file of ['docs/guide/syntax.md', 'docs/guide/usage.md', 'docs/guide/agents.md']) {
     it(`${file}: 모든 예제가 경고 없이 그려진다`, () => {
       const { blocks, intended } = blocksOf(file);
       expect(blocks.length).toBeGreaterThan(5);
@@ -270,4 +270,58 @@ it('그림 교체 안내의 한 줄을 그대로 쓰면 표에 이미지 자리�
   const b = render({ mode: 'embedded', blocks: [{ id: 'image', source, startLine: 1 }] }).blocks[0]!;
   expect(b.warnings).toEqual([]);
   expect(b.slots).toMatchObject([{ source: '../../examples/assets/fig-a.png' }]);
+});
+
+/**
+ * 에이전트용 안내(mdv guide)의 말이 실제 진단과 같은가. 진단이 바뀌면 안내도 고쳐야 한다.
+ * 여기서 0건인 것이 mdv check 의 0건이다
+ */
+describe('에이전트용 안내', () => {
+  const guide = readFileSync(new URL('../../../docs/guide/agents.md', import.meta.url), 'utf8');
+  const warningsOf = (source: string) =>
+    render({ mode: 'embedded', blocks: [{ id: 'a', source, startLine: 1 }] }).blocks[0]!.warnings;
+
+  const pair = 'cols\n  box #a 가\n  box #b 나\n';
+  const mistakes: [string, string, (line: string) => string][] = [
+    ['rows:', 'rows', (line) => `${line}\n  box 가`],
+    ['a -> b', '#a -> #b', (line) => pair + line],
+    ['#a --> #b', '#a -> #b', (line) => pair + line],
+    ['이름: 지민', '$이름 = 지민', (line) => `text $이름\n---\n${line}`],
+    ['box 가 {fill=red}', 'box 가 {fill: red}', (line) => line],
+    ['box 가 {fill: red; border: dashed}', 'box 가 {fill: red, border: dashed}', (line) => line],
+    ['box 가 @40px', 'box 가 @40', (line) => `cols\n  ${line}\n  box 나`],
+    ['rect 가', 'box 가', (line) => line],
+    ['text 안녕 $이름', 'text "안녕 $이름"', (line) => `${line}\n---\n$이름 = 지민`],
+  ];
+
+  it('흔한 실수 표에 있는 것은 모두 아래에서 대조한다', () => {
+    const table = guide.split('## 흔한 실수')[1]!.split('\n## ')[0]!;
+    const rows = [...table.matchAll(/^\| `([^`]+)` \| `([^`]+)` \|/gm)].map((m) => [m[1], m[2]]);
+    expect(rows).toEqual(mistakes.map(([bad, good]) => [bad, good]));
+  });
+
+  it.each(mistakes)('%s 는 진단이 나고 %s 는 나지 않는다', (bad, good, wrap) => {
+    expect(warningsOf(wrap(bad)).length).toBeGreaterThan(0);
+    expect(warningsOf(wrap(good))).toEqual([]);
+  });
+
+  it.each([
+    ['들여쓴 연결 줄', pair + '  #a -> #b'],
+    ['들여쓰기의 탭', 'cols\n\tbox 가'],
+  ])('%s 도 진단이 난다', (_, source) => expect(warningsOf(source).length).toBeGreaterThan(0));
+
+  // 진단이 새로 생겨 이 시험이 깨지면, 안내의 "검사가 잡지 못하는 것"에서 그 항목을 뺀다
+  it.each([
+    ['<br>', 'box 가<br>나'],
+    ['\\n', 'box 가\\n나'],
+    ['좁은 도형', 'cols\n  box 좁은 자리에 다 들어가지 않는 긴 글자 {width: 60, height: 30}'],
+    ['.스타일', 'box .강조 가'],
+    ['text #태그', 'text #태그'],
+    ['사이에 다른 도형', 'cols\n  box #a 가\n  box #b 나\n  box #c 다\n#a -> #c'],
+  ])('검사가 잡지 못한다고 적은 %s 는 정말 진단이 없다', (name, source) => {
+    expect(guide.split('## 검사가 잡지 못하는 것')[1]).toContain(name);
+    expect(warningsOf(source)).toEqual([]);
+  });
+
+  it('한 쪽을 넘지 않는다', () => expect(guide.split('\n').length).toBeLessThanOrEqual(180));
 });

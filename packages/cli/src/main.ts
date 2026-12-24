@@ -1,15 +1,18 @@
 /**
- * mdv 명령. 지금은 convert 하나다.
+ * mdv 명령.
+ *   mdv check <문서.md>...     파일을 만들지 않고 틀린 줄을 알린다
+ *   mdv guide                 에이전트에게 줄 한 쪽 안내를 출력한다
  *   mdv convert <문서.md>... [--md] [--image] [--watch]
  * 문서 옆에 이름_converted.html (또는 --md 일 때 이름_converted.md)을 만든다. 원문은 건드리지 않는다.
  * --md --image 는 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다.
  */
 import MarkdownIt from 'markdown-it';
-import { readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
 import { blockImageName, convertedPath, readImageInfo } from '@mdv/markdown';
+import { checkText } from './check';
 import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
 import { convertMarkdown, imagePaths, pickBlocks, renderImages, type Format } from './convert';
@@ -23,7 +26,14 @@ const USAGE = `사용법: mdv convert <파일>... [--md] [--image] [--block N[,N
                그 참조를 넣는다. Markdown 안의 SVG 를 지우는 곳(GitHub 등)에 올릴 때 쓴다
   --block N    --image 만 줄 때, N 번째 블록만. 쉼표로 여러 개: --block 2,4
   --line L     --image 만 줄 때, L 번째 줄이 든 블록만
-  --watch      파일이 바뀔 때마다 다시 만든다`;
+  --watch      파일이 바뀔 때마다 다시 만든다
+
+        mdv check <파일>...
+  파일을 만들지 않고, 전용 블록에서 틀린 줄을 알린다
+  종료 코드: 0 깨끗함, 1 고칠 것이 있음(경고 포함), 2 검사하지 못함
+
+        mdv guide
+  에이전트에게 줄 한 쪽 문법 안내를 출력한다`;
 
 /** PNG 의 배율. 화면에서 저장하는 것과 같다 */
 const PNG_SCALE = 2;
@@ -126,61 +136,104 @@ async function imageFile(file: string, numbers: number[], line: number | undefin
   }
 }
 
-const [command, ...rest] = process.argv.slice(2);
-const files: string[] = [];
-const flags = new Set<string>();
-const numbers: number[] = [];
-let line: number | undefined;
-let bad = false;
-for (let i = 0; i < rest.length; i++) {
-  const arg = rest[i]!;
-  if (arg === '--block' || arg === '--line') {
-    const values = (rest[++i] ?? '').split(',').map(Number);
-    if (values.length === 0 || values.some((v) => !Number.isInteger(v) || v < 1)) bad = true;
-    else if (arg === '--block') numbers.push(...values);
-    else line = values[0];
-  } else if (arg === '--md' || arg === '--image' || arg === '--watch') flags.add(arg);
-  else if (arg.startsWith('--')) bad = true;
-  else files.push(resolve(arg));
-}
-// --md --image: 문서 변환이다. 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다
-const linked = flags.has('--image') && flags.has('--md');
-const image = flags.has('--image') && !linked;
-// 블록을 고르는 것은 이미지에서만 뜻이 있다. 문서 변환은 언제나 문서 전체다
-if ((numbers.length > 0 || line !== undefined) && !image) bad = true;
-// 단독 파일(.mdv)에는 감쌀 문서가 없다. 이미지로만 저장한다
-if (linked && files.some((f) => f.endsWith('.mdv'))) bad = true;
-if (command !== 'convert' || files.length === 0 || bad) {
-  console.error(USAGE);
-  process.exit(command === '--help' || command === 'help' ? 0 : 2);
-}
-
-const format: Format = flags.has('--md') ? 'md' : 'html';
-let failed = false;
-const run = async (file: string): Promise<void> => {
+/** 문서에서 본 경로의 파일이 있는가. 주소처럼 적은 경로(빈칸을 %20 으로)도 본다 */
+function imageExists(folder: string, path: string): boolean {
+  if (existsSync(resolve(folder, path))) return true;
   try {
-    if (image) await imageFile(file, numbers, line);
-    else await convertFile(file, format, linked);
-  } catch (error) {
-    failed = true;
-    console.error(`${file}: 변환하지 못함. ${error instanceof Error ? error.message : String(error)}`);
+    return existsSync(resolve(folder, decodeURIComponent(path)));
+  } catch {
+    return false;
   }
-};
-for (const file of files) await run(file);
+}
 
-if (flags.has('--watch')) {
-  console.log('바뀌는 것을 기다리는 중. 끝내려면 Ctrl+C.');
+/** 돌려주는 값은 종료 코드다. 읽지 못한 파일이 있어도 나머지는 검사한다 */
+function check(files: string[]): number {
+  let code = 0;
   for (const file of files) {
-    let timer: NodeJS.Timeout | undefined;
-    // 앞선 실행이 끝난 뒤에 다음 실행을 시작한다. 겹치면 늦게 끝난 오래된 결과가 마지막에 저장될 수 있다
-    const enqueue = serialRunner();
-    watch(file, () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        void enqueue(() => run(file));
-      }, 150);
-    });
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (error) {
+      code = 2;
+      console.error(`${file}: 읽지 못함. ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+    const result = checkText(text, file.endsWith('.mdv'), (path) => imageExists(dirname(file), path));
+    for (const line of result.lines) console.log(`${file}: ${line}`);
+    if (result.failed) code = Math.max(code, 1);
   }
-} else if (failed) {
-  process.exit(1);
+  return code;
+}
+
+async function convert(rest: string[]): Promise<void> {
+  const files: string[] = [];
+  const flags = new Set<string>();
+  const numbers: number[] = [];
+  let line: number | undefined;
+  let bad = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === '--block' || arg === '--line') {
+      const values = (rest[++i] ?? '').split(',').map(Number);
+      if (values.length === 0 || values.some((v) => !Number.isInteger(v) || v < 1)) bad = true;
+      else if (arg === '--block') numbers.push(...values);
+      else line = values[0];
+    } else if (arg === '--md' || arg === '--image' || arg === '--watch') flags.add(arg);
+    else if (arg.startsWith('--')) bad = true;
+    else files.push(resolve(arg));
+  }
+  // --md --image: 문서 변환이다. 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다
+  const linked = flags.has('--image') && flags.has('--md');
+  const image = flags.has('--image') && !linked;
+  // 블록을 고르는 것은 이미지에서만 뜻이 있다. 문서 변환은 언제나 문서 전체다
+  if ((numbers.length > 0 || line !== undefined) && !image) bad = true;
+  // 단독 파일(.mdv)에는 감쌀 문서가 없다. 이미지로만 저장한다
+  if (linked && files.some((f) => f.endsWith('.mdv'))) bad = true;
+  if (files.length === 0 || bad) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+
+  const format: Format = flags.has('--md') ? 'md' : 'html';
+  let failed = false;
+  const run = async (file: string): Promise<void> => {
+    try {
+      if (image) await imageFile(file, numbers, line);
+      else await convertFile(file, format, linked);
+    } catch (error) {
+      failed = true;
+      console.error(`${file}: 변환하지 못함. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  for (const file of files) await run(file);
+
+  if (flags.has('--watch')) {
+    console.log('바뀌는 것을 기다리는 중. 끝내려면 Ctrl+C.');
+    for (const file of files) {
+      let timer: NodeJS.Timeout | undefined;
+      // 앞선 실행이 끝난 뒤에 다음 실행을 시작한다. 겹치면 늦게 끝난 오래된 결과가 마지막에 저장될 수 있다
+      const enqueue = serialRunner();
+      watch(file, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          void enqueue(() => run(file));
+        }, 150);
+      });
+    }
+  } else if (failed) {
+    process.exit(1);
+  }
+}
+
+const [command, ...rest] = process.argv.slice(2);
+// process.exit 은 파이프로 받는 쪽이 다 읽기 전에 끝낼 수 있다. 긴 글을 내는 명령은 종료 코드만 정한다
+if (command === 'check' && rest.length > 0 && !rest.some((arg) => arg.startsWith('-'))) {
+  process.exitCode = check(rest);
+} else if (command === 'guide' && rest.length === 0) {
+  process.stdout.write(readFileSync(new URL('./agents.md', import.meta.url), 'utf8'));
+} else if (command === 'convert') {
+  await convert(rest);
+} else {
+  console.error(USAGE);
+  process.exitCode = command === '--help' || command === 'help' ? 0 : 2;
 }

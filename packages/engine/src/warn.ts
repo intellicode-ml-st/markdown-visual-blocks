@@ -13,7 +13,7 @@ export function makeWarning(
 }
 
 /** 진단 한 줄의 표시 형식. 화면, 결과 창, 알림이 모두 이것을 쓴다 */
-export function formatWarning(warning: Warning): string {
+export function formatWarning(warning: Pick<Warning, 'severity' | 'ref' | 'line' | 'message'>): string {
   const grade = warning.severity === 'fatal' ? '오류' : '경고';
   return `${grade} ${warning.ref} (줄 ${warning.line}): ${warning.message}`;
 }
