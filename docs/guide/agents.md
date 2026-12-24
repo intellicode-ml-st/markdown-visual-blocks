@@ -22,14 +22,15 @@ Markdown 문서에 `mdv` 코드 블록을 쓰는 에이전트를 위한 요약�
 - 종류만 꼭 적습니다. 도형은 `box` `round` `circle` `diamond` `text` `group`, 배치는 `rows`(위아래) `cols`(좌우), 내용은 `md` `image` `table`입니다.
 - 들여쓴 줄은 위 줄의 자식입니다. 공백 두 칸씩 들여씁니다. 자식을 담는 것은 `rows` `cols` `box` `round` `group`입니다.
 - `@크기`는 부모가 나눠 주는 칸의 크기입니다. `@40%`는 비율, `@120`은 고정(전체 폭이 800), 생략하면 남은 자리를 나눕니다.
-- 자주 쓰는 속성은 `fill` `color` `border` `width` `height` `gap` `font-weight` `align`입니다. 색은 `lightblue` `lightyellow` `lightgreen` `lightred` `lightgray` `navy` 같은 이름이나 `#1657ae` 꼴입니다. 따옴표로 묶지 않습니다.
+- 자주 쓰는 속성은 `fill` `color` `border` `width` `height` `gap` `font-weight` `align`입니다. `border`는 선 모양(`solid` `dashed` `dotted` `none`)이고 선 색은 `stroke`입니다. 색은 `lightblue` `lightyellow` `lightgreen` `lightred` `lightgray` `navy` 같은 이름이나 `#1657ae` 꼴입니다. 따옴표로 묶지 않습니다.
+- 같은 모양을 여러 곳에 쓰거나 일부만 색을 바꿀 때는 블록에 `style 이름 {속성}`을 적고 `.이름`으로 씁니다. `style 주의 {fill: lightred}` → `box .주의 위험`.
 - 글자에 `#` `@` `$` `{` `->` 같은 기호가 있으면 전체를 큰따옴표로 묶습니다. `text "담당 @kim"`. 그 안의 달러 기호는 `\$`로 적습니다.
 
 ## 자주 쓰는 모양
 
 ### 흐름
 
-연결 줄은 블록의 맨 앞 칸에서 시작하고, 양쪽에 `#이름`을 씁니다. `->` 화살표, `--` 선, `<->` 양쪽 화살표입니다.
+연결 줄은 블록의 맨 앞 칸에서 시작하고, 양쪽에 `#이름`을 씁니다. `->` 화살표, `--` 선, `<->` 양쪽 화살표입니다. `title:`은 그림 위에 놓이는 제목입니다.
 
 ```mdv
 title: 주문 처리
@@ -41,14 +42,16 @@ cols {gap: 70}
 #stock -> #pay : 있음
 ```
 
-갈라지는 흐름은 `cols` 안에 `rows`를 두어 이웃끼리 잇습니다. 도형과 배치(`rows` `cols` `md`)가 섞이면 도형이 자기 칸을 꽉 채우므로, 내용 크기로 두려면 `arrange: pack`을 적습니다.
+갈라지는 흐름은 `cols` 안에 `rows`를 두어 이웃끼리 잇습니다. 도형과 배치(`rows` `cols` `md`)가 섞이면 도형이 자기 칸을 꽉 채우므로, 내용 크기로 두려면 `arrange: pack`을 적습니다. 선은 두 도형을 잇는 직선입니다. 되돌아가는 선을 따로 그으면 가는 선이나 사이의 도형과 겹치므로, 돌아간 결과를 도형으로 적습니다.
 
 ```mdv
 cols {gap: 90, arrange: pack}
-  box #review 검토
+  round #apply 신청
   rows {gap: 40}
-    round #ok 승인 {fill: lightgreen}
-    round #no 반려 {fill: lightred}
+    box #review 검토
+    round #no 반려: 신청자에게 {fill: lightred}
+  round #ok 승인 {fill: lightgreen}
+#apply -> #review
 #review -> #ok : 통과
 #review -> #no : 보완 필요
 ```
@@ -78,30 +81,32 @@ cols {gap: 60}
 
 ### 표
 
-칸에 `<`를 적으면 왼쪽 칸과, `^`를 적으면 위 칸과 합칩니다. 칸 안의 줄바꿈은 `\n`입니다.
+칸에 `<`를 적으면 왼쪽 칸과, `^`를 적으면 위 칸과 합칩니다. 합친 칸도 자리를 남겨 행마다 칸 수를 맞춥니다. 한 칸만 꾸미려면 칸 맨 앞에 `.스타일`을 적습니다. 칸 안의 줄바꿈은 `\n`입니다. `head`는 머리 행의 수, `widths`는 열마다 하나씩 적는 폭(`*`는 남는 폭)입니다.
 
 ```mdv
+style 주의 {fill: lightred}
 table {head: 1, widths: 30% * *}
-  | 항목      | 목표      | 현재   |
-  | 응답 시간 | 0.5초     | 0.42초 |
-  | 오류율    | 측정 전   | <      |
+  | 항목      | 목표      | 현재         |
+  | 응답 시간 | 0.5초     | .주의 0.62초 |
+  | 오류율    | 측정 전   | <            |
 ```
 
 ### 같은 모양을 되풀이
 
-`define`으로 조각을 만들고 `repeat`의 표로 채웁니다. 첫 행은 열 이름, 다음 행부터 자료입니다. 이름(`#`)과 스타일(`.`) 열은 필요할 때만 둡니다.
+`define`으로 조각을 만들고 `repeat`의 표로 채웁니다. 첫 행은 열 이름, 다음 행부터 자료입니다. 이름(`#`)과 스타일(`.`) 열은 필요할 때만 둡니다. 칸의 값은 기호가 있어도 따옴표 없이 그대로 적습니다.
 
 ```mdv
+style 강조 {fill: lightblue}
 define 카드
   box {fill: lightyellow}
     text $제목 {font-weight: bold}
-    text $설명
+    text $담당
 
-cols
+cols {gap: 60}
   repeat 카드
-    | #  | $제목  | $설명            |
-    | #a | 로그인 | 계정을 확인한다  |
-    | #b | 주문   | 재고를 확인한다  |
+    | #  | .     | $제목  | $담당  |
+    | #a |       | 로그인 | @minsu |
+    | #b | .강조 | 주문   | @hyun  |
 #a -> #b
 ```
 
@@ -127,6 +132,7 @@ $이름 = 지민
 | `box 가 {fill=red}` | `box 가 {fill: red}` | 속성은 콜론 |
 | `box 가 {fill: red; border: dashed}` | `box 가 {fill: red, border: dashed}` | 속성 사이는 쉼표 |
 | `box 가 @40px` | `box 가 @40` | 단위를 붙이지 않습니다 |
+| `box 가 {fill: $색}` | `box .강조 가` | 속성에는 `$값`을 쓰지 못합니다. `style`로 정해 둡니다 |
 | `rect 가` | `box 가` | 없는 종류는 자식까지 빠집니다 |
 | `text 안녕 $이름` | `text "안녕 $이름"` | 문장 속의 값은 큰따옴표 안에 |
 

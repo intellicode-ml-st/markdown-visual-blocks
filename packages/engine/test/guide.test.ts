@@ -290,6 +290,7 @@ describe('에이전트용 안내', () => {
     ['box 가 {fill=red}', 'box 가 {fill: red}', (line) => line],
     ['box 가 {fill: red; border: dashed}', 'box 가 {fill: red, border: dashed}', (line) => line],
     ['box 가 @40px', 'box 가 @40', (line) => `cols\n  ${line}\n  box 나`],
+    ['box 가 {fill: $색}', 'box .강조 가', (line) => `style 강조 {fill: lightblue}\n${line}`],
     ['rect 가', 'box 가', (line) => line],
     ['text 안녕 $이름', 'text "안녕 $이름"', (line) => `${line}\n---\n$이름 = 지민`],
   ];
