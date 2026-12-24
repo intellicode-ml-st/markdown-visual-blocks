@@ -18,6 +18,7 @@ import {
   blockImageName,
   convertedPath,
   findBlocks,
+  fromAttribute,
   imageNames,
   linkBlockImages,
   readImageInfo,
@@ -72,7 +73,7 @@ async function inlineImages(html: string, document: vscode.Uri): Promise<string>
     if (!source || /^(https?:|data:)/i.test(source)) continue;
     if (!cache.has(source)) {
       try {
-        const bytes = await readImage(folder, source);
+        const bytes = await readImage(folder, fromAttribute(source));
         const info = readImageInfo(bytes);
         cache.set(
           source,

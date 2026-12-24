@@ -16,3 +16,10 @@ export function imageNames(source: string): string[] {
   });
   return [...new Set(names)];
 }
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
+
+/** 그린 HTML 의 속성에서 읽은 경로를 문서에 적힌 글자로 되돌린다. markdown-it 이 바꾸는 네 글자만 본다 */
+export function fromAttribute(value: string): string {
+  return value.replace(/&(?:amp|lt|gt|quot);/g, (entity) => ENTITIES[entity]!);
+}

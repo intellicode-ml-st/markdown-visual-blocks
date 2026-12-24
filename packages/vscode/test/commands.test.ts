@@ -295,17 +295,18 @@ describe('블록 이미지 저장 명령', () => {
 
 describe('이미지를 찾는 이름 (#74)', () => {
   const PNG = new Uint8Array(Buffer.from(DOT_PNG_BASE64, 'base64'));
-  const written = ['./점%20하나.png', './dot.png?v=1', './100%.png?v=1'];
+  const written = ['./점%20하나.png', './dot.png?v=1', './100%.png?v=1', './a&b.png'];
   const blocks = `cols\n${written.map((w) => `  image ${w}`).join('\n')}`;
   beforeEach(() => {
-    for (const name of ['점 하나.png', 'dot.png', '100%.png']) host.files.set(`/work/${name}`, PNG);
+    for (const name of ['점 하나.png', 'dot.png', '100%.png', 'a&b.png'])
+      host.files.set(`/work/${name}`, PNG);
   });
 
   it('문서 변환은 주소처럼 적은 이미지를 자료로 바꿔 결과 창에 보낸다', async () => {
     host.open(host.document('/work/그림.md', `${F}mdv\n${blocks}\n${F}\n\n![](./dot.png?v=1)`));
     await run('mdv.convertDocument');
     const sent = host.panels[0]!.posted[0] as Extract<ToPanel, { type: 'convert' }>;
-    expect(sent.html.match(/<img src="data:image\/png;base64,/g)).toHaveLength(4);
+    expect(sent.html.match(/<img src="data:image\/png;base64,/g)).toHaveLength(5);
   });
 
   it('단독 파일 빌드와 추정 측정으로 저장한 블록에도 들어간다', async () => {
@@ -315,7 +316,7 @@ describe('이미지를 찾는 이름 (#74)', () => {
     host.open(host.document('/work/그림.md', `${F}mdv\n${blocks}\n${F}`), { line: 1, character: 0 });
     await run('mdv.saveBlockImage');
     for (const path of ['/work/하나.svg', '/work/그림-mdv-1.svg'])
-      expect(host.text(path)!.match(/<image href="data:image\/png/g), path).toHaveLength(3);
+      expect(host.text(path)!.match(/<image href="data:image\/png/g), path).toHaveLength(4);
   });
 
   it('편집기는 단독 파일의 로컬 이미지에 밑줄을 긋지 않는다', () => {

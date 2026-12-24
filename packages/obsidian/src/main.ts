@@ -10,6 +10,7 @@ import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import {
   convertedPath,
   extendMarkdownIt,
+  fromAttribute,
   imageNames,
   LANGUAGE,
   linkBlockImages,
@@ -149,7 +150,7 @@ export default class MdvPlugin extends Plugin {
       const source = /\ssrc="([^"]*)"/.exec(tag)?.[1];
       if (!source || /^(https?:|data:|app:)/i.test(source)) continue;
       try {
-        const bytes = await this.readImage(folder, source);
+        const bytes = await this.readImage(folder, fromAttribute(source));
         const info = readImageInfo(bytes);
         if (!info) continue;
         let binary = '';

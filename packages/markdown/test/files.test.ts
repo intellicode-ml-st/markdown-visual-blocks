@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { convertedPage } from '../../web/src/index';
 import { convertedPath } from '../src/converted';
 import { findBlocks } from '../src/fences';
-import { imageNames } from '../src/imageNames';
+import { fromAttribute, imageNames } from '../src/imageNames';
 import { readImageInfo } from '../src/imageSize';
 
 describe('Markdown 원문에서 전용 블록 찾기', () => {
@@ -57,6 +57,11 @@ describe('이미지 경로로 찾아볼 이름 (#74)', () => {
   ])('%s', (source, names) => {
     expect(imageNames(source)).toEqual(names);
   });
+});
+
+it('HTML 속성의 글자를 한 번만 되돌린다. 이름에 &lt; 가 그대로 든 파일도 제 이름이 된다', () => {
+  expect(fromAttribute('./a&amp;b.png')).toBe('./a&b.png');
+  expect(fromAttribute('&amp;lt;&quot;&lt;&gt;')).toBe('&lt;"<>');
 });
 
 describe('이미지 파일의 크기 읽기', () => {

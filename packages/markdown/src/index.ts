@@ -4,7 +4,7 @@
  */
 export { extendMarkdownIt, LANGUAGE, type HookOptions, type MarkdownItLike } from './hook';
 export { findBlocks, type FoundBlock } from './fences';
-export { imageNames } from './imageNames';
+export { fromAttribute, imageNames } from './imageNames';
 export { readImageInfo } from './imageSize';
 export {
   blockImageName,
