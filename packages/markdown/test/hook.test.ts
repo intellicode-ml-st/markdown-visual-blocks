@@ -66,6 +66,14 @@ describe('미리보기 연결부 (ADR-014)', () => {
     expect(html).toContain('<div data-mdv-slot="b7:1" data-mdv-kind="md"><p><strong>굵게</strong></p>');
   });
 
+  it('image 줄의 경로는 Markdown 이 아니다. 이름에 든 &amp; 를 & 로 풀지 않는다 (#74)', () => {
+    const html = (name: string) =>
+      extendMarkdownIt(new MarkdownIt()).render(`\`\`\`mdv\ncols\n  image ./${name}\n\`\`\`\n`);
+    expect(html('a&amp;b.png')).toContain('<img src="./a&amp;amp;b.png" alt="">');
+    expect(html('a&#38;b.png')).toContain('<img src="./a&amp;#38;b.png" alt="">');
+    expect(html('a&b.png')).toContain('<img src="./a&amp;b.png" alt="">');
+  });
+
   it('원문에 든 따옴표와 꺾쇠가 속성을 깨지 않는다', () => {
     const html = extendMarkdownIt(new MarkdownIt()).render('```mdv\nbox "a" <b>\n```\n');
     expect(html).toContain('data-mdv-source="box &quot;a&quot; &lt;b&gt;&#10;"');

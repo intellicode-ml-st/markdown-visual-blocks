@@ -4,6 +4,7 @@
  * 어떤 실패에서도 원래 처리로 돌아간다.
  */
 import { findSlots, type SlotSource } from '@mdv/engine';
+import { imageMarkdown } from './imageNames';
 
 export const LANGUAGE = 'mdv';
 
@@ -90,8 +91,7 @@ export function extendMarkdownIt<T extends MarkdownItLike>(md: T, hook: HookOpti
       const fragments = slotsOf(tokens)
         .filter((slot) => slot.blockId === id)
         .map((slot) => {
-          // 이미지도 호스트의 Markdown 처리에 맡긴다. 경로 해석과 보안 정책을 호스트가 적용한다
-          const source = slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
+          const source = slot.kind === 'image' ? imageMarkdown(slot.source) : slot.source;
           return `<div data-mdv-slot="${attr(slot.slotId)}" data-mdv-kind="${slot.kind}">${clean(md.render(source, fragmentEnv(env, hook)))}</div>`;
         })
         .join('');

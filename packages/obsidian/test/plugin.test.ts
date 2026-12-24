@@ -298,6 +298,16 @@ describe('이미지를 자료로 바꿔 변환본에 넣기', () => {
     expect(page.match(/<img src="data:image\/png;base64,/g)).toHaveLength(4);
     expect(page).toContain('src="./%EC%97%86%EC%9D%8C.png"');
   });
+
+  it('이름에 %20 이나 &amp; 가 글자 그대로 든 파일도 image 줄에 적은 대로 찾는다 (#74)', async () => {
+    const png = Uint8Array.from(atob(DOT_PNG_BASE64), (c) => c.charCodeAt(0)).buffer;
+    for (const name of ['점%20둘.png', 'a&amp;c.png']) app.files.set(`노트/${name}`, png);
+    app.open(DOC, `${F}mdv\ncols\n  image ./점%20둘.png\n  image ./a&amp;c.png\n${F}\n`);
+    run('convert-document');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
+    expect(Notice.shown[0]).not.toContain('경고');
+    expect(text('노트/내 문서_converted.html')!.match(/<img src="data:image\/png;base64,/g)).toHaveLength(2);
+  });
 });
 
 describe('Obsidian 문법 안내', () => {

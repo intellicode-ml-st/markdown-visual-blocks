@@ -37,6 +37,17 @@ describe('편집기에 보일 진단', () => {
     expect(single.map((d) => d.ref)).not.toContain('MDV5001');
   });
 
+  it('파일을 읽지 않아도 그림에 못 넣는 것이 분명한 이미지는 단독 파일에서 알린다 (#74)', () => {
+    const text = 'cols\n  image\n  image data:image/png;base64,AAAA\n  image ./a.png';
+    const refs = (single: boolean) => diagnose(text, single).map((d) => [d.line, d.ref]);
+    expect(refs(true)).toEqual([
+      [2, 'MDV5005'],
+      [3, 'MDV5005'],
+    ]);
+    // 문서의 data: 이미지는 미리보기에서 보인다
+    expect(refs(false)).toEqual([]);
+  });
+
   it('이미지 표를 주면 없는 로컬 이미지도 알린다. 있는 이미지와 웹 주소는 알리지 않는다', () => {
     const body = 'cols\n  image ./있음.png\n  image ./없음.png\n  image https://example.com/a.png';
     const images = { './있음.png': { href: 'data:,', width: 10, height: 10 }, './없음.png': null };

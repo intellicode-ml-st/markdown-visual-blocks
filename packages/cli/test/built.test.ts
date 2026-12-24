@@ -115,6 +115,17 @@ describe('mdv check', () => {
     expect(mdv('convert', 'literal.md').err).toContain('MDV5005 (줄 3)');
   });
 
+  it('단독 파일도 채운 경로의 없는 이미지를 값을 적은 줄에 알린다. 변환도 같은 줄이다 (#74)', () => {
+    const body =
+      'define 카드\n  image $그림\ncols\n  use 카드\n    $그림 = ./없음1.png\n  use 카드\n    $그림 = ./없음2.png\n';
+    writeFileSync(join(docs, 'filled.mdv'), body);
+    writeFileSync(join(docs, 'filled.md'), `${F}mdv\n${body}${F}\n`);
+    const lines = (text: string) => [...text.matchAll(/MDV5005 \(줄 (\d+)\)/g)].map((m) => Number(m[1]));
+    expect(lines(mdv('check', 'filled.mdv').out)).toEqual([5, 7]);
+    expect(lines(mdv('check', 'filled.md').out)).toEqual([6, 8]);
+    expect(lines(mdv('convert', 'filled.md').err)).toEqual([6, 8]);
+  });
+
   it('폴더와 비운 경로는 이미지가 없는 것으로 알린다', () => {
     const run = mdv('check', 'not-file.md');
     expect(run.code).toBe(1);

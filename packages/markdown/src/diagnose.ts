@@ -16,21 +16,24 @@ export interface Diagnosis {
 }
 
 /**
- * 이미지 표를 받지 않으면 알리지 않는 경고. 파일을 읽어야 아는 것이다.
- * 표가 없으면 엔진은 단독 파일의 이미지를 "미지원"이라고 알리지만, 빌드는 파일을 읽어 그림에 넣는다
+ * 이미지 표를 받지 않으면 알리지 않는 경고. 표가 없으면 엔진은 단독 파일의 이미지를 "미지원"이라고 알리지만,
+ * 빌드는 파일을 읽어 그림에 넣는다
  */
-const UNKNOWABLE = new Set(['image-not-found', 'image-standalone']);
+const NEEDS_FILES = 'image-standalone';
+
+/** 빈 경로와 data: 주소. 파일을 읽지 않아도 단독 파일의 그림에 못 넣는 것이 분명하다 */
+const NEVER_A_FILE = /^(?:data:|$)/i;
 
 /**
- * 문서에서 표에 null 로 적힌(없는) 이미지. 엔진에 표를 넘기지 않고 여기서 찾는다.
+ * 블록들에서 missing 이 참인(없는) 이미지. 엔진에 표를 넘기지 않고 여기서 찾는다.
  * 엔진은 정의 블록에서 온 것의 경고를 "정의 블록을 볼 것" 한 줄로 묶는데, 없는 파일은 값을 적은 블록에 있어
  * 어느 파일인지 알 수 없게 된다. 그래서 채운 경로는 값을 적은 줄에, 바로 적은 경로는 그 줄에 알린다.
  * 정의에 바로 적은 경로는 부르는 블록마다 나오지만 줄이 같아 한 번만 남는다
  */
-function missingImages(blocks: SourceBlock[], images: ImageTable): Warning[] {
+function missingImages(blocks: SourceBlock[], missing: (path: string) => boolean): Warning[] {
   return findSlots(blocks)
     .map((slot) => ({ ...slot, source: slot.source.trim() }))
-    .filter((slot) => slot.kind === 'image' && images[slot.source] === null)
+    .filter((slot) => slot.kind === 'image' && missing(slot.source))
     .map((slot) => makeWarning('image-not-found', slot.valueLine ?? slot.line, slot.source));
 }
 
@@ -45,16 +48,17 @@ export function diagnose(text: string, single = false, images?: ImageTable): Dia
   if (single) {
     const blocks = [{ id: 'file', source: text, startLine: 1 }];
     warnings = render({ blocks, mode: 'standalone', images }).blocks.flatMap((r) => r.warnings);
+    if (!images) warnings.push(...missingImages(blocks, (path) => NEVER_A_FILE.test(path)));
   } else {
     const blocks = findBlocks(text);
     if (blocks.length === 0) return [];
     warnings = render({ blocks, mode: 'embedded' }).blocks.flatMap((r) => r.warnings);
-    if (images) warnings.push(...missingImages(blocks, images));
+    if (images) warnings.push(...missingImages(blocks, (path) => images[path] === null));
   }
   const seen = new Set<string>();
   const found: Diagnosis[] = [];
   for (const warning of warnings) {
-    if (!images && UNKNOWABLE.has(warning.code)) continue;
+    if (!images && warning.code === NEEDS_FILES) continue;
     const key = `${warning.line}:${warning.ref}:${warning.message}`;
     if (seen.has(key)) continue;
     seen.add(key);

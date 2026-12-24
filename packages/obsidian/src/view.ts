@@ -1,5 +1,6 @@
 import { MarkdownRenderChild, MarkdownRenderer, type App, type MarkdownPostProcessorContext } from 'obsidian';
 import { findSlots, formatWarning, type SourceBlock } from '@mdv/engine';
+import { imageMarkdown } from '@mdv/markdown';
 import { guideStates, resetGuides, mountAll, releaseRoot, resultOf, type GuideState } from '@mdv/web';
 import type { HiddenBlocks } from './hidden';
 
@@ -241,8 +242,7 @@ export class BlockView {
           const fragment = fragments.createDiv();
           fragment.dataset.mdvSlot = slot.slotId;
           fragment.dataset.mdvKind = slot.kind;
-          const markdown =
-            slot.kind === 'image' ? `![](<${slot.source.replace(/[<>\n]/g, '')}>)` : slot.source;
+          const markdown = slot.kind === 'image' ? imageMarkdown(slot.source) : slot.source;
           staging.appendChild(fragment);
           root.ownerDocument.body.appendChild(staging);
           try {
