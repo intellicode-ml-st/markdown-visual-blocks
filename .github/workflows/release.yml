@@ -60,12 +60,14 @@ jobs:
         with:
           name: release
           path: release
-      - name: 명령줄 꾸러미를 설치해 변환해 본다
+      - name: 명령줄 꾸러미를 설치해 검사하고 변환해 본다
         run: |
           npm install -g ./release/markdown-visual-blocks-"$GITHUB_REF_NAME".tgz
           mkdir "$RUNNER_TEMP/doc"
           cp examples/01-flow.md "$RUNNER_TEMP/doc/"
+          mdv guide | cmp - docs/guide/agents.md
           cd "$RUNNER_TEMP/doc"
+          mdv check 01-flow.md
           mdv convert 01-flow.md
           test -s 01-flow_converted.html
           # Linux 러너에는 한글 글꼴이 없을 수 있다. PNG 는 만들어지는지만 본다

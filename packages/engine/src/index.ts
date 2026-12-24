@@ -363,7 +363,7 @@ export function describeBlock(source: string): BlockTraits {
 
 export { createEstimator } from './estimator';
 export { DEFAULTS, PALETTES } from './tables';
-export { formatWarning } from './warn';
+export { formatWarning, makeWarning } from './warn';
 export type { ColorScheme } from './tables';
 export type { Measurer, TextStyle } from './measurer';
 export type {

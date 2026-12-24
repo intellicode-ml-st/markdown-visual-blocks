@@ -87,7 +87,7 @@ table {head: 2, side: 1, widths: 20% * * * *}
 |---|---|---|
 | VS Code | 기본 Markdown 미리보기에 그리기, 편집기의 오류 표시, 블록을 이미지로 저장, 문서를 HTML로 변환, 단독 파일(`.mdv`)을 이미지로 빌드 | 1.90 이상 |
 | Obsidian | 읽기 화면과 편집 화면에 그리기, 문서를 HTML로 변환 | 1.4.0 이상. 데스크톱에서 확인했습니다 |
-| 명령줄 | 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 | Node.js 22 이상 |
+| 명령줄 | 틀린 줄 검사, 문서를 HTML이나 Markdown으로 변환, 블록을 SVG·PNG로 저장 | Node.js 22 이상 |
 | 브라우저 | 설치 없이 적어 보는 플레이그라운드 | [가이드 페이지](https://claude.ai/artifact/UXTKAAMM1yqWySZTgpw66m)를 열면 됩니다 |
 
 지원하지 않는 것도 적어 둡니다.
@@ -143,6 +143,8 @@ npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/relea
 새 판으로 올릴 때는 새 판의 주소로 같은 설치 명령을 다시 실행합니다. `npm update -g`로는 올라가지 않습니다. 이 꾸러미는 npm 공개 저장소에 올리지 않아서, `npm update -g`는 그 이름을 공개 저장소에서 찾다가 오류를 냅니다.
 
 ```sh
+mdv check 문서.md              # 파일을 만들지 않고 틀린 줄만 알림
+mdv guide                      # 에이전트에게 줄 한 쪽 문법 안내
 mdv convert 문서.md            # 문서_converted.html
 mdv convert 문서.md --md       # 문서_converted.md
 mdv convert 문서.md --image    # 블록마다 SVG와 PNG
@@ -189,6 +191,7 @@ VS Code와 Obsidian은 변환본이 있는 문서를 저장할 때 변환본을 
 
 - [사용 가이드](docs/guide/usage.md): 미리보기, 변환, 이미지 저장, 문제가 생겼을 때
 - [문법 가이드](docs/guide/syntax.md): 한눈에 보기, 오브젝트 한 줄, 칸과 도형 크기, 속성 순서, 표와 양식
+- [에이전트용 안내](docs/guide/agents.md): AI 에이전트에게 문서를 맡길 때 함께 줄 한 쪽 요약
 - [예제](examples/README.md): 문서 11개. [주문 처리 예제](examples/11-authoring.md)에서 가이드, `repeat`, `@auto`를 함께 써 볼 수 있습니다.
 
 ## 라이선스

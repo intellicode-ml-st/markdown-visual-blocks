@@ -18,6 +18,7 @@ import {
 
 const V = '0.1.0-rc.1';
 const LICENSE = 'GNU GENERAL PUBLIC LICENSE\nVersion 3\n';
+const GUIDE = '# MDV 쓰기: 에이전트용 한 쪽 안내\n';
 const NOTICE = '/*!\n외부 코드 고지 (third-party notices)\n\n---- markdown-it 15.0.0 (MIT) ----\n*/\n';
 const REPOSITORY = {
   type: 'git',
@@ -64,6 +65,7 @@ function cli(manifest: Record<string, unknown> = {}, over: Record<string, string
   return archive({
     'package/package.json': json({ ...CLI_MANIFEST, ...manifest }),
     'package/LICENSE': LICENSE,
+    'package/dist/agents.md': GUIDE,
     'package/dist/mdv.mjs': `#!/usr/bin/env node\n${sourceBanner(V)}\nconsole.log(1);\n${NOTICE}`,
     ...over,
   });
@@ -129,13 +131,21 @@ describe('VS Code 확장', () => {
 });
 
 describe('명령줄 꾸러미', () => {
-  it('다 맞으면 통과한다', () => expect(checkCliPackage(cli(), V, LICENSE)).toEqual([]));
+  it('다 맞으면 통과한다', () => expect(checkCliPackage(cli(), V, LICENSE, GUIDE)).toEqual([]));
   it('다른 파일이 들어 있으면 잡는다', () =>
-    expect(checkCliPackage(cli({}, { 'package/src/main.ts': 'x' }), V, LICENSE)).toHaveLength(1));
+    expect(checkCliPackage(cli({}, { 'package/src/main.ts': 'x' }), V, LICENSE, GUIDE)).toHaveLength(1));
   it('LICENSE 가 빠지면 잡는다', () =>
-    expect(checkCliPackage(cli({}, { 'package/LICENSE': undefined }), V, LICENSE).length).toBeGreaterThan(0));
+    expect(
+      checkCliPackage(cli({}, { 'package/LICENSE': undefined }), V, LICENSE, GUIDE).length,
+    ).toBeGreaterThan(0));
   it('LICENSE 가 저장소의 것과 다르면 잡는다', () =>
-    expect(checkCliPackage(cli({}, { 'package/LICENSE': 'MIT' }), V, LICENSE)).toHaveLength(1));
+    expect(checkCliPackage(cli({}, { 'package/LICENSE': 'MIT' }), V, LICENSE, GUIDE)).toHaveLength(1));
+  it('안내가 빠지거나 저장소의 것과 다르면 잡는다', () => {
+    const without = cli({}, { 'package/dist/agents.md': undefined });
+    expect(checkCliPackage(without, V, LICENSE, GUIDE).length).toBeGreaterThan(0);
+    const old = cli({}, { 'package/dist/agents.md': '옛 안내' });
+    expect(checkCliPackage(old, V, LICENSE, GUIDE)).toHaveLength(1);
+  });
   it.each<[string, Record<string, unknown>]>([
     ['판이 다르다', { version: '0.0.1' }],
     // npm 의 mdv 는 다른 프로젝트의 꾸러미다. 그 이름이면 npm update -g 가 이것을 그 꾸러미로 바꾼다
@@ -145,13 +155,16 @@ describe('명령줄 꾸러미', () => {
     ['Node 하한이 다르다', { engines: { node: '>=26' } }],
     ['실행 파일 자리가 다르다', { bin: { mdv: 'mdv.mjs' } }],
     ['저장소 주소가 없다', { repository: undefined }],
-  ])('package.json: %s', (_, manifest) => expect(checkCliPackage(cli(manifest), V, LICENSE)).toHaveLength(1));
+  ])('package.json: %s', (_, manifest) =>
+    expect(checkCliPackage(cli(manifest), V, LICENSE, GUIDE)).toHaveLength(1),
+  );
   it('머리 주석이 없으면 잡는다', () =>
     expect(
       checkCliPackage(
         cli({}, { 'package/dist/mdv.mjs': `#!/usr/bin/env node\nconsole.log(1);\n${NOTICE}` }),
         V,
         LICENSE,
+        GUIDE,
       ),
     ).toHaveLength(1));
   it('외부 코드 고지가 없으면 잡는다', () =>
@@ -160,6 +173,7 @@ describe('명령줄 꾸러미', () => {
         cli({}, { 'package/dist/mdv.mjs': `#!/usr/bin/env node\n${sourceBanner(V)}\nx\n` }),
         V,
         LICENSE,
+        GUIDE,
       ),
     ).toHaveLength(1));
 });
