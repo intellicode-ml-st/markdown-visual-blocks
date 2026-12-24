@@ -16,6 +16,7 @@ const COPIES = [
   'tools/release/versions.mts',
   'packages/own-notice.mts',
   'LICENSE',
+  'docs/guide/agents.md',
   'package-lock.json',
   ENGINE_SOURCE,
   ...VERSION_FILES,

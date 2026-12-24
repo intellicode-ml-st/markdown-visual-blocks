@@ -91,10 +91,15 @@ export function checkVsix(vsix: Archive, version: string, license: string): stri
   return problems;
 }
 
-const CLI_ENTRIES = ['package/LICENSE', 'package/dist/mdv.mjs', 'package/package.json'];
+const CLI_ENTRIES = [
+  'package/LICENSE',
+  'package/dist/agents.md',
+  'package/dist/mdv.mjs',
+  'package/package.json',
+];
 
-/** 명령줄 npm 꾸러미 */
-export function checkCliPackage(tgz: Archive, version: string, license: string): string[] {
+/** 명령줄 npm 꾸러미. guide 는 mdv guide 가 출력하는 안내의 원본(docs/guide/agents.md)이다 */
+export function checkCliPackage(tgz: Archive, version: string, license: string, guide: string): string[] {
   const problems: string[] = [];
   const entries = [...tgz.entries].sort();
   if (entries.join('\n') !== CLI_ENTRIES.join('\n')) {
@@ -102,6 +107,9 @@ export function checkCliPackage(tgz: Archive, version: string, license: string):
   }
   if (entries.includes('package/LICENSE') && tgz.read('package/LICENSE') !== license) {
     problems.push('명령줄 꾸러미의 LICENSE 가 저장소의 LICENSE 와 다르다');
+  }
+  if (entries.includes('package/dist/agents.md') && tgz.read('package/dist/agents.md') !== guide) {
+    problems.push('명령줄 꾸러미의 안내(agents.md)가 docs/guide/agents.md 와 다르다');
   }
   if (entries.includes('package/package.json')) {
     const manifest = JSON.parse(tgz.read('package/package.json')) as {

@@ -29,6 +29,7 @@ const tag = at >= 0 ? process.argv[at + 1] : undefined;
 
 const version = projectVersion(root);
 const license = readFileSync(join(root, 'LICENSE'), 'utf8');
+const guide = readFileSync(join(root, 'docs', 'guide', 'agents.md'), 'utf8');
 const file = (name) => join(dir, name);
 const problems = [];
 if (at >= 0) problems.push(...(tag ? checkTag(tag, version) : ['--tag 다음에 태그 이름이 없다']));
@@ -39,7 +40,7 @@ if (!existsSync(dir)) {
   const vsix = file(vsixFileName(version));
   const tgz = file(cliFileName(version));
   if (existsSync(vsix)) problems.push(...checkVsix(readZip(vsix), version, license));
-  if (existsSync(tgz)) problems.push(...checkCliPackage(readTgz(tgz), version, license));
+  if (existsSync(tgz)) problems.push(...checkCliPackage(readTgz(tgz), version, license, guide));
   if (existsSync(file('main.js')) && existsSync(file('manifest.json'))) {
     problems.push(
       ...checkObsidian(
