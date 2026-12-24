@@ -72,6 +72,12 @@ function substitute(
   missing?: (name: string, line?: number, hint?: string) => void,
 ): void {
   if (!node.template) return;
+  // 내용 전체가 값 하나면 고칠 곳은 이 줄이 아니라 값을 적은 줄이다. 값이 또 다른 $이름이면 다음 채우기가 덮어쓴다
+  const [only, ...others] = node.template;
+  if (typeof only === 'object' && others.length === 0) {
+    const entry = own(values, only.name);
+    if (entry) node.valueLine = entry.line;
+  }
   node.template = fillText(node.template, values, used, missing, node.body !== undefined);
   if (node.body !== undefined) node.body = joinText(node.template);
   else node.text = joinText(node.template);

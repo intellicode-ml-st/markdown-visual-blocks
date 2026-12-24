@@ -86,6 +86,8 @@ export interface SlotSource {
   kind: 'md' | 'image';
   source: string;
   line: number;
+  /** 원문이 $이름 하나에 채운 값일 때: 그 값을 적은 줄 */
+  valueLine?: number;
 }
 
 function failed(id: string, warnings: Warning[]): BlockResult {
@@ -319,6 +321,7 @@ export function findSlots(blocks: SourceBlock[]): SlotSource[] {
             kind,
             source: node.body ?? node.text,
             line: node.line,
+            ...(node.valueLine === undefined ? {} : { valueLine: node.valueLine }),
           });
         }
         walk(node.children);

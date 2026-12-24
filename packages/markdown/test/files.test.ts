@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { convertedPage } from '../../web/src/index';
 import { convertedPath } from '../src/converted';
 import { findBlocks } from '../src/fences';
+import { imageNames } from '../src/imageNames';
 import { readImageInfo } from '../src/imageSize';
 
 describe('Markdown 원문에서 전용 블록 찾기', () => {
@@ -38,6 +39,23 @@ describe('Markdown 원문에서 전용 블록 찾기', () => {
 
   it('닫지 않은 블록은 문서 끝까지다', () => {
     expect(findBlocks(`${F}mdv\nbox 가`)).toMatchObject([{ source: 'box 가', close: 1 }]);
+  });
+});
+
+describe('이미지 경로로 찾아볼 이름 (#74)', () => {
+  it.each([
+    ['./a.png', ['./a.png']],
+    // 이름에 %20 이 그대로 든 파일이 있을 수 있어, 적힌 그대로가 언제나 먼저다
+    ['./그림%20하나.png', ['./그림%20하나.png', './그림 하나.png']],
+    ['./a.png?v=1', ['./a.png?v=1', './a.png']],
+    ['./a.png#x', ['./a.png#x', './a.png']],
+    ['./a%20b.png?v=1', ['./a%20b.png?v=1', './a b.png?v=1', './a%20b.png', './a b.png']],
+    // 이름 안의 #은 %23 으로 적는다. 풀어서 나온 #은 떼지 않는다
+    ['./a%23b.png', ['./a%23b.png', './a#b.png']],
+    // 주소로 풀 수 없는 이름
+    ['./100%.png?v=1', ['./100%.png?v=1', './100%.png']],
+  ])('%s', (source, names) => {
+    expect(imageNames(source)).toEqual(names);
   });
 });
 

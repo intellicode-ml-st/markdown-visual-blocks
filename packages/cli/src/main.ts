@@ -11,7 +11,7 @@ import { readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
-import { blockImageName, convertedPath, readImageInfo } from '@mdv/markdown';
+import { blockImageName, convertedPath, imageNames, readImageInfo } from '@mdv/markdown';
 import { checkText, missingImages } from './check';
 import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
@@ -38,11 +38,24 @@ const USAGE = `사용법: mdv convert <파일>... [--md] [--image] [--block N[,N
 /** PNG 의 배율. 화면에서 저장하는 것과 같다 */
 const PNG_SCALE = 2;
 
+/** 문서에 적힌 이미지 경로의 파일. 없으면 undefined */
+function findImage(folder: string, path: string): string | undefined {
+  return imageNames(path)
+    .map((name) => resolve(folder, name))
+    .find((file) => {
+      try {
+        return statSync(file).isFile();
+      } catch {
+        return false;
+      }
+    });
+}
+
 function loadImages(markdown: string, folder: string, single = false): ImageTable {
   const table: ImageTable = {};
   for (const path of imagePaths(markdown, single)) {
     try {
-      const bytes = readFileSync(resolve(folder, path));
+      const bytes = readFileSync(findImage(folder, path) ?? resolve(folder, path));
       const info = readImageInfo(bytes);
       table[path] = info
         ? {
@@ -136,23 +149,6 @@ async function imageFile(file: string, numbers: number[], line: number | undefin
   }
 }
 
-/** 문서에서 본 경로의 파일이 있는가. 주소처럼 적은 것(빈칸을 %20 으로, 뒤에 붙은 ?와 #)도 본다 */
-function imageExists(folder: string, path: string): boolean {
-  const isFile = (candidate: string): boolean => {
-    try {
-      return statSync(resolve(folder, candidate)).isFile();
-    } catch {
-      return false;
-    }
-  };
-  if (isFile(path)) return true;
-  try {
-    return isFile(decodeURIComponent(path.replace(/[?#].*$/, '')));
-  } catch {
-    return false;
-  }
-}
-
 /** 돌려주는 값은 종료 코드다. 읽지 못한 파일이 있어도 나머지는 검사한다 */
 function check(files: string[]): number {
   let code = 0;
@@ -169,7 +165,7 @@ function check(files: string[]): number {
     const single = file.endsWith('.mdv');
     const images = single
       ? loadImages(text, folder, true)
-      : missingImages(text, (path) => imageExists(folder, path));
+      : missingImages(text, (path) => findImage(folder, path) !== undefined);
     const result = checkText(text, single, images);
     for (const line of result.lines) console.log(`${file}: ${line}`);
     if (result.failed) code = Math.max(code, 1);

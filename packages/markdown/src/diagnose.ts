@@ -2,7 +2,7 @@
  * 편집기에 보일 진단. 문서의 글에서 전용 블록의 경고를 줄 번호와 함께 모은다.
  * 화면 없이 돈다. 글자 폭을 추정하므로, 넘침처럼 크기에 달린 경고는 미리보기와 다를 수 있다.
  */
-import { findSlots, makeWarning, render, type ImageTable, type Warning } from '@mdv/engine';
+import { findSlots, makeWarning, render, type ImageTable, type SourceBlock, type Warning } from '@mdv/engine';
 import { findBlocks } from './fences';
 
 export interface Diagnosis {
@@ -15,34 +15,23 @@ export interface Diagnosis {
   fatal: boolean;
 }
 
-/** 편집기가 알 수 없는 것에 달린 경고. 파일을 읽어야 아는 것이라, 이미지 표를 받지 않으면 알리지 않는다 */
-const UNKNOWABLE = new Set(['image-not-found']);
+/**
+ * 이미지 표를 받지 않으면 알리지 않는 경고. 파일을 읽어야 아는 것이다.
+ * 표가 없으면 엔진은 단독 파일의 이미지를 "미지원"이라고 알리지만, 빌드는 파일을 읽어 그림에 넣는다
+ */
+const UNKNOWABLE = new Set(['image-not-found', 'image-standalone']);
 
 /**
  * 문서에서 표에 null 로 적힌(없는) 이미지. 엔진에 표를 넘기지 않고 여기서 찾는다.
  * 엔진은 정의 블록에서 온 것의 경고를 "정의 블록을 볼 것" 한 줄로 묶는데, 없는 파일은 값을 적은 블록에 있어
- * 어느 파일인지 알 수 없게 된다. 그래서 정의에 바로 적은 경로는 정의의 줄에, 채운 경로는 부르는 블록의 줄에 알린다
+ * 어느 파일인지 알 수 없게 된다. 그래서 채운 경로는 값을 적은 줄에, 바로 적은 경로는 그 줄에 알린다.
+ * 정의에 바로 적은 경로는 부르는 블록마다 나오지만 줄이 같아 한 번만 남는다
  */
-function missingImages(blocks: ReturnType<typeof findBlocks>, images: ImageTable): Warning[] {
-  const slots = findSlots(blocks)
+function missingImages(blocks: SourceBlock[], images: ImageTable): Warning[] {
+  return findSlots(blocks)
     .map((slot) => ({ ...slot, source: slot.source.trim() }))
-    .filter((slot) => slot.kind === 'image' && images[slot.source] === null);
-  const ownerOf = (line: number) => blocks.filter((block) => block.startLine <= line).at(-1)!;
-  const isOwn = (slot: (typeof slots)[number]): boolean => ownerOf(slot.line).id === slot.blockId;
-  const own = slots.filter(isOwn);
-  const filled = slots.filter(
-    (slot) => !isOwn(slot) && !own.some((o) => o.line === slot.line && o.source === slot.source),
-  );
-  return [
-    ...own.map((slot) => makeWarning('image-not-found', slot.line, slot.source)),
-    ...filled.map((slot) =>
-      makeWarning(
-        'image-not-found',
-        blocks.find((block) => block.id === slot.blockId)!.startLine,
-        slot.source,
-      ),
-    ),
-  ];
+    .filter((slot) => slot.kind === 'image' && images[slot.source] === null)
+    .map((slot) => makeWarning('image-not-found', slot.valueLine ?? slot.line, slot.source));
 }
 
 /**
