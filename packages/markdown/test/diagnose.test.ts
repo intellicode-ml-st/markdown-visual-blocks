@@ -35,6 +35,19 @@ describe('편집기에 보일 진단', () => {
     expect(single.map((d) => d.ref)).not.toContain('MDV5005');
   });
 
+  it('이미지 표를 주면 없는 로컬 이미지도 알린다. 있는 이미지와 웹 주소는 알리지 않는다', () => {
+    const body = 'cols\n  image ./있음.png\n  image ./없음.png\n  image https://example.com/a.png';
+    const images = { './있음.png': { href: 'data:,', width: 10, height: 10 }, './없음.png': null };
+    const document = `${F}mdv\n${body}\n${F}`;
+    expect(diagnose(document, false, images)).toMatchObject([
+      { line: 4, ref: 'MDV5005', fatal: false, message: expect.stringContaining('./없음.png') },
+    ]);
+    // 표가 없는 편집기에서는 지금처럼 알리지 않는다
+    expect(diagnose(document)).toEqual([]);
+    const single = diagnose(body, true, images).filter((d) => d.ref === 'MDV5005');
+    expect(single.map((d) => d.line)).toEqual([3]);
+  });
+
   it('블록이 없으면 아무것도 없다', () => {
     expect(diagnose('# 글만 있는 문서')).toEqual([]);
   });
