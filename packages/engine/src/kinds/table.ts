@@ -1,4 +1,4 @@
-import { ASSIGNMENT, STYLE_USE } from '../block-syntax';
+import { ASSIGNMENT, STYLE_USE, valueFix } from '../block-syntax';
 import { PLACEHOLDER, readText } from '../display-text';
 import { splitRow } from '../pipe-row';
 /**
@@ -69,7 +69,7 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
       definitions.set(definition[1]!, open);
       return;
     }
-    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text);
+    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text, valueFix(text));
   });
 
   if (rowLines.length === 0) {

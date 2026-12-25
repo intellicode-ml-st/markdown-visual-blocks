@@ -1,5 +1,5 @@
 import type { KindRegistry } from './kinds/registry';
-import type { BlockRole } from './model';
+import type { BlockRole, LineFix } from './model';
 
 export const VARIABLE_NAME = /[\p{L}_][\p{L}\p{N}_]*/u;
 export const ASSIGNMENT = new RegExp('^\\$(' + VARIABLE_NAME.source + ')\\s*=\\s*(.*)$', 'u');
@@ -86,6 +86,26 @@ export const STYLE = /^style(?:\s+(.*))?$/;
 export const STYLE_DEFINITION = /^style\s+([^\s{]+)\s*(?:\{(.*)\})?$/;
 
 const OLD_CONNECTION = /^\S+?\s*(?:<->|->|--)\s*\S+/;
+
+/** 0.1.0-rc.1 까지의 표기. 이름 앞에 #이 없어도 되던 연결과, 콜론으로 적던 값 */
+const OLD_ENDS = /^#?([^\s#<>:{}-][^\s#<>:{}]*?)(\s*(?:<->|->|--)\s*)#?([^\s#<>:{}-].*)$/;
+const OLD_VALUE = new RegExp('^(' + VARIABLE_NAME.source + ')\\s*:\\s*(.*)$', 'u');
+
+/** #을 붙이기만 해서 맞는 연결이 될 때만 고침을 준다. 콜론이 빠졌거나 이어 쓴 연결은 사람이 고른다 */
+export function connectionFix(text: string): LineFix | undefined {
+  const { rest } = leadingStyles(text);
+  const ends = OLD_ENDS.exec(rest);
+  if (!ends) return;
+  const fixed = `#${ends[1]}${ends[2]}#${ends[3]}`;
+  if (fixed !== rest && CONNECTION.test(fixed))
+    return { from: text, to: text.slice(0, text.length - rest.length) + fixed };
+}
+
+/** 이름이 변수 이름으로 쓸 수 있을 때만 고침을 준다 */
+export function valueFix(text: string): LineFix | undefined {
+  const value = OLD_VALUE.exec(text);
+  if (value) return { from: text, to: `$${value[1]} = ${value[2]}`.trimEnd() };
+}
 
 /** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
 const USE_LINE = {

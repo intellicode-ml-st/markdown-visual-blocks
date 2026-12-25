@@ -17,4 +17,5 @@ export {
   type FigureOutcome,
 } from './converted';
 export { diagnose, type Diagnosis } from './diagnose';
+export { fixText, type FixResult, type TextEdit } from './fix';
 export { completeAt, type Completion } from './completion';

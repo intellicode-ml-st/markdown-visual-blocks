@@ -51,11 +51,43 @@ export class Uri {
 export const ViewColumn = { One: 1, Two: 2, Beside: -2 } as const;
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 
+export const CodeActionKind = { QuickFix: 'quickfix' } as const;
+
+export class Position {
+  constructor(
+    readonly line: number,
+    readonly character: number,
+  ) {}
+}
+export class Range {
+  readonly start: Position;
+  readonly end: Position;
+  constructor(startLine: number, startCharacter: number, endLine: number, endCharacter: number) {
+    this.start = new Position(startLine, startCharacter);
+    this.end = new Position(endLine, endCharacter);
+  }
+}
+export class WorkspaceEdit {
+  readonly edits: { uri: Uri; range: Range; text: string }[] = [];
+  replace(uri: Uri, range: Range, text: string): void {
+    this.edits.push({ uri, range, text });
+  }
+}
+export class CodeAction {
+  edit?: WorkspaceEdit;
+  diagnostics?: Diagnostic[];
+  isPreferred?: boolean;
+  constructor(
+    readonly title: string,
+    readonly kind: string,
+  ) {}
+}
+
 export class Diagnostic {
   source?: string;
   code?: unknown;
   constructor(
-    readonly range: unknown,
+    readonly range: Range,
     readonly message: string,
     readonly severity: number,
   ) {}
@@ -68,7 +100,7 @@ export interface FakeDocument {
   isClosed: boolean;
   readonly lineCount: number;
   getText(): string;
-  lineAt(line: number): { range: { line: number } };
+  lineAt(line: number): { range: Range };
   setText(text: string): void;
 }
 
@@ -102,6 +134,15 @@ export const host = {
       }
     | undefined,
   diagnostics: new Map<string, Diagnostic[]>(),
+  codeActions: undefined as
+    | {
+        provideCodeActions(
+          document: FakeDocument,
+          range: Range,
+          context: { diagnostics: readonly Diagnostic[] },
+        ): CodeAction[];
+      }
+    | undefined,
   activeTextEditor: undefined as
     { document: FakeDocument; selection: { active: { line: number; character: number } } } | undefined,
   /**
@@ -124,7 +165,7 @@ export const host = {
         return content.split('\n').length;
       },
       getText: () => content,
-      lineAt: (line) => ({ range: { line } }),
+      lineAt: (line) => ({ range: new Range(line, 0, line, content.split('\n')[line]!.length) }),
       setText: (next) => {
         content = next;
       },
@@ -158,6 +199,7 @@ export const host = {
     this.panels = [];
     this.documents = [];
     this.completions = undefined;
+    this.codeActions = undefined;
     this.diagnostics.clear();
     this.activeTextEditor = undefined;
     this.panelSide = undefined;
@@ -258,14 +300,6 @@ export const commands = {
 };
 
 export const CompletionItemKind = { Keyword: 13, Property: 9, Value: 12 };
-export class Range {
-  constructor(
-    readonly line: number,
-    readonly start: number,
-    readonly endLine: number,
-    readonly end: number,
-  ) {}
-}
 export class CompletionItem {
   constructor(
     readonly label: string,
@@ -274,6 +308,14 @@ export class CompletionItem {
 }
 
 export const languages = {
+  registerCodeActionsProvider: (_selector: string[], provider: typeof host.codeActions) => {
+    host.codeActions = provider;
+    return {
+      dispose: () => {
+        host.codeActions = undefined;
+      },
+    };
+  },
   registerCompletionItemProvider: (_selector: string[], provider: typeof host.completions) => {
     host.completions = provider;
     return {

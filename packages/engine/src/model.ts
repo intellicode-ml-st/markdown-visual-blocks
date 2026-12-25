@@ -12,6 +12,14 @@ export interface Warning {
   /** 문서 기준 줄 번호 (1부터) */
   line: number;
   origin?: { blockId: string; line: number };
+  /** 고칠 글이 하나로 정해질 때만 있다. 엔진은 원문을 바꾸지 않는다 */
+  fix?: LineFix;
+}
+
+/** 줄 하나의 고침. 앞뒤 공백을 뺀 줄 전체를 바꾼다 */
+export interface LineFix {
+  from: string;
+  to: string;
 }
 
 export interface SourceBlock {

@@ -11,10 +11,12 @@ import { extendMarkdownIt, type MarkdownItLike } from '@mdv/markdown';
 import { registerCompletions } from './completion';
 import { startDiagnostics } from './diagnostics';
 import { cleanFragment, createFragmentEnv } from './fragment';
+import { registerQuickFixes } from './quickfix';
 
 export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     registerCompletions(),
+    registerQuickFixes(),
     vscode.commands.registerCommand('mdv.buildFile', () => buildFile(context)),
     vscode.commands.registerCommand('mdv.saveBlockImage', () => saveBlockImage(context)),
     vscode.commands.registerCommand('mdv.convertDocument', () => convertDocument(context)),

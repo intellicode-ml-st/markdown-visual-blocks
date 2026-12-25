@@ -8,6 +8,8 @@ import {
   assignmentFence,
   ATTRIBUTE,
   CONNECTION,
+  connectionFix,
+  valueFix,
   STYLE_USE,
   STYLE_DEFINITION,
   blockContext,
@@ -30,6 +32,7 @@ import type {
   AstNode,
   Connection,
   ConnectionKind,
+  LineFix,
   ParsedBlock,
   SourceBlock,
   SourceValue,
@@ -141,8 +144,9 @@ export function parse(
     arg = '',
     severity: Warning['severity'] = 'recoverable',
     suggestion?: string,
+    fix?: LineFix,
   ): void => {
-    warnings.push(makeWarning(code, line, arg, severity, suggestion));
+    warnings.push(makeWarning(code, line, arg, severity, suggestion, fix));
     if (severity === 'fatal') result.fatal = true;
   };
 
@@ -169,7 +173,7 @@ export function parse(
     const l = lines[i]!;
     const match = ASSIGNMENT.exec(l.text);
     if (!match) {
-      warn('bad-value-line', l.line, l.text);
+      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, valueFix(l.text));
       return i;
     }
     const value = match[2]!;
@@ -581,7 +585,7 @@ export function parse(
           // 스타일 다음이 콜론이면 출발점 앞으로만 보내지 않는다. 라벨의 스타일이었다면 경고 없이 글자색이 빠진다
           else if (STYLES_BEFORE_COLON.test(prefix.rest)) problem = 'style-before-colon';
         }
-        warn('bad-connection', l.line, problem);
+        warn('bad-connection', l.line, problem, 'recoverable', undefined, connectionFix(l.text));
         continue;
       }
       const choices = [...registry.names(), USE_KIND, 'repeat'];
@@ -724,7 +728,7 @@ export function parse(
   const sharedNow = Object.fromEntries(styles);
   for (const { node, siblings } of pending) {
     const replaced = registry.get(node.kind)?.expand?.(node, {
-      warn: (code, line, arg) => warn(code, line, arg),
+      warn: (code, line, arg, fix) => warn(code, line, arg, 'recoverable', undefined, fix),
       styleNames,
       useStyle: (target, name) => applied.set(target, [...(applied.get(target) ?? []), name]),
       parseObjects: (source, line) => {
