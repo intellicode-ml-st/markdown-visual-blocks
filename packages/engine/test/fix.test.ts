@@ -48,4 +48,13 @@ describe('경고에 붙는 고침: 고칠 글이 하나로 정해질 때만 붙�
     ]);
     expect(fixes('table\n  | $내용 |\n  내용: 가')).toEqual([{ from: '내용: 가', to: '$내용 = 가' }]);
   });
+
+  it('값: 같은 자리의 앞선 값을 덮게 되면 그 줄 번호를 함께 준다', () => {
+    expect(fixes('text $이름\n---\n$이름 = 가\n이름: 나')).toEqual([
+      { from: '이름: 나', to: '$이름 = 나', overrides: 3 },
+    ]);
+    expect(fixes('table\n  | $내용 |\n  $내용 = 가\n  내용: 나')).toEqual([
+      { from: '내용: 나', to: '$내용 = 나', overrides: 3 },
+    ]);
+  });
 });

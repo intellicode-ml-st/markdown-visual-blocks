@@ -69,7 +69,8 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
       definitions.set(definition[1]!, open);
       return;
     }
-    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text, valueFix(text));
+    const fix = valueFix(text, (name) => definitions.get(name)?.line);
+    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text, fix);
   });
 
   if (rowLines.length === 0) {

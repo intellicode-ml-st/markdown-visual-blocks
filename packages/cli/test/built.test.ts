@@ -206,7 +206,7 @@ describe('mdv fix (#70)', () => {
     utimesSync(join(docs, 'clean.md'), 1000, 1000);
     expect(mdv('fix', 'clean.md')).toMatchObject({
       code: 0,
-      out: 'clean.md: 고칠 옛 표기가 없음.\nclean.md: 전용 블록 1개, 오류 0건, 경고 0건\n',
+      out: 'clean.md: 바꾼 줄이 없음.\nclean.md: 전용 블록 1개, 오류 0건, 경고 0건\n',
     });
     expect(statSync(join(docs, 'clean.md')).mtimeMs).toBe(1_000_000);
   });

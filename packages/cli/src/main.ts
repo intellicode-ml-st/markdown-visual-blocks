@@ -206,7 +206,7 @@ function fix(files: string[], dry: boolean): number {
         console.log(`${file}: 줄 ${line} ${dry ? '고칠 것' : '고침'}: ${from}  =>  ${to}`);
       const summary =
         count === 0
-          ? '고칠 옛 표기가 없음.'
+          ? '바꾼 줄이 없음.'
           : dry
             ? `${count}줄을 고칠 수 있음. 파일은 그대로 둠. 고친 뒤의 검사:`
             : `${count}줄 고침.`;

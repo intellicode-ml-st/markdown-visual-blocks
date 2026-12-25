@@ -173,7 +173,8 @@ export function parse(
     const l = lines[i]!;
     const match = ASSIGNMENT.exec(l.text);
     if (!match) {
-      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, valueFix(l.text));
+      const fix = valueFix(l.text, (name) => into[name]?.line);
+      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, fix);
       return i;
     }
     const value = match[2]!;

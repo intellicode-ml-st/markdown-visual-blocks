@@ -33,6 +33,83 @@ describe('옛 표기 고치기 (#70)', () => {
     expect(fixText(text).text).toBe(doc('table', '  | $내용 |', '  $내용 = md', '    - 주소: 서울'));
   });
 
+  it.each([
+    ['주석', ['  // 메모']],
+    ['빈 줄과 주석 여러 개', ['', '  // 하나', '', '      // 둘']],
+  ])('표의 칸 정의와 본문 사이에 %s이 있어도 본문은 그대로 둔다', (_, between) => {
+    const body = (first: string) => ['table', '  | $내용 |', first, ...between, '    주소: 서울'];
+    expect(fixText(doc(...body('  내용: md'))).text).toBe(doc(...body('  $내용 = md')));
+    expect(fixText(body('  내용: md').join('\n'), true).text).toBe(body('  $내용 = md').join('\n'));
+  });
+
+  it('탭과 연결 줄의 들여쓰기 경고는 표기의 잘못이 아니므로, 남아도 고친다', () => {
+    const define = doc('define 카드', '  box $이름');
+    expect(fixText(define + doc('rows', '\tuse 카드', '\t\t이름: 김')).text).toBe(
+      define + doc('rows', '\tuse 카드', '\t\t$이름 = 김'),
+    );
+    expect(fixText(doc('table', '\t| $a |', '\ta: box 가')).text).toBe(
+      doc('table', '\t| $a |', '\t$a = box 가'),
+    );
+    expect(fixText(doc(...NODES, '  a -> b')).text).toBe(doc(...NODES, '  #a -> #b'));
+  });
+
+  it('되돌린 뒤에 드러난 진단도 본다: 닫지 않은 """ 가 가리던 없는 이름과 안 쓰는 값', () => {
+    const text = doc(
+      ...['cols', '  box #a $설명', '  box #b $이름', '없음 -> b', 'a -> b'],
+      ...['---', '안씀: 0', '이름: 김', '설명: """', '본문'],
+    );
+    const fixed = fixText(text);
+    expect(fixed.edits.map((e) => e.to)).toEqual(['#a -> #b', '$이름 = 김']);
+    const left = new Set(diagnose(fixed.text).map((d) => d.line));
+    expect(fixed.edits.filter((e) => left.has(e.line))).toEqual([]);
+  });
+
+  describe('새 표기와 섞인 같은 이름', () => {
+    const at = (...values: string[]) => doc('text $이름', '---', ...values);
+
+    it('이미 쓰이는 새 표기의 값을 덮게 되는 줄은 고치지 않는다', () => {
+      for (const text of [
+        at('$이름 = 새것', '이름: 옛것'),
+        at('$이름 = 새것', '이름: 옛것', '이름: 더 옛것'),
+        doc('table', '  | $이름 |', '  $이름 = 새것', '  이름: 옛것'),
+        doc('define 카드', '  box $이름') + doc('use 카드', '$이름 = 새것', '이름: 옛것'),
+      ]) {
+        expect(fixText(text)).toEqual({ text, edits: [] });
+      }
+    });
+
+    it('고치지 않는 줄이 여러 줄 값이면 그 본문도 그대로 둔다', () => {
+      const text = at('$이름 = 새것', '이름: """', '주소: 서울', '이름: 본문', '"""');
+      expect(fixText(text)).toEqual({ text, edits: [] });
+    });
+
+    it('덮지 않으면 고친다: 새 표기가 뒤에 있거나, 둘 다 옛 표기거나, 자리가 다르다', () => {
+      expect(fixText(at('이름: 옛것', '$이름 = 새것')).text).toBe(at('$이름 = 옛것', '$이름 = 새것'));
+      expect(fixText(at('이름: """', '하나', '"""', '이름: 둘')).text).toBe(
+        at('$이름 = """', '하나', '"""', '$이름 = 둘'),
+      );
+      const define = doc('define 카드', '  box $이름');
+      const cards = (second: string) =>
+        define + doc('rows', '  use 카드', '    $이름 = 가', '  use 카드', `    ${second}`);
+      expect(fixText(cards('이름: 나')).text).toBe(cards('$이름 = 나'));
+    });
+
+    it('여러 줄 값의 본문에 든 같은 모양의 줄은 값으로 세지 않는다', () => {
+      const values = (sign: (name: string) => string) =>
+        doc(
+          'rows',
+          '  text $설명',
+          '  text $이름',
+          '---',
+          `${sign('설명')}"""`,
+          '$이름 = 본문',
+          '"""',
+          `${sign('이름')}김`,
+        );
+      expect(fixText(values((n) => `${n}: `)).text).toBe(values((n) => `$${n} = `));
+    });
+  });
+
   it('고쳐도 진단이 남는 줄은 되돌린다: 쓰이지 않는 값, 없는 이름, 닫지 않은 """', () => {
     for (const text of [
       doc('define 카드', '  box $이름', 'rows', '  use 카드', '    $이름 = 가', '    fill: red'),

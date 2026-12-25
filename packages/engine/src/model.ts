@@ -20,6 +20,8 @@ export interface Warning {
 export interface LineFix {
   from: string;
   to: string;
+  /** 고치면 덮게 되는, 같은 자리의 같은 이름을 먼저 채운 줄 (블록의 startLine 기준) */
+  overrides?: number;
 }
 
 export interface SourceBlock {

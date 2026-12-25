@@ -101,10 +101,12 @@ export function connectionFix(text: string): LineFix | undefined {
     return { from: text, to: text.slice(0, text.length - rest.length) + fixed };
 }
 
-/** 이름이 변수 이름으로 쓸 수 있을 때만 고침을 준다 */
-export function valueFix(text: string): LineFix | undefined {
+/** 이름이 변수 이름으로 쓸 수 있을 때만 고침을 준다. filledAt: 같은 자리에서 그 이름을 먼저 채운 줄 */
+export function valueFix(text: string, filledAt: (name: string) => number | undefined): LineFix | undefined {
   const value = OLD_VALUE.exec(text);
-  if (value) return { from: text, to: `$${value[1]} = ${value[2]}`.trimEnd() };
+  if (!value) return;
+  const overrides = filledAt(value[1]!);
+  return { from: text, to: `$${value[1]} = ${value[2]}`.trimEnd(), ...(overrides && { overrides }) };
 }
 
 /** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */
