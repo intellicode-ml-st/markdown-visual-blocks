@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { convertedPage } from '../../web/src/index';
 import { convertedPath } from '../src/converted';
 import { findBlocks } from '../src/fences';
+import { fromAttribute, imageMarkdown, imageNames } from '../src/imageNames';
 import { readImageInfo } from '../src/imageSize';
 
 describe('Markdown 원문에서 전용 블록 찾기', () => {
@@ -39,6 +40,38 @@ describe('Markdown 원문에서 전용 블록 찾기', () => {
   it('닫지 않은 블록은 문서 끝까지다', () => {
     expect(findBlocks(`${F}mdv\nbox 가`)).toMatchObject([{ source: 'box 가', close: 1 }]);
   });
+});
+
+describe('이미지 경로로 찾아볼 이름 (#74)', () => {
+  it.each([
+    ['./a.png', ['./a.png']],
+    // 이름에 %20 이 그대로 든 파일이 있을 수 있어, 적힌 그대로가 언제나 먼저다
+    ['./그림%20하나.png', ['./그림%20하나.png', './그림 하나.png']],
+    ['./a.png?v=1', ['./a.png?v=1', './a.png']],
+    ['./a.png#x', ['./a.png#x', './a.png']],
+    ['./a%20b.png?v=1', ['./a%20b.png?v=1', './a b.png?v=1', './a%20b.png', './a b.png']],
+    // 그린 HTML 에서 읽은 경로는 한글만 %로 바뀌어 있다. 한글만 푼 이름이 문서에 적힌 이름이다
+    ['./%EC%A0%90%20%ED%95%98.png', ['./%EC%A0%90%20%ED%95%98.png', './점%20하.png', './점 하.png']],
+    // 이름 안의 #은 %23 으로 적는다. 풀어서 나온 #은 떼지 않는다
+    ['./a%23b.png', ['./a%23b.png', './a#b.png']],
+    // 주소로 풀 수 없는 이름
+    ['./100%.png?v=1', ['./100%.png?v=1', './100%.png']],
+  ])('%s', (source, names) => {
+    expect(imageNames(source)).toEqual(names);
+  });
+});
+
+it('image 줄의 경로를 Markdown 으로 바꿀 때 개체로 읽힐 & 만 바꿔 적는다. 역슬래시는 Obsidian 에서 듣지 않는다 (#74)', () => {
+  expect(imageMarkdown('./a&amp;b.png')).toBe('![](<./a&amp;amp;b.png>)');
+  expect(imageMarkdown('./a&b.png?x=1&y=2')).toBe('![](<./a&b.png?x=1&y=2>)');
+  // 웹 주소는 파일 이름이 아니다. HTML 에서 복사한 &amp; 는 & 로 풀려야 같은 주소가 된다
+  expect(imageMarkdown('https://e.com/a.png?x=1&amp;y=2')).toBe('![](<https://e.com/a.png?x=1&amp;y=2>)');
+  expect(imageMarkdown('HTTP://e.com/a.png?x=1&amp;y=2')).toBe('![](<HTTP://e.com/a.png?x=1&amp;y=2>)');
+});
+
+it('HTML 속성의 글자를 한 번만 되돌린다. 이름에 &lt; 가 그대로 든 파일도 제 이름이 된다', () => {
+  expect(fromAttribute('./a&amp;b.png')).toBe('./a&b.png');
+  expect(fromAttribute('&amp;lt;&quot;&lt;&gt;')).toBe('&lt;"<>');
 });
 
 describe('이미지 파일의 크기 읽기', () => {

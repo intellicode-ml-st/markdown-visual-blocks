@@ -102,3 +102,8 @@ it('파일이 있는지 볼 이미지는 문서 기준의 경로뿐이다', () =
   );
   expect(localImages(text)).toEqual(['./a.png', 'b%20c.png']);
 });
+
+it('드라이브 문자로 시작하는 경로는 주소가 아니다. 있는지 본다 (#74)', () => {
+  const text = doc('cols', '  image C:/그림/a.png', '  image d:b.png', '  image app://local/a.png');
+  expect(localImages(text)).toEqual(['C:/그림/a.png', 'd:b.png']);
+});

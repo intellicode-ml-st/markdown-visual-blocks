@@ -14,9 +14,30 @@ import {
   type ImageTable,
   type SourceBlock,
 } from '@mdv/engine';
-import { blockImageName, convertedPath, findBlocks, linkBlockImages, readImageInfo } from '@mdv/markdown';
+import {
+  blockImageName,
+  convertedPath,
+  findBlocks,
+  fromAttribute,
+  imageNames,
+  linkBlockImages,
+  readImageInfo,
+} from '@mdv/markdown';
 import { convertedPage, createLatestRunner } from '@mdv/web';
 import { openResultPanel } from './panel';
+
+/** 문서에 적힌 이미지 경로의 파일을 읽는다. 찾지 못하면 예외가 난다 */
+async function readImage(folder: vscode.Uri, source: string): Promise<Uint8Array> {
+  let failure: unknown;
+  for (const name of imageNames(source)) {
+    try {
+      return await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, name));
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
 
 /** 블록들이 쓰는 로컬 이미지를 읽어 그림에 넣을 자료로 만든다. 읽지 못한 것은 null 로 남긴다 */
 async function loadImages(blocks: SourceBlock[], document: vscode.Uri): Promise<ImageTable> {
@@ -26,7 +47,7 @@ async function loadImages(blocks: SourceBlock[], document: vscode.Uri): Promise<
     const source = slot.source.trim();
     if (slot.kind !== 'image' || source in table || /^https?:\/\//i.test(source)) continue;
     try {
-      const bytes = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, source));
+      const bytes = await readImage(folder, source);
       const info = readImageInfo(bytes);
       table[source] = info
         ? {
@@ -52,9 +73,7 @@ async function inlineImages(html: string, document: vscode.Uri): Promise<string>
     if (!source || /^(https?:|data:)/i.test(source)) continue;
     if (!cache.has(source)) {
       try {
-        const bytes = await vscode.workspace.fs.readFile(
-          vscode.Uri.joinPath(folder, decodeURIComponent(source)),
-        );
+        const bytes = await readImage(folder, fromAttribute(source));
         const info = readImageInfo(bytes);
         cache.set(
           source,

@@ -44,6 +44,18 @@ beforeAll(() => {
   writeFileSync(join(docs, 'one.mdv'), 'cols\n  image ./dot.png\n  box 설명\n');
   writeFileSync(join(docs, 'one-bad.mdv'), 'cols\n  image ./none.png\n  image ./그림%20하나.png\n');
   writeFileSync(join(docs, 'suffix.md'), `${F}mdv\ncols\n  image ./dot.png?v=1\n  image ./dot.png#x\n${F}\n`);
+  writeFileSync(join(docs, '점 하나.png'), DOT);
+  writeFileSync(join(docs, '100%.png'), DOT);
+  // 이름에 %20 이 그대로 든 파일은 이미지가 아니다. 이 파일을 먼저 찾는지 가려낸다
+  writeFileSync(join(docs, '점%20둘.png'), 'x');
+  writeFileSync(join(docs, '점 둘.png'), DOT);
+  const written = ['./점%20하나.png', './dot.png?v=1', './100%.png', './100%.png?v=1'];
+  writeFileSync(
+    join(docs, 'written.md'),
+    `${F}mdv\ncols\n${written.map((w) => `  image ${w}\n`).join('')}${F}\n`,
+  );
+  writeFileSync(join(docs, 'written.mdv'), `cols\n${written.map((w) => `  image ${w}\n`).join('')}`);
+  writeFileSync(join(docs, 'literal.md'), `${F}mdv\ncols\n  image ./점%20둘.png\n${F}\n`);
   writeFileSync(join(docs, 'not-file.md'), `${F}mdv\ncols\n  image ./폴더.png\n  image\n${F}\n`);
 }, 60_000);
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -85,6 +97,33 @@ describe('mdv check', () => {
 
   it('경로 뒤에 ?나 #이 붙어도 있는 파일이면 알리지 않는다', () => {
     expect(mdv('check', 'suffix.md')).toMatchObject({ code: 0 });
+  });
+
+  it('검사를 통과한 이미지는 변환한 그림에도 들어간다 (#74)', () => {
+    expect(mdv('check', 'written.md')).toMatchObject({ code: 0 });
+    expect(mdv('convert', 'written.md')).toMatchObject({ code: 0, err: '' });
+    const page = readFileSync(join(docs, 'written_converted.html'), 'utf8');
+    expect(page.match(/<image href="data:image\/png/g)).toHaveLength(4);
+
+    expect(mdv('check', 'written.mdv')).toMatchObject({ code: 0 });
+    expect(mdv('convert', 'written.mdv', '--image').err).not.toContain('MDV5005');
+    const svg = readFileSync(join(docs, 'written.svg'), 'utf8');
+    expect(svg.match(/<image href="data:image\/png/g)).toHaveLength(4);
+  });
+
+  it('적힌 이름 그대로의 파일이 있으면 주소로 풀지 않고 그 파일을 쓴다', () => {
+    expect(mdv('convert', 'literal.md').err).toContain('MDV5005 (줄 3)');
+  });
+
+  it('단독 파일도 채운 경로의 없는 이미지를 값을 적은 줄에 알린다. 변환도 같은 줄이다 (#74)', () => {
+    const body =
+      'define 카드\n  image $그림\ncols\n  use 카드\n    $그림 = ./없음1.png\n  use 카드\n    $그림 = ./없음2.png\n';
+    writeFileSync(join(docs, 'filled.mdv'), body);
+    writeFileSync(join(docs, 'filled.md'), `${F}mdv\n${body}${F}\n`);
+    const lines = (text: string) => [...text.matchAll(/MDV5005 \(줄 (\d+)\)/g)].map((m) => Number(m[1]));
+    expect(lines(mdv('check', 'filled.mdv').out)).toEqual([5, 7]);
+    expect(lines(mdv('check', 'filled.md').out)).toEqual([6, 8]);
+    expect(lines(mdv('convert', 'filled.md').err)).toEqual([6, 8]);
   });
 
   it('폴더와 비운 경로는 이미지가 없는 것으로 알린다', () => {

@@ -23,10 +23,11 @@ const NOTES = new Set(['MDV5004']);
 
 /**
  * 파일이 있는지 볼 이미지. 주소(https:, data:, //)와, 기준 폴더를 알 수 없는 / 로 시작하는 경로는 뺀다.
+ * 콜론 앞이 한 글자면 주소가 아니라 드라이브다(C:/그림.png)
  * $이름 은 정의 블록의 아직 채우지 않은 자리다. 채운 경로는 부르는 블록에서 따로 나온다
  */
 export function localImages(text: string): string[] {
-  return imagePaths(text).filter((path) => !/^([/$]|[a-z][a-z\d+.-]*:)/i.test(path));
+  return imagePaths(text).filter((path) => !/^([/$]|[a-z][a-z\d+.-]+:)/i.test(path));
 }
 
 /**

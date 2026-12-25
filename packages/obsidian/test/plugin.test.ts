@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MdvPlugin, { UNMATCHED_ID } from '../src/main';
-import { STUB_PNG_BASE64, stubCanvas } from '../../web/test/stub-canvas';
+import { DOT_PNG_BASE64, STUB_PNG_BASE64, stubCanvas } from '../../web/test/stub-canvas';
 import { fakeApp, Notice, type FakeApp } from './fake-obsidian';
 
 const F = '```';
@@ -286,8 +286,28 @@ describe('블록 처리기', () => {
   });
 });
 
-describe('아직 검사하지 않은 흐름', () => {
-  it.todo('문서의 이미지를 자료로 바꿔 변환본에 넣는다 (inlineImages)');
+describe('이미지를 자료로 바꿔 변환본에 넣기', () => {
+  it('주소처럼 적은 이미지도 검사와 같은 이름으로 찾는다 (#74)', async () => {
+    const png = Uint8Array.from(atob(DOT_PNG_BASE64), (c) => c.charCodeAt(0)).buffer;
+    for (const name of ['점 하나.png', 'dot.png', '100%.png', 'a&b.png']) app.files.set(`노트/${name}`, png);
+    const written = ['./점%20하나.png', './dot.png?v=1', './100%.png?v=1', './a&b.png', './없음.png'];
+    app.open(DOC, `${written.map((w) => `![](${w})`).join('\n\n')}\n`);
+    run('convert-document');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
+    const page = text('노트/내 문서_converted.html')!;
+    expect(page.match(/<img src="data:image\/png;base64,/g)).toHaveLength(4);
+    expect(page).toContain('src="./%EC%97%86%EC%9D%8C.png"');
+  });
+
+  it('이름에 %20 이나 &amp; 가 글자 그대로 든 파일도 image 줄에 적은 대로 찾는다 (#74)', async () => {
+    const png = Uint8Array.from(atob(DOT_PNG_BASE64), (c) => c.charCodeAt(0)).buffer;
+    for (const name of ['점%20둘.png', 'a&amp;c.png']) app.files.set(`노트/${name}`, png);
+    app.open(DOC, `${F}mdv\ncols\n  image ./점%20둘.png\n  image ./a&amp;c.png\n${F}\n`);
+    run('convert-document');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(1), WAIT);
+    expect(Notice.shown[0]).not.toContain('경고');
+    expect(text('노트/내 문서_converted.html')!.match(/<img src="data:image\/png;base64,/g)).toHaveLength(2);
+  });
 });
 
 describe('Obsidian 문법 안내', () => {

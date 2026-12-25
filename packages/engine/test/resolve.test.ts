@@ -103,6 +103,24 @@ describe('블록 간 참조 (define, use)', () => {
     expect(a!.slots.map((s) => [s.slotId, s.source])).toEqual([['b1:0', '**결정** 사항']]);
   });
 
+  it('빈자리의 원문이 채운 값이면 그 값을 적은 줄을 함께 돌려준다 (#74)', () => {
+    const blocks = doc(
+      'define 카드\nrows\n  image $그림\n  image ./고정.png',
+      'use 카드\n$그림 = ./a.png',
+      'cols\n  use 카드\n    $그림 = ./b.png\n  use 카드\n    $그림 = $공통\n---\n$공통 = ./c.png',
+    );
+    expect(findSlots(blocks).map((s) => [s.source, s.line, s.valueLine])).toEqual([
+      ['$그림', 3, undefined],
+      ['./고정.png', 4, undefined],
+      ['./a.png', 3, 102],
+      ['./고정.png', 4, undefined],
+      ['./b.png', 3, 203],
+      ['./고정.png', 4, undefined],
+      ['./c.png', 3, 207],
+      ['./고정.png', 4, undefined],
+    ]);
+  });
+
   it('없는 정의를 참조하면 사용 블록 자리에 정의 이름과 함께 경고한다', () => {
     const [use] = draw(doc('use 없는양식\n$제목 = 가'));
     expect(use!.status).toBe('failed');

@@ -128,6 +128,16 @@ describe('단독 빌드의 이미지', () => {
   it('이미지 표를 넘기지 않으면 전처럼 자리만 표시한다', () => {
     expect(one().codes).toEqual([['image-standalone', 2]]);
   });
+
+  it('채운 경로의 경고는 image 줄이 아니라 값을 적은 줄에 난다 (#74)', () => {
+    const filled =
+      'define 카드\n  image $그림\ncols\n  use 카드\n    $그림 = ./a.png\n  use 카드\n    $그림 = https://example.com/b.png';
+    const codes = draw(doc(filled), { mode: 'standalone', images: {} })[0]!.codes;
+    expect(codes).toEqual([
+      ['image-not-found', 5],
+      ['image-remote', 7],
+    ]);
+  });
 });
 
 describe('/help', () => {

@@ -7,7 +7,15 @@
  */
 import MarkdownIt from 'markdown-it';
 import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
-import { convertedPath, extendMarkdownIt, LANGUAGE, linkBlockImages, readImageInfo } from '@mdv/markdown';
+import {
+  convertedPath,
+  extendMarkdownIt,
+  fromAttribute,
+  imageNames,
+  LANGUAGE,
+  linkBlockImages,
+  readImageInfo,
+} from '@mdv/markdown';
 import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
 import { HiddenBlocks } from './hidden';
 import { MdvSuggest } from './completion';
@@ -122,6 +130,19 @@ export default class MdvPlugin extends Plugin {
     return text;
   }
 
+  /** 문서에 적힌 이미지 경로의 파일을 읽는다. 찾지 못하면 예외가 난다 */
+  private async readImage(folder: string, source: string): Promise<Uint8Array> {
+    let failure: unknown;
+    for (const name of imageNames(source)) {
+      try {
+        return new Uint8Array(await this.app.vault.adapter.readBinary(normalizePath(`${folder}/${name}`)));
+      } catch (error) {
+        failure = error;
+      }
+    }
+    throw failure;
+  }
+
   /** 문서의 이미지를 자료로 바꿔 넣는다. 변환본 파일 하나로 열리게 한다 */
   private async inlineImages(html: string, folder: string): Promise<string> {
     const tags = new Set(html.match(/<img\b[^>]*>/g) ?? []);
@@ -129,9 +150,7 @@ export default class MdvPlugin extends Plugin {
       const source = /\ssrc="([^"]*)"/.exec(tag)?.[1];
       if (!source || /^(https?:|data:|app:)/i.test(source)) continue;
       try {
-        const bytes = new Uint8Array(
-          await this.app.vault.adapter.readBinary(normalizePath(`${folder}/${decodeURIComponent(source)}`)),
-        );
+        const bytes = await this.readImage(folder, fromAttribute(source));
         const info = readImageInfo(bytes);
         if (!info) continue;
         let binary = '';

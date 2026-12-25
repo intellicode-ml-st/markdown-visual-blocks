@@ -18,13 +18,14 @@ export const image: KindDefinition = {
   shape: false,
   slot: 'image',
   measure(node, request, ctx) {
+    // 채운 경로는 값을 적은 줄에 알린다. 고칠 곳이 거기다
+    const line = node.valueLine ?? node.line;
     const width = request.width ?? request.maxWidth;
     const limit = request.height ?? request.maxHeight;
     if (ctx.mode === 'embedded' && node.slotId) {
       const natural = ctx.measurer.measureSlot(node.slotId, width).height;
       // 호스트가 불러오지 못했다고 바깥이 알려 준 이미지. 자리는 그대로 두고 알린다
-      if (own(ctx.images, node.text.trim()) === null)
-        ctx.warn('image-not-found', node.line, node.text.trim());
+      if (own(ctx.images, node.text.trim()) === null) ctx.warn('image-not-found', line, node.text.trim());
       // 높이가 정해진 칸은 채운다. 이미지는 그 안에 비율을 지켜 들어간다
       return { width, height: limit ?? natural, slot: true };
     }
@@ -34,14 +35,14 @@ export const image: KindDefinition = {
     if (found && found.width > 0 && found.height > 0) {
       return { width, height: limit ?? (width * found.height) / found.width };
     }
-    if (/^https?:\/\//i.test(source)) ctx.warn('image-remote', node.line, source);
-    else if (ctx.images) ctx.warn('image-not-found', node.line, source);
-    else ctx.warn('image-standalone', node.line);
+    if (/^https?:\/\//i.test(source)) ctx.warn('image-remote', line, source);
+    else if (ctx.images) ctx.warn('image-not-found', line, source);
+    else ctx.warn('image-standalone', line);
     const textStyle = { fontSize: ctx.style.fontSize, bold: false };
     const measured = ctx.measurer.measureText(node.text, textStyle);
-    const line = measured.width > width ? ellipsize(node.text, width, textStyle, ctx.measurer) : node.text;
+    const label = measured.width > width ? ellipsize(node.text, width, textStyle, ctx.measurer) : node.text;
     const height = limit ?? width * PLACEHOLDER_RATIO;
-    return { width, height, lines: [line], lineHeight: measured.lineHeight };
+    return { width, height, lines: [label], lineHeight: measured.lineHeight };
   },
   anchor: rectAnchor,
   draw(placed, ctx) {

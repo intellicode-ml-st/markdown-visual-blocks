@@ -76,6 +76,8 @@ export interface AstNode {
   /** 본문의 첫 줄(빈 줄 제외)의 문서 기준 줄 번호 */
   bodyLine?: number;
   slotId?: string;
+  /** 내용이 $이름 하나에 채운 값일 때: 그 값을 적은 줄 */
+  valueLine?: number;
   children: AstNode[];
   line: number;
   /** 조각을 쓰는 줄(use)에서만: 조각의 $이름 자리에 넣을 값 */

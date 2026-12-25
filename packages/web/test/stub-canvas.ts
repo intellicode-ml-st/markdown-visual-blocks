@@ -6,6 +6,9 @@
 import { vi } from 'vitest';
 
 export const STUB_PNG_BASE64 = 'UE5H';
+/** 크기를 읽을 수 있는 진짜 PNG (1x1). 보관함에 둘 이미지 파일로 쓴다 */
+export const DOT_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 export function stubCanvas(dataUrl = `data:image/png;base64,${STUB_PNG_BASE64}`): void {
   vi.stubGlobal(
