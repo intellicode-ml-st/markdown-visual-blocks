@@ -101,12 +101,20 @@ export function connectionFix(text: string): LineFix | undefined {
     return { from: text, to: text.slice(0, text.length - rest.length) + fixed };
 }
 
-/** 이름이 변수 이름으로 쓸 수 있을 때만 고침을 준다. filledAt: 같은 자리에서 그 이름을 먼저 채운 줄 */
-export function valueFix(text: string, filledAt: (name: string) => number | undefined): LineFix | undefined {
-  const value = OLD_VALUE.exec(text);
-  if (!value) return;
-  const overrides = filledAt(value[1]!);
-  return { from: text, to: `$${value[1]} = ${value[2]}`.trimEnd(), ...(overrides && { overrides }) };
+/**
+ * 값을 적는 자리 하나의 고침. 이름이 변수 이름으로 쓸 수 있을 때만 준다.
+ * filledAt: 이 자리에서 그 이름을 새 표기로 채운 줄. 옛 표기로 적은 줄은 여기서 기억한다
+ */
+export function valueFixes(filledAt: (name: string) => number | undefined) {
+  const old = new Map<string, number>();
+  return (text: string, line: number): LineFix | undefined => {
+    const value = OLD_VALUE.exec(text);
+    if (!value) return;
+    const name = value[1]!;
+    const overrides = Math.max(filledAt(name) ?? 0, old.get(name) ?? 0);
+    old.set(name, line);
+    return { from: text, to: `$${name} = ${value[2]}`.trimEnd(), ...(overrides && { overrides }) };
+  };
 }
 
 /** 조각을 쓰는 줄이 오브젝트 줄로서 갖는 성질 */

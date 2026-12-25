@@ -278,6 +278,18 @@ describe('빠른 수정 (#70)', () => {
     expect(actions(doc, 3).map((a) => a.title)).toEqual(['$설명 = """ 로 고치기']);
   });
 
+  it('같은 이름을 여러 번 적었으면 위 줄의 고침이 아래 줄도 함께 고친다. 위 줄만 고치면 쓰이는 값이 바뀐다', () => {
+    const text = 'text $이름\n---\n이름: 하나\n이름: 둘';
+    const doc = host.document('/work/twice.mdv', text, 'mdv');
+    host.open(doc);
+    const [first] = actions(doc, 2);
+    expect(first!.title).toBe('$이름 = 하나 로 고치기 (같은 이름의 아래 1줄도 함께)');
+    expect(apply(doc, first!)).toBe('text $이름\n---\n$이름 = 하나\n$이름 = 둘');
+    const [second] = actions(doc, 3);
+    expect(second!.title).toBe('$이름 = 둘 로 고치기');
+    expect(apply(doc, second!)).toBe('text $이름\n---\n이름: 하나\n$이름 = 둘');
+  });
+
   it('밑줄이 아직 갱신되지 않았어도 지금 글로 판단한다. 단독 파일에도 나온다', () => {
     const doc = host.document('/work/one.mdv', 'cols\n  box #a 가\n  box #b 나\na -> b', 'mdv');
     host.open(doc);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { diagnose } from '../src/diagnose';
-import { fixText } from '../src/fix';
+import { editsWith, fixText } from '../src/fix';
 
 const F = '```';
 const doc = (...body: string[]) => [`${F}mdv`, ...body, F, ''].join('\n');
@@ -166,6 +166,21 @@ describe('옛 표기 고치기 (#70)', () => {
     const once = fixText('cols\n  md\n    **굵게**\n  box #a 가\n  box #b 나\na -> b\n', true);
     expect(once.edits).toHaveLength(1);
     expect(fixText(once.text, true)).toEqual({ text: once.text, edits: [] });
+  });
+
+  it('같은 이름을 여러 번 적었으면 위 줄은 아래 줄과 함께 고친다. 어느 줄부터 고쳐도 모두 고친 것과 같다', () => {
+    const text = doc(
+      'cols',
+      '  text $이름',
+      '  text $주소',
+      '---',
+      '이름: 하나',
+      '주소: 가',
+      '이름: 둘',
+      '이름: 셋',
+    );
+    const { edits } = fixText(text);
+    expect(edits.map((e) => editsWith(edits, e).map((x) => x.line))).toEqual([[6, 8, 9], [7], [8, 9], [9]]);
   });
 
   it('블록이 많고 고칠 줄이 많아도 오래 걸리지 않는다', () => {

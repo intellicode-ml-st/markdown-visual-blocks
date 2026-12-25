@@ -9,7 +9,7 @@ import {
   ATTRIBUTE,
   CONNECTION,
   connectionFix,
-  valueFix,
+  valueFixes,
   STYLE_USE,
   STYLE_DEFINITION,
   blockContext,
@@ -168,13 +168,17 @@ export function parse(
     return { body, end: -1 };
   }
 
+  /** 값을 적는 자리마다의 고침 */
+  const fixesBy = new Map<Record<string, SourceValue>, ReturnType<typeof valueFixes>>();
+
   /** 조각에서만 오른쪽의 단일 변수를 바깥 참조로 본다. 최종 값과 여러 줄은 원문이다. */
   function assignment(i: number, into: Record<string, SourceValue>, local = false): number {
     const l = lines[i]!;
     const match = ASSIGNMENT.exec(l.text);
     if (!match) {
-      const fix = valueFix(l.text, (name) => into[name]?.line);
-      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, fix);
+      let valueFix = fixesBy.get(into);
+      if (!valueFix) fixesBy.set(into, (valueFix = valueFixes((name) => into[name]?.line)));
+      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, valueFix(l.text, l.line));
       return i;
     }
     const value = match[2]!;

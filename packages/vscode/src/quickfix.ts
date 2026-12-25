@@ -1,6 +1,6 @@
 /** 옛 표기의 빠른 수정. 무엇을 고칠지는 문서 공통부가 정하고, 여기서는 편집기의 고침으로 바꾸기만 한다. */
 import * as vscode from 'vscode';
-import { fixText, type TextEdit } from '@mdv/markdown';
+import { editsWith, fixText, type TextEdit } from '@mdv/markdown';
 
 export function registerQuickFixes(): vscode.Disposable {
   return vscode.languages.registerCodeActionsProvider(
@@ -25,7 +25,9 @@ export function registerQuickFixes(): vscode.Disposable {
           return made;
         };
         const actions = here.map((edit) => {
-          const made = action(`${edit.to} 로 고치기`, [edit]);
+          const list = editsWith(edits, edit);
+          const also = list.length > 1 ? ` (같은 이름의 아래 ${list.length - 1}줄도 함께)` : '';
+          const made = action(`${edit.to} 로 고치기${also}`, list);
           made.diagnostics = ours.filter((d) => d.range.start.line === edit.line - 1 && d.code === edit.ref);
           made.isPreferred = true;
           return made;

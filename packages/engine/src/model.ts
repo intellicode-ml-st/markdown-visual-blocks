@@ -20,7 +20,7 @@ export interface Warning {
 export interface LineFix {
   from: string;
   to: string;
-  /** 고치면 덮게 되는, 같은 자리의 같은 이름을 먼저 채운 줄 (블록의 startLine 기준) */
+  /** 같은 자리에 같은 이름을 먼저 적은 줄 (블록의 startLine 기준). 고치면 그 값을 덮는다. 그 줄도 옛 표기일 수 있다 */
   overrides?: number;
 }
 

@@ -57,4 +57,18 @@ describe('경고에 붙는 고침: 고칠 글이 하나로 정해질 때만 붙�
       { from: '내용: 나', to: '$내용 = 나', overrides: 3 },
     ]);
   });
+
+  it('값: 앞선 줄이 옛 표기여도 줄 번호를 준다. 자리가 다르면 주지 않는다', () => {
+    expect(fixes('text $이름\n---\n이름: 가\n이름: 나\n이름: 다').map((f) => f?.overrides)).toEqual([
+      undefined,
+      3,
+      4,
+    ]);
+    expect(fixes('table\n  | $내용 |\n  내용: 가\n  내용: 나').map((f) => f?.overrides)).toEqual([
+      undefined,
+      3,
+    ]);
+    const uses = 'define 카드\n  box $이름\nrows\n  use 카드\n    이름: 가\n  use 카드\n    이름: 나';
+    expect(fixes(uses).map((f) => f?.overrides)).toEqual([undefined, undefined]);
+  });
 });

@@ -15,6 +15,8 @@ export interface TextEdit {
   to: string;
   /** 이 줄에 났던 진단의 번호 */
   ref: string;
+  /** 같은 자리에 같은 이름을 적은, 바로 앞의 고칠 줄. 그 줄만 고치면 쓰이는 값이 바뀐다(editsWith) */
+  follows?: number;
 }
 
 export interface FixResult {
@@ -62,6 +64,8 @@ export function fixText(text: string, single = false): FixResult {
   const tried = new Map<number, TextEdit>();
   /** 결과에서 뺄 줄 */
   const rejected = new Set<number>();
+  /** 줄마다, 같은 자리에 같은 이름을 먼저 적은 줄 */
+  const before = new Map<number, number>();
   let found = diagnose(text, single);
 
   for (;;) {
@@ -75,6 +79,7 @@ export function fixText(text: string, single = false): FixResult {
         const { from, to, overrides } = fix;
         // 우리가 고친 줄을 덮는 것은 괜찮다. 옛 문서도 뒤의 값을 썼다
         if (overrides && (!tried.has(overrides) || rejected.has(overrides))) rejected.add(line);
+        if (overrides) before.set(line, overrides);
         const at = (line - 1) * 2;
         const column = parts[at]!.trimEnd().length - from.length;
         tried.set(line, { line, column, from, to, ref });
@@ -100,5 +105,21 @@ export function fixText(text: string, single = false): FixResult {
     const shown = badLines(diagnose(parts.join(''), single));
     for (const line of tried.keys()) if (shown.has(line)) rejected.add(line);
   }
+  for (const edit of tried.values()) {
+    const follows = before.get(edit.line);
+    if (follows && tried.has(follows)) edit.follows = follows;
+  }
   return { text: parts.join(''), edits: [...tried.values()].sort((a, b) => a.line - b.line) };
+}
+
+/**
+ * edit 을 따로 고칠 때 함께 고칠 줄. 같은 자리에 같은 이름을 아래에 또 적었으면 그 줄도 넣는다.
+ * 위 줄만 고치면 아래의 옛 줄 대신 위의 값이 쓰이고, 다음에는 원래 새 표기였던 줄과 가릴 수 없어 아래 줄을 고치지 못한다
+ */
+export function editsWith(edits: TextEdit[], edit: TextEdit): TextEdit[] {
+  const lines = new Set([edit.line]);
+  return edits.filter(({ line, follows }) => {
+    if (follows && lines.has(follows)) lines.add(line);
+    return lines.has(line);
+  });
 }
