@@ -1,4 +1,4 @@
-import { ASSIGNMENT, STYLE_USE } from '../block-syntax';
+import { ASSIGNMENT, STYLE_USE, valueFixes } from '../block-syntax';
 import { PLACEHOLDER, readText } from '../display-text';
 import { splitRow } from '../pipe-row';
 /**
@@ -44,6 +44,7 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
   const definitions = new Map<string, { source: string[]; line: number; used: boolean }>();
   let open: { source: string[]; line: number; used: boolean } | undefined;
   let baseIndent = 0;
+  const valueFix = valueFixes((name) => definitions.get(name)?.line);
 
   (node.body ?? '').split('\n').forEach((raw, index) => {
     const line = first + index;
@@ -69,7 +70,7 @@ function expand(node: AstNode, ctx: ExpandContext): AstNode | undefined {
       definitions.set(definition[1]!, open);
       return;
     }
-    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text);
+    ctx.warn(/[:=]/.test(text) ? 'bad-value-line' : 'unknown-line', line, text, valueFix(text, line));
   });
 
   if (rowLines.length === 0) {

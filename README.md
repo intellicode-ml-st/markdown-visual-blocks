@@ -144,6 +144,7 @@ npm install -g https://github.com/intellicode-ml-st/markdown-visual-blocks/relea
 
 ```sh
 mdv check 문서.md              # 파일을 만들지 않고 틀린 줄만 알림
+mdv fix 문서.md                # 옛 표기를 새 표기로 바꿔 씀 (--dry-run: 보이기만)
 mdv guide                      # 에이전트에게 줄 한 쪽 문법 안내
 mdv convert 문서.md            # 문서_converted.html
 mdv convert 문서.md --md       # 문서_converted.md

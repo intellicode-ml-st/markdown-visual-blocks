@@ -372,6 +372,7 @@ export type { Measurer, TextStyle } from './measurer';
 export type {
   Box,
   LayoutNode,
+  LineFix,
   Location,
   BlockRole,
   RenderMode,

@@ -4,6 +4,7 @@
  */
 import type { Measurer } from '../measurer';
 import type {
+  LineFix,
   AstNode,
   Box,
   Insets,
@@ -39,7 +40,7 @@ export interface DrawContext {
 
 /** 종류가 자신을 다른 오브젝트들로 풀 때 해석 단계에서 받는 것 */
 export interface ExpandContext {
-  warn(code: MessageCode, line: number, arg?: string): void;
+  warn(code: MessageCode, line: number, arg?: string, fix?: LineFix): void;
   /** 이 블록에서 쓸 수 있는 스타일 이름 */
   styleNames: ReadonlySet<string>;
   /** 만든 오브젝트에 스타일을 준다 (.이름 을 적은 것과 같다) */

@@ -1,9 +1,10 @@
 /**
  * mdv 명령.
  *   mdv check <문서.md>...     파일을 만들지 않고 틀린 줄을 알린다
+ *   mdv fix [--dry-run] <문서.md>...  옛 표기를 새 표기로 바꾼다. 원문을 고치는 명령은 이것뿐이다
  *   mdv guide                 에이전트에게 줄 한 쪽 안내를 출력한다
  *   mdv convert <문서.md>... [--md] [--image] [--watch]
- * 문서 옆에 이름_converted.html (또는 --md 일 때 이름_converted.md)을 만든다. 원문은 건드리지 않는다.
+ * 문서 옆에 이름_converted.html (또는 --md 일 때 이름_converted.md)을 만든다. 변환은 원문을 건드리지 않는다.
  * --md --image 는 그림을 이미지 파일로 저장하고 변환본에는 그 참조를 넣는다.
  */
 import MarkdownIt from 'markdown-it';
@@ -11,7 +12,7 @@ import { readFileSync, statSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import type { ImageTable } from '@mdv/engine';
 import { convertedPage } from '@mdv/web';
-import { blockImageName, convertedPath, imageNames, readImageInfo } from '@mdv/markdown';
+import { blockImageName, convertedPath, fixText, imageNames, readImageInfo } from '@mdv/markdown';
 import { checkText, missingImages } from './check';
 import { toPng as renderPng } from './png';
 import { serialRunner } from './serial';
@@ -31,6 +32,11 @@ const USAGE = `사용법: mdv convert <파일>... [--md] [--image] [--block N[,N
         mdv check <파일>...
   파일을 만들지 않고, 전용 블록에서 틀린 줄을 알린다
   종료 코드: 0 깨끗함, 1 고칠 것이 있음(경고 포함), 2 검사하지 못함
+
+        mdv fix [--dry-run] <파일>...
+  옛 표기(a -> b, 이름: 값)를 새 표기(#a -> #b, $이름 = 값)로 바꿔 파일에 쓰고, 남은 진단을 알린다
+  --dry-run    바뀔 줄만 보이고 파일은 그대로 둔다
+  종료 코드: 0 남은 것 없음, 1 손으로 고칠 것이 남음, 2 읽거나 쓰지 못함
 
         mdv guide
   에이전트에게 줄 한 쪽 문법 안내를 출력한다`;
@@ -161,14 +167,55 @@ function check(files: string[]): number {
       console.error(`${file}: 읽지 못함. ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    const folder = dirname(file);
-    const single = file.endsWith('.mdv');
-    const images = single
-      ? loadImages(text, folder, true)
-      : missingImages(text, (path) => findImage(folder, path) !== undefined);
-    const result = checkText(text, single, images);
-    for (const line of result.lines) console.log(`${file}: ${line}`);
-    if (result.failed) code = Math.max(code, 1);
+    code = Math.max(code, report(file, text));
+  }
+  return code;
+}
+
+/** 글을 검사해 진단과 요약을 보인다. 돌려주는 값은 종료 코드다. file 은 이미지를 찾을 기준이다 */
+function report(file: string, text: string): number {
+  const folder = dirname(file);
+  const single = file.endsWith('.mdv');
+  const images = single
+    ? loadImages(text, folder, true)
+    : missingImages(text, (path) => findImage(folder, path) !== undefined);
+  const result = checkText(text, single, images);
+  for (const line of result.lines) console.log(`${file}: ${line}`);
+  return result.failed ? 1 : 0;
+}
+
+/** 옛 표기를 고쳐 쓰고 남은 진단을 보인다. dry 면 쓰지 않을 뿐 나머지는 같다 */
+function fix(files: string[], dry: boolean): number {
+  let code = 0;
+  for (const file of files) {
+    let doing = '읽지';
+    try {
+      const bytes = readFileSync(file);
+      const text = bytes.toString('utf8');
+      // 다시 쓰면 다른 인코딩의 글자가 깨진다
+      if (!Buffer.from(text).equals(bytes)) {
+        code = 2;
+        console.error(`${file}: UTF-8 문서가 아니라 고치지 않음.`);
+        continue;
+      }
+      const fixed = fixText(text, file.endsWith('.mdv'));
+      const count = fixed.edits.length;
+      doing = '쓰지';
+      if (count > 0 && !dry) writeFileSync(file, fixed.text);
+      for (const { line, from, to } of fixed.edits)
+        console.log(`${file}: 줄 ${line} ${dry ? '고칠 것' : '고침'}: ${from}  =>  ${to}`);
+      const summary =
+        count === 0
+          ? '바꾼 줄이 없음.'
+          : dry
+            ? `${count}줄을 고칠 수 있음. 파일은 그대로 둠. 고친 뒤의 검사:`
+            : `${count}줄 고침.`;
+      console.log(`${file}: ${summary}`);
+      code = Math.max(code, report(file, fixed.text));
+    } catch (error) {
+      code = 2;
+      console.error(`${file}: ${doing} 못함. ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   return code;
 }
@@ -234,9 +281,16 @@ async function convert(rest: string[]): Promise<void> {
 }
 
 const [command, ...rest] = process.argv.slice(2);
+const isFile = (arg: string): boolean => !arg.startsWith('-');
 // process.exit 은 파이프로 받는 쪽이 다 읽기 전에 끝낼 수 있다. 긴 글을 내는 명령은 종료 코드만 정한다
-if (command === 'check' && rest.length > 0 && !rest.some((arg) => arg.startsWith('-'))) {
+if (command === 'check' && rest.length > 0 && rest.every(isFile)) {
   process.exitCode = check(rest);
+} else if (
+  command === 'fix' &&
+  rest.some(isFile) &&
+  rest.every((arg) => isFile(arg) || arg === '--dry-run')
+) {
+  process.exitCode = fix(rest.filter(isFile), rest.includes('--dry-run'));
 } else if (command === 'guide' && rest.length === 0) {
   process.stdout.write(readFileSync(new URL('./agents.md', import.meta.url), 'utf8'));
 } else if (command === 'convert') {

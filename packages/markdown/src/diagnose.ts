@@ -2,7 +2,15 @@
  * 편집기에 보일 진단. 문서의 글에서 전용 블록의 경고를 줄 번호와 함께 모은다.
  * 화면 없이 돈다. 글자 폭을 추정하므로, 넘침처럼 크기에 달린 경고는 미리보기와 다를 수 있다.
  */
-import { findSlots, makeWarning, render, type ImageTable, type SourceBlock, type Warning } from '@mdv/engine';
+import {
+  findSlots,
+  makeWarning,
+  render,
+  type ImageTable,
+  type LineFix,
+  type SourceBlock,
+  type Warning,
+} from '@mdv/engine';
 import { findBlocks } from './fences';
 
 export interface Diagnosis {
@@ -13,6 +21,8 @@ export interface Diagnosis {
   message: string;
   /** 그림을 그리지 못하게 하는 오류인가 */
   fatal: boolean;
+  /** 고칠 글이 하나로 정해지는 줄의 고침. 앞줄을 잘못 읽어 생긴 진단에도 붙을 수 있어 그대로 쓰지 않는다(fixText) */
+  fix?: LineFix;
 }
 
 /**
@@ -67,6 +77,7 @@ export function diagnose(text: string, single = false, images?: ImageTable): Dia
       ref: warning.ref,
       message: warning.message,
       fatal: warning.severity === 'fatal',
+      ...(warning.fix && { fix: warning.fix }),
     });
   }
   return found.sort((a, b) => a.line - b.line);

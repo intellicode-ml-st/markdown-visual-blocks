@@ -8,7 +8,7 @@ import { startPanel, type FromPanel, type ToPanel } from '@mdv/web';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activate } from '../src/extension';
 import { DOT_PNG_BASE64, STUB_PNG_BASE64, stubCanvas } from '../../web/test/stub-canvas';
-import { fakeContext, host, type FakeDocument } from './fake-vscode';
+import { fakeContext, host, Range, type FakeDocument } from './fake-vscode';
 
 const F = '```';
 const DOC = '/work/내 문서.md';
@@ -239,6 +239,66 @@ describe('저장할 때 다시 만들기', () => {
   });
 });
 
+describe('빠른 수정 (#70)', () => {
+  /** 커서가 있는 줄에 나오는 고침 */
+  const actions = (doc: FakeDocument, line: number) =>
+    host.codeActions!.provideCodeActions(doc, new Range(line, 0, line, 0), {
+      diagnostics: host.diagnostics.get(doc.uri.path) ?? [],
+    });
+  /** 고침을 문서에 적용한 글 */
+  const apply = (doc: FakeDocument, action: ReturnType<typeof actions>[number]): string => {
+    const lines = doc.getText().split('\n');
+    for (const { range, text } of action.edit!.edits) {
+      const line = lines[range.start.line]!;
+      lines[range.start.line] = line.slice(0, range.start.character) + text + line.slice(range.end.character);
+    }
+    return lines.join('\n');
+  };
+  const old = `> ${F}mdv\n> cols\n>   box #a $이름\n>   box #b 나\n> a -> b\n> ---\n> 이름: 김\n> ${F}`;
+
+  it('옛 표기의 줄에 그 줄의 고침과, 둘 이상이면 모두 고치기를 준다', () => {
+    const doc = host.document('/work/old.md', old);
+    host.open(doc);
+    const found = actions(doc, 4);
+    expect(found.map((a) => a.title)).toEqual(['#a -> #b 로 고치기', '이 문서의 옛 표기 모두 고치기 (2줄)']);
+    expect(found[0]).toMatchObject({ kind: 'quickfix', isPreferred: true });
+    expect(found[0]!.diagnostics!.map((d) => d.code)).toEqual(['MDV1015']);
+    expect(apply(doc, found[0]!)).toBe(old.replace('a -> b', '#a -> #b'));
+    expect(apply(doc, found[1]!)).toBe(
+      old.replace('a -> b', '#a -> #b').replace('이름: 김', () => '$이름 = 김'),
+    );
+    expect(actions(doc, 1)).toEqual([]);
+  });
+
+  it('여러 줄 값의 본문에는 밑줄이 있어도 나오지 않는다. 고칠 줄이 하나면 모두 고치기도 없다', () => {
+    const doc = host.document('/work/body.md', `${F}mdv\ntext $설명\n---\n설명: """\n주소: 서울\n"""\n${F}`);
+    host.open(doc);
+    expect(host.diagnostics.get('/work/body.md')!.map((d) => d.range.start.line)).toContain(4);
+    expect(actions(doc, 4)).toEqual([]);
+    expect(actions(doc, 3).map((a) => a.title)).toEqual(['$설명 = """ 로 고치기']);
+  });
+
+  it('같은 이름을 여러 번 적었으면 위 줄의 고침이 아래 줄도 함께 고친다. 위 줄만 고치면 쓰이는 값이 바뀐다', () => {
+    const text = 'text $이름\n---\n이름: 하나\n이름: 둘';
+    const doc = host.document('/work/twice.mdv', text, 'mdv');
+    host.open(doc);
+    const [first] = actions(doc, 2);
+    expect(first!.title).toBe('$이름 = 하나 로 고치기 (같은 이름의 아래 1줄도 함께)');
+    expect(apply(doc, first!)).toBe('text $이름\n---\n$이름 = 하나\n$이름 = 둘');
+    const [second] = actions(doc, 3);
+    expect(second!.title).toBe('$이름 = 둘 로 고치기');
+    expect(apply(doc, second!)).toBe('text $이름\n---\n이름: 하나\n$이름 = 둘');
+  });
+
+  it('밑줄이 아직 갱신되지 않았어도 지금 글로 판단한다. 단독 파일에도 나온다', () => {
+    const doc = host.document('/work/one.mdv', 'cols\n  box #a 가\n  box #b 나\na -> b', 'mdv');
+    host.open(doc);
+    expect(actions(doc, 3)).toHaveLength(1);
+    host.change(doc, 'cols\n  box #a 가\n  box #b 나\n#a -> #b');
+    expect(actions(doc, 3)).toEqual([]);
+  });
+});
+
 describe('편집기의 오류 표시', () => {
   it('문서를 열면 경고를 줄에 싣는다', () => {
     const bad = host.document('/work/b.md', `${F}mdv\nbox 가\n없는종류 나\n${F}`);
@@ -246,7 +306,7 @@ describe('편집기의 오류 표시', () => {
     const list = host.diagnostics.get('/work/b.md')!;
     expect(list.length).toBeGreaterThan(0);
     expect(list[0]!.source).toBe('mdv');
-    expect(list[0]!.range).toEqual({ line: 2 });
+    expect(list[0]!.range.start.line).toBe(2);
   });
 
   it('바뀐 내용은 잠잠해진 뒤에 다시 싣는다', async () => {
@@ -347,7 +407,7 @@ describe('VS Code 문법 안내', () => {
         label: 'box',
         insertText: 'box',
         documentation: 'box #auth 인증',
-        range: { line: 2, start: 2, endLine: 2, end: 4 },
+        range: new Range(2, 2, 2, 4),
       }),
     );
     const file = host.document('a.mdv', 'box {font-s}', 'mdv');
@@ -362,7 +422,7 @@ it('VS Code가 뒤바뀐 철자도 걸러 내지 않도록 원래 토큰으로 �
       filterText: '.dnoe',
       label: '.done',
       insertText: '.done',
-      range: { line: 1, start: 4, endLine: 1, end: 9 },
+      range: new Range(1, 4, 1, 9),
     },
   ]);
 });

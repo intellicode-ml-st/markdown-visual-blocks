@@ -1,6 +1,16 @@
 /** 묶은 명령을 실제 프로세스로 돌려 종료 코드와 출력의 자리(표준 출력, 표준 오류)를 본다 */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -148,6 +158,81 @@ describe('mdv check', () => {
     const before = readdirSync(docs);
     mdv('check', 'good.md', 'bad.md', 'images.md');
     expect(readdirSync(docs)).toEqual(before);
+  });
+});
+
+describe('mdv fix (#70)', () => {
+  const OLD = `${F}mdv\r\ncols\r\n  box #a $이름\r\n  box #b 나\r\na -> b\r\n---\r\n이름: 김\r\n${F}\r\n`;
+  const NEW = OLD.replace('a -> b', '#a -> #b').replace('이름: 김', () => '$이름 = 김');
+  const write = (name: string, body: string | Buffer) => writeFileSync(join(docs, name), body);
+  const read = (name: string) => readFileSync(join(docs, name), 'utf8');
+
+  it('파일을 바로 고치고, 바꾼 줄과 남은 진단을 보인다', () => {
+    write('old.md', `\uFEFF${OLD}`);
+    expect(mdv('fix', 'old.md')).toEqual({
+      code: 0,
+      out: [
+        'old.md: 줄 5 고침: a -> b  =>  #a -> #b',
+        'old.md: 줄 7 고침: 이름: 김  =>  $이름 = 김',
+        'old.md: 2줄 고침.',
+        'old.md: 전용 블록 1개, 오류 0건, 경고 0건',
+        '',
+      ].join('\n'),
+      err: '',
+    });
+    expect(read('old.md')).toBe(`\uFEFF${NEW}`);
+  });
+
+  it('--dry-run 은 같은 것을 보이고 파일은 그대로 둔다', () => {
+    write('dry.md', OLD);
+    const run = mdv('fix', '--dry-run', 'dry.md');
+    expect(run).toMatchObject({ code: 0, err: '' });
+    expect(run.out).toContain('dry.md: 줄 5 고칠 것: a -> b  =>  #a -> #b\n');
+    expect(run.out).toContain('dry.md: 2줄을 고칠 수 있음. 파일은 그대로 둠. 고친 뒤의 검사:\n');
+    expect(read('dry.md')).toBe(OLD);
+  });
+
+  it('손으로 고칠 것이 남으면 알리고 1로 끝난다. 단독 파일도 고친다', () => {
+    write('left.mdv', 'cols\n  box #a 가\n  box #b 나\na -> b\na -> 없음\n');
+    const run = mdv('fix', 'left.mdv');
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('left.mdv: 1줄 고침.');
+    expect(run.out).toMatch(/경고 MDV1015 \(줄 5\)/);
+    expect(read('left.mdv')).toBe('cols\n  box #a 가\n  box #b 나\n#a -> #b\na -> 없음\n');
+  });
+
+  it('바꿀 것이 없으면 파일을 쓰지 않는다', () => {
+    write('clean.md', GOOD);
+    utimesSync(join(docs, 'clean.md'), 1000, 1000);
+    expect(mdv('fix', 'clean.md')).toMatchObject({
+      code: 0,
+      out: 'clean.md: 바꾼 줄이 없음.\nclean.md: 전용 블록 1개, 오류 0건, 경고 0건\n',
+    });
+    expect(statSync(join(docs, 'clean.md')).mtimeMs).toBe(1_000_000);
+  });
+
+  it('UTF-8 이 아닌 파일, 없는 파일, 쓸 수 없는 파일은 건드리지 않고 2로 끝난다. 나머지는 고친다', () => {
+    const broken = Buffer.concat([Buffer.from(OLD), Buffer.from([0xb0, 0xa1])]);
+    write('euc.md', broken);
+    write('locked.md', OLD);
+    chmodSync(join(docs, 'locked.md'), 0o444);
+    write('ok.md', OLD);
+    const run = mdv('fix', 'euc.md', 'none.md', 'locked.md', 'ok.md');
+    expect(run.code).toBe(2);
+    expect(run.err).toMatch(/euc\.md: .*UTF-8/);
+    expect(run.err).toContain('none.md: 읽지 못함.');
+    expect(run.err).toContain('locked.md: 쓰지 못함.');
+    expect(run.out).not.toContain('locked.md: 줄');
+    expect(readFileSync(join(docs, 'euc.md')).equals(broken)).toBe(true);
+    expect(read('ok.md')).toBe(NEW);
+  });
+
+  it('파일이 없거나 모르는 옵션이면 사용법을 보이고 2로 끝난다', () => {
+    for (const args of [[], ['--dry-run'], ['--write', 'good.md']]) {
+      const run = mdv('fix', ...args);
+      expect(run.code).toBe(2);
+      expect(run.err).toContain('mdv fix [--dry-run] <파일>');
+    }
   });
 });
 

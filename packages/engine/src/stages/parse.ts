@@ -8,6 +8,8 @@ import {
   assignmentFence,
   ATTRIBUTE,
   CONNECTION,
+  connectionFix,
+  valueFixes,
   STYLE_USE,
   STYLE_DEFINITION,
   blockContext,
@@ -30,6 +32,7 @@ import type {
   AstNode,
   Connection,
   ConnectionKind,
+  LineFix,
   ParsedBlock,
   SourceBlock,
   SourceValue,
@@ -141,8 +144,9 @@ export function parse(
     arg = '',
     severity: Warning['severity'] = 'recoverable',
     suggestion?: string,
+    fix?: LineFix,
   ): void => {
-    warnings.push(makeWarning(code, line, arg, severity, suggestion));
+    warnings.push(makeWarning(code, line, arg, severity, suggestion, fix));
     if (severity === 'fatal') result.fatal = true;
   };
 
@@ -164,12 +168,17 @@ export function parse(
     return { body, end: -1 };
   }
 
+  /** 값을 적는 자리마다의 고침 */
+  const fixesBy = new Map<Record<string, SourceValue>, ReturnType<typeof valueFixes>>();
+
   /** 조각에서만 오른쪽의 단일 변수를 바깥 참조로 본다. 최종 값과 여러 줄은 원문이다. */
   function assignment(i: number, into: Record<string, SourceValue>, local = false): number {
     const l = lines[i]!;
     const match = ASSIGNMENT.exec(l.text);
     if (!match) {
-      warn('bad-value-line', l.line, l.text);
+      let valueFix = fixesBy.get(into);
+      if (!valueFix) fixesBy.set(into, (valueFix = valueFixes((name) => into[name]?.line)));
+      warn('bad-value-line', l.line, l.text, 'recoverable', undefined, valueFix(l.text, l.line));
       return i;
     }
     const value = match[2]!;
@@ -581,7 +590,7 @@ export function parse(
           // 스타일 다음이 콜론이면 출발점 앞으로만 보내지 않는다. 라벨의 스타일이었다면 경고 없이 글자색이 빠진다
           else if (STYLES_BEFORE_COLON.test(prefix.rest)) problem = 'style-before-colon';
         }
-        warn('bad-connection', l.line, problem);
+        warn('bad-connection', l.line, problem, 'recoverable', undefined, connectionFix(l.text));
         continue;
       }
       const choices = [...registry.names(), USE_KIND, 'repeat'];
@@ -724,7 +733,7 @@ export function parse(
   const sharedNow = Object.fromEntries(styles);
   for (const { node, siblings } of pending) {
     const replaced = registry.get(node.kind)?.expand?.(node, {
-      warn: (code, line, arg) => warn(code, line, arg),
+      warn: (code, line, arg, fix) => warn(code, line, arg, 'recoverable', undefined, fix),
       styleNames,
       useStyle: (target, name) => applied.set(target, [...(applied.get(target) ?? []), name]),
       parseObjects: (source, line) => {
