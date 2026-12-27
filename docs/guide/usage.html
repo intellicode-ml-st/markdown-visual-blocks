@@ -508,6 +508,7 @@ cols
 <li>같은 문서에서 <code>config</code>나 그 안의 <code>style</code>을 고치면 모든 그림이 바뀐 설정을 따릅니다. 문서의 <code>define</code>을 고치면 정의 블록과 다른 블록의 정의를 쓰는 그림이 함께 갱신됩니다. 블록 안에서만 쓰는 정의는 그 블록에만 영향을 줍니다.</li>
 <li>저장하거나 그림을 하나씩 클릭할 필요가 없습니다. 입력을 약 0.15초 멈추면 분할 화면의 읽기 화면과 Live Preview에 함께 반영됩니다. 화면 밖의 그림은 스크롤해 보일 때 갱신됩니다. 정의를 지워서 생긴 경고도 정의를 복원하면 사라집니다.</li>
 <li>열린 노트의 이름을 바꾸거나 별도 창에서 편집해도 그림이 갱신됩니다. Canvas의 글 카드는 카드마다 따로 그리며 다른 카드와 설정이나 정의를 공유하지 않습니다.</li>
+<li>블록 원문을 편집하는 동안 잘못 적은 줄에 물결 밑줄이 생깁니다. 마우스를 올리거나 손가락으로 누르면 이유가 나옵니다(7절의 &quot;편집기의 오류 표시&quot;).</li>
 <li>칸 안의 Markdown과 이미지는 Obsidian이 그립니다. 내부 링크, 수식, 테마가 그대로 따라옵니다. 노트를 다른 폴더로 옮기면 이미지와 Markdown 칸의 상대 경로는 새 폴더를 기준으로 다시 해석됩니다.</li>
 <li>명령 팔레트의 <strong>MD Visual Block: 문서를 HTML로 변환</strong>으로 변환본을 만듭니다. 한 번 변환한 문서는 바뀔 때마다 다시 만듭니다.</li>
 <li>플러그인을 다시 빌드했으면 두 파일을 다시 넣고 플러그인을 껐다 켭니다.</li>
@@ -621,7 +622,7 @@ cols
 <p>칸의 폭과 도형의 폭이 다르면 <a href="syntax.html">문법 가이드</a> 6절의 <code>@40%</code>와 <code>width:40</code> 예제를 열어 보세요. 레이아웃 가이드를 켜면 칸의 경계와 빨간 바탕의 차이를 확인할 수 있습니다.</p>
 <h3 id="h-10">반복되는 목록 수정하기</h3>
 <p>아래 예제를 플레이그라운드에서 열어 마지막 줄 아래에 <code>| #release | 배포 | 완료 |</code>를 같은 깊이로 추가해 보세요. 작업 이름을 길게 바꾸면 왼쪽 칸이 <code>@auto</code>로 폭을 다시 계산합니다.</p>
-<div class="mdv-block" data-mdv-id="b139" data-mdv-line="141" data-mdv-source="define 항목&#10;  cols&#10;    round $작업 @auto&#10;    text $상태&#10;rows&#10;  repeat 항목&#10;    | # | $작업 | $상태 |&#10;    | #draft | 작성 | 완료 |&#10;    | #review | 검토 | 진행 중 |&#10;"><div class="mdv-source"><pre><code class="language-mdv">define 항목
+<div class="mdv-block" data-mdv-id="b140" data-mdv-line="142" data-mdv-source="define 항목&#10;  cols&#10;    round $작업 @auto&#10;    text $상태&#10;rows&#10;  repeat 항목&#10;    | # | $작업 | $상태 |&#10;    | #draft | 작성 | 완료 |&#10;    | #review | 검토 | 진행 중 |&#10;"><div class="mdv-source"><pre><code class="language-mdv">define 항목
   cols
     round $작업 @auto
     text $상태
@@ -789,7 +790,9 @@ node packages/cli/dist/mdv.mjs fix --dry-run 문서.md   # 바뀔 줄만 보임.
 <li>전용 블록 밖의 글, 줄바꿈 방식, 줄 끝의 공백은 건드리지 않습니다. UTF-8이 아닌 파일은 고치지 않습니다.</li>
 <li>되돌리기는 없습니다. git으로 관리하지 않는 문서는 <code>--dry-run</code>으로 먼저 보거나 사본을 두세요.</li>
 </ul>
-<p>VS Code에서는 밑줄이 있는 줄에서 <strong>빠른 수정</strong>(<code>Cmd+.</code>, Windows는 <code>Ctrl+.</code>)을 엽니다. 그 줄만 고치거나 문서의 옛 표기를 모두 고칠 수 있고, 실행 취소로 되돌릴 수 있습니다. 같은 자리에 같은 이름을 여러 번 적었으면, 위 줄을 고칠 때 아래 줄도 함께 고칩니다. Obsidian에는 아직 없습니다. 보관함의 파일은 명령줄로 고칩니다.</p>
+<p>VS Code에서는 밑줄이 있는 줄에서 <strong>빠른 수정</strong>(<code>Cmd+.</code>, Windows는 <code>Ctrl+.</code>)을 엽니다. 그 줄만 고치거나 문서의 옛 표기를 모두 고칠 수 있고, 실행 취소로 되돌릴 수 있습니다.</p>
+<p>Obsidian에서는 밑줄에 마우스를 올리거나 손가락으로 누르면 나오는 설명에 <strong>이 줄 고치기</strong>와 <strong>이 문서의 옛 표기 모두 고치기</strong> 단추가 있습니다. 단추를 누를 때만 노트가 바뀌고, 실행 취소로 되돌릴 수 있습니다.</p>
+<p>두 편집기 모두 같은 자리에 같은 이름을 여러 번 적었으면, 위 줄을 고칠 때 아래 줄도 함께 고칩니다. 여러 파일을 한꺼번에 고치려면 명령줄을 쓰세요.</p>
 <h4 id="h-18">에이전트에게 쓰게 하기</h4>
 <p>AI 에이전트에게 문서를 맡길 때는 한 쪽 안내를 먼저 읽히고, 쓴 뒤에 검사하게 합니다. 안내는 <code>mdv guide</code>가 출력합니다. 저장소에서는 <code>docs/guide/agents.md</code>입니다. 프로젝트의 <code>AGENTS.md</code>나 <code>CLAUDE.md</code>에 다음 두 줄을 넣어 두면 됩니다.</p>
 <pre><code>- 문서에 mdv 코드 블록을 쓰기 전에 `mdv guide`를 읽는다.
@@ -911,7 +914,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <p>블록 이미지 저장의 SVG는 <code>md</code> 영역을 <code>foreignObject</code>로 담습니다. 브라우저에서는 그대로 보이지만 일부 문서 편집기와 벡터 편집기는 그 부분을 그리지 못합니다. 그런 곳에는 PNG를 씁니다.</p>
 <h2 id="h-25">6. 자주 쓰는 모양</h2>
 <h3 id="h-26">흐름도</h3>
-<div class="mdv-block" data-mdv-id="b366" data-mdv-line="368" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;#s -&gt; #w&#10;#w -&gt; #q&#10;#q -&gt; #e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+<div class="mdv-block" data-mdv-id="b371" data-mdv-line="373" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;#s -&gt; #w&#10;#w -&gt; #q&#10;#q -&gt; #e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   round #s 시작
   box #w 작업
   diamond #q 끝났는가
@@ -922,7 +925,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-27">좌우 설명</h3>
-<div class="mdv-block" data-mdv-id="b379" data-mdv-line="381" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
+<div class="mdv-block" data-mdv-id="b384" data-mdv-line="386" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
   md {padding: 4 12}
     **지금**
     - 좌표를 직접 적는다
@@ -932,26 +935,26 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
     - 구조만 적는다
     - 배치는 자동이다
 </code></pre>
-</div><div class="mdv-fragments" hidden><div data-mdv-slot="b379:0" data-mdv-kind="md"><p><strong>지금</strong></p>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b384:0" data-mdv-kind="md"><p><strong>지금</strong></p>
 <ul>
 <li>좌표를 직접 적는다</li>
 <li>고칠 때마다 다시 맞춘다</li>
 </ul>
-</div><div data-mdv-slot="b379:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
+</div><div data-mdv-slot="b384:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
 <ul>
 <li>구조만 적는다</li>
 <li>배치는 자동이다</li>
 </ul>
 </div></div></div>
 <h3 id="h-28">층 구조</h3>
-<div class="mdv-block" data-mdv-id="b393" data-mdv-line="395" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
+<div class="mdv-block" data-mdv-id="b398" data-mdv-line="400" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
   box 화면 {width: 360, fill: lightblue}
   box 서비스 {width: 360, fill: lightgreen}
   box 저장소 {width: 360, fill: lightyellow}
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-29">묶음과 연결</h3>
-<div class="mdv-block" data-mdv-id="b402" data-mdv-line="404" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;#web -&gt; #api&#10;#app -&gt; #api&#10;#api -&gt; #db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
+<div class="mdv-block" data-mdv-id="b407" data-mdv-line="409" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;#web -&gt; #api&#10;#app -&gt; #api&#10;#api -&gt; #db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
   group 앞단
     box #web 웹
     box #app 앱
@@ -966,6 +969,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <h2 id="h-30">7. 문제가 생기면</h2>
 <h3 id="h-31">편집기의 오류 표시</h3>
 <p>VS Code에서는 미리보기를 열지 않아도 잘못 적은 줄에 물결 밑줄이 생기고, &quot;문제&quot; 창(<code>Cmd+Shift+M</code>)에 목록으로 나옵니다. Markdown 문서의 <code>mdv</code> 블록과 단독 파일(<code>.mdv</code>) 모두 됩니다. 예전 표기에는 <strong>빠른 수정</strong>이 나옵니다(위의 &quot;옛 표기 고치기&quot;).</p>
+<p>Obsidian에서도 노트를 편집하는 동안 같은 밑줄이 생깁니다. 마우스를 올리거나 손가락으로 누르면 이유가 나오고, 예전 표기에는 고치는 단추가 함께 나옵니다. Live Preview에서 커서가 블록 밖에 있으면 블록이 그림으로 보이므로 밑줄도 보이지 않습니다. 그때는 그림 아래의 진단을 보세요. 다른 플러그인이 편집기의 오류 표시를 바꾸면 밑줄이 잠시 사라질 수 있습니다. 노트를 조금 고치면 다시 나옵니다.</p>
 <ul>
 <li>그림을 그리지 못하게 하는 것은 오류(빨강), 나머지는 경고(노랑)입니다. 번호(<code>MDV1001</code> 등)는 미리보기의 진단과 같습니다.</li>
 <li>적는 동안 잠깐 뒤에 갱신됩니다.</li>

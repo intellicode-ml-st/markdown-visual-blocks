@@ -283,7 +283,7 @@ graph TB
 호스트 어댑터와 명령줄 도구:
 
 - **VS Code 어댑터**는 미리보기의 코드 블록 처리기를 등록하고 문서 위치와 이미지 처리 정보를 제공한다. 편집기 진단, 자동 완성, 빌드, 그림 저장, 문서 변환과 결과 창을 담당한다. 호스트 API 호출은 이 어댑터 안에 둔다.
-- **Obsidian 어댑터**는 노트별로 편집과 저장을 감지하고 각 창에 필요한 갱신만 예약한다. 블록의 Markdown과 이미지는 Obsidian이 그린다. 문서 변환 명령과 저장 시 변환본 자동 갱신도 맡는다(ADR-025).
+- **Obsidian 어댑터**는 노트별로 편집과 저장을 감지하고 각 창에 필요한 갱신만 예약한다. 블록의 Markdown과 이미지는 Obsidian이 그린다. 문서 변환 명령과 저장 시 변환본 자동 갱신도 맡는다(ADR-025). 편집 중 진단 표시는 Obsidian이 제공하는 편집기 진단 기능에 싣는다(ADR-033).
 - **명령줄 도구** (Phase 2에서 구현): `mdv convert`, `mdv check`, `mdv fix`, `mdv guide`. 호스트 어댑터와 같은 층이다. 화면 없이 엔진 진입점을 추정 측정으로 부른다 (ADR-024). 검사는 문서 공통부의 진단을 쓰고, 이미지 파일이 있는지와 종료 코드만 맡는다 (ADR-031). 원문을 고쳐 쓰는 명령은 `mdv fix`뿐이고, 무엇을 고칠지는 문서 공통부가 정한다 (ADR-032).
 
 문서 공통부 (Phase 2에서 VS Code 어댑터에서 옮김. 호스트와 화면을 모른다):
@@ -740,7 +740,7 @@ VS Code 확장(`.vsix`)은 확장 실행 환경과 미리보기, 결과 창의 �
 | 격리 경계 | Shadow DOM |
 | 문서 공통부 | `markdown-it`, 선택적 `createFragmentEnv`, 등록 이력을 보관하는 `WeakSet` |
 | 화면 상태와 예약 | `WeakMap`, `MutationObserver`, `ResizeObserver`, 소속 창의 `requestAnimationFrame`과 `cancelAnimationFrame` |
-| Obsidian 연동 | `registerMarkdownCodeBlockProcessor`, `MarkdownRenderer`, `MarkdownRenderChild` |
+| Obsidian 연동 | `registerMarkdownCodeBlockProcessor`, `MarkdownRenderer`, `MarkdownRenderChild`, `registerEditorExtension`과 Obsidian이 제공하는 `@codemirror/lint`·`@codemirror/view` |
 | VS Code 연동 | `markdown.markdownItPlugins`, `markdown.previewScripts`, Webview 패널 |
 | 저장소 구성 | npm workspaces. 패키지 여섯: 엔진, 화면 공통부, 문서 공통부, VS Code 어댑터, Obsidian 어댑터, 명령줄 도구 (처음 셋에서 Phase 2에 셋을 더함) |
 | 번들 | esbuild |
@@ -839,9 +839,9 @@ AD-M002(호스트 추가가 어댑터 하나의 추가로 끝나는가)의 첫 �
 | 화면 실행부 | 변경 | 처음에는 `mountAll`에 `root`를 추가하고 색상 기준별로 결과를 보관했다. ADR-030에서 표시 범위별로도 나누고 감시 해제를 추가한다 |
 | 화면 공통부 - 문서 변환 | 변경 | 재는 자리만 한 문서로 본다. 화면에 같은 문서가 이미 그려져 있어도 섞이지 않는다 |
 
-편집기의 오류 표시(같은 날 추가): 진단을 만드는 일(`markdown/src/diagnose.ts`: 글에서 블록을 찾아 엔진 진입점을 추정 측정으로 부르고 경고를 줄 번호와 함께 모은다)은 문서 공통부에, 편집기에 싣는 일(`vscode/src/diagnostics.ts`)은 어댑터에 둔다. 경고가 예외가 아니라 줄 번호가 있는 값이라(ADR-012) 엔진의 수정 없이 붙었다.
+편집기의 오류 표시(같은 날 추가): 진단을 만드는 일(`markdown/src/diagnose.ts`: 글에서 블록을 찾아 엔진 진입점을 추정 측정으로 부르고 경고를 줄 번호와 함께 모은다)은 문서 공통부에, 편집기에 싣는 일(`vscode/src/diagnostics.ts`, 2026-12-27부터 `obsidian/src/lint.ts`도)은 어댑터에 둔다. 경고가 예외가 아니라 줄 번호가 있는 값이라(ADR-012) 엔진의 수정 없이 붙었다.
 
-옛 표기 고치기(2026-12-25 추가, ADR-032)도 같은 경계를 따른다. 엔진은 고칠 글이 하나로 정해지는 경고에 바뀐 줄의 글(`fix`)을 붙일 뿐 원문을 바꾸지 않는다. 어느 줄을 실제로 고칠지는 문서 공통부의 `fixText`가 다시 진단해 정한다. VS Code 어댑터(`quickfix.ts`)는 그 결과를 편집기의 빠른 수정으로 바꾸고, 명령줄 도구는 파일에 쓴다.
+옛 표기 고치기(2026-12-25 추가, ADR-032)도 같은 경계를 따른다. 엔진은 고칠 글이 하나로 정해지는 경고에 바뀐 줄의 글(`fix`)을 붙일 뿐 원문을 바꾸지 않는다. 어느 줄을 실제로 고칠지는 문서 공통부의 `fixText`가 다시 진단해 정한다. VS Code 어댑터(`quickfix.ts`)는 그 결과를 편집기의 빠른 수정으로 바꾸고, Obsidian 어댑터(`lint.ts`)는 진단 설명의 단추로 바꾼다(ADR-033). 명령줄 도구는 파일에 쓴다.
 
 편집기 문법 안내(2026-12-15 추가)는 같은 경계를 따른다. 문서 공통부의 `completeAt`이 기존 블록 찾기로 전용 언어와 커서 위치를 가려내고, 엔진 진입점의 `completeSyntax`가 종류 등록부의 예제와 속성 표로 후보를 만든다. VS Code와 Obsidian 어댑터는 각 편집기에 후보를 등록하고 선택한 단어를 바꾼다. 진단의 오타 힌트는 엔진이 경고 문구에 붙여 미리보기와 편집기에서 같은 내용을 보인다.
 
