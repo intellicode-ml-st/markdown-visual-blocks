@@ -3,12 +3,13 @@
  * 여기서는 Obsidian 이 제공하는 편집기 진단 기능(@codemirror/lint)에 싣기만 한다.
  */
 import { linter, type Action, type Diagnostic } from '@codemirror/lint';
-import type { Extension } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { Compartment, type Extension, type Text } from '@codemirror/state';
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { diagnose, editsWith, fixText, LANGUAGE, type Diagnosis, type TextEdit } from '@mdv/markdown';
 
-/** 입력을 멈추고 진단하기까지. VS Code 와 같다 */
-const DELAY_MS = 300;
+/** 전용 블록을 여는 줄. 입력할 때마다 보므로 블록을 다 찾지 않는다. 실제 블록이 아닌 줄이 걸려도 진단만 헛돈다 */
+const OPENING = new RegExp(`(?:\`{3,}|~{3,})[ \\t]*${LANGUAGE}(?![^\\s\`])`);
+const hasBlock = (doc: Text): boolean => OPENING.test(doc.toString());
 
 /** 한 번의 편집으로 넣는다. 이름을 붙이지 않으면 바로 앞의 입력과 합쳐져 함께 되돌려진다 */
 function apply(view: EditorView, edits: TextEdit[]): void {
@@ -48,7 +49,7 @@ function actionsFor(found: Diagnosis, edits: TextEdit[]): Action[] {
 function lint(view: EditorView): Diagnostic[] {
   const { doc } = view.state;
   const text = doc.toString();
-  if (!text.includes(LANGUAGE)) return [];
+  if (!OPENING.test(text)) return [];
   try {
     const found = diagnose(text);
     const edits = found.some((d) => d.fix) ? fixText(text).edits : [];
@@ -102,4 +103,41 @@ const theme = EditorView.theme({
   '.cm-tooltip:has(.mdv-lint) .mdv-lint': { display: 'block' },
 });
 
-export const mdvLint = (): Extension => [linter(lint, { delay: DELAY_MS }), theme];
+/**
+ * 설정은 넘기지 않는다. 진단 모듈은 모든 플러그인의 설정을 하나로 합치는데, Obsidian 1.12.7 까지의 모듈은
+ * 기다리는 시간(delay)이 서로 다르면 예외를 던져 노트가 열리지 않는다.
+ */
+const on: Extension = linter(lint);
+const off: Extension = [];
+
+/**
+ * 진단기는 돌 때마다 편집기의 진단 목록을 통째로 바꿔, 다른 플러그인이 직접 넣은 표시를 지운다.
+ * 그래서 전용 블록이 있는 노트에서만 켠다. 한 번 켜면 블록이 없어져도 두어 남은 밑줄을 지우게 한다.
+ */
+const slot = new Compartment();
+const starter = ViewPlugin.fromClass(
+  class {
+    private closed = false;
+    constructor(private readonly view: EditorView) {
+      this.check();
+    }
+    update(update: ViewUpdate): void {
+      if (update.docChanged) this.check();
+    }
+    destroy(): void {
+      this.closed = true;
+    }
+    private check(): void {
+      if (this.isOff() && hasBlock(this.view.state.doc)) queueMicrotask(() => this.start());
+    }
+    /** 편집기는 갱신하는 도중에 다시 바꿀 수 없어 갱신이 끝난 바로 뒤에 켠다 */
+    private start(): void {
+      if (!this.closed && this.isOff()) this.view.dispatch({ effects: slot.reconfigure(on) });
+    }
+    private isOff(): boolean {
+      return slot.get(this.view.state) === off;
+    }
+  },
+);
+
+export const mdvLint = (): Extension => [slot.of(off), starter, theme];

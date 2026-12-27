@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { forEachDiagnostic, forceLinting, type Diagnostic } from '@codemirror/lint';
-import { EditorState, Transaction } from '@codemirror/state';
+import { forEachDiagnostic, forceLinting, linter, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { EditorState, Transaction, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as markdown from '@mdv/markdown';
@@ -17,6 +17,7 @@ const views: EditorView[] = [];
 /** 글을 바꾼 편집마다, 무엇으로 한 편집인지. 실행 취소의 단위다 */
 const edits: (string | undefined)[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   for (const view of views.splice(0)) view.destroy();
   edits.length = 0;
   vi.mocked(markdown.diagnose).mockClear();
@@ -26,12 +27,14 @@ afterEach(() => {
 type Shown = Diagnostic & { text: string; line: number };
 
 /** 문서를 실제 편집기로 연다 */
-function open(...lines: string[]) {
+const open = (...lines: string[]): EditorView => openWith([mdvLint()], ...lines);
+
+function openWith(lints: Extension[], ...lines: string[]): EditorView {
   const view = new EditorView({
     state: EditorState.create({
       doc: lines.join('\n'),
       extensions: [
-        mdvLint(),
+        ...lints,
         EditorView.updateListener.of(({ transactions }) => {
           for (const tr of transactions) if (tr.docChanged) edits.push(tr.annotation(Transaction.userEvent));
         }),
@@ -45,6 +48,7 @@ function open(...lines: string[]) {
 
 /** 기다리지 않고 진단하고, 지금 편집기에 있는 밑줄을 모은다 */
 async function lint(view: EditorView): Promise<Shown[]> {
+  await Promise.resolve(); // 진단기는 블록이 있는 것을 본 바로 뒤에 켜진다
   forceLinting(view);
   await new Promise((resolve) => setTimeout(resolve, 0));
   return shown(view);
@@ -127,6 +131,45 @@ describe('Obsidian 편집 중 진단 표시', () => {
     expect(await lint(open('# 글', '', `${F}js`, 'bax', F))).toEqual([]);
     expect(markdown.diagnose).not.toHaveBeenCalled();
   });
+
+  it('전용 블록이 없는 노트에서는 다른 플러그인이 직접 넣은 표시를 지우지 않는다', async () => {
+    const view = open('# mdv 이야기', '', `${F}mdvx`, 'bax', F);
+    view.dispatch(setDiagnostics(view.state, [{ from: 0, to: 1, severity: 'info', message: '남의 표시' }]));
+    view.dispatch({ changes: { from: view.state.doc.length, insert: ' 글' } });
+    expect((await lint(view)).map((d) => d.message)).toEqual(['남의 표시']);
+  });
+
+  it('편집하다가 전용 블록이 생기면 그때부터 진단하고, 없어지면 밑줄을 지운다', async () => {
+    const view = open('# 글', '', 'rows', '  bax 나', '~~~');
+    expect(await lint(view)).toEqual([]);
+    const at = view.state.doc.line(2).from;
+    view.dispatch({ changes: { from: at, insert: '~~~ mdv' } });
+    expect((await lint(view)).map((d) => d.line)).toEqual([4]);
+    view.dispatch({ changes: { from: at, to: at + 7 } });
+    expect(await lint(view)).toEqual([]);
+  });
+
+  it('블록이 있는 것을 본 바로 뒤에 편집기를 닫아도 멈추지 않는다', async () => {
+    const view = open(`${F}mdv`, 'bax 나', F);
+    const dispatch = vi.spyOn(view, 'dispatch');
+    view.destroy();
+    await Promise.resolve();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  // 진단 모듈은 모든 플러그인의 설정을 하나로 합친다. Obsidian 1.12.7 까지의 모듈은 delay 가 서로 다르면
+  // 예외를 던져 노트가 열리지 않는다. 지금 모듈은 큰 값을 고르므로, 우리가 값을 넘기면 5ms 가 지켜지지 않는다
+  it.each(['먼저', '나중에'])(
+    '기다리는 시간을 정한 다른 진단기보다 %s 켜져도 설정이 부딪치지 않는다',
+    async (order) => {
+      vi.useFakeTimers();
+      const other = linter(() => [], { delay: 5 });
+      const lints = order === '먼저' ? [mdvLint(), other] : [other, mdvLint()];
+      const view = openWith(lints, `${F}mdv`, 'rows', '  bax 나', F);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(shown(view).map((d) => d.line)).toEqual([3]);
+    },
+  );
 
   it('진단이 실패하면 지난 밑줄을 지우고 편집은 계속된다', async () => {
     const view = open(`${F}mdv`, 'rows', '  bax 나', F);
