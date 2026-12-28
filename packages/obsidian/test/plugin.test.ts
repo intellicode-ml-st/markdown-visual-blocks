@@ -200,12 +200,28 @@ describe('블록 이미지 저장 명령 (#72)', () => {
     expect(text('노트/내 문서-mdv-3.svg')).toContain('두번째');
   });
 
-  it('잇따라 다른 블록을 저장해도 둘 다 저장한다', async () => {
-    app.cursor(DOC, TEXT, 3);
-    run(SAVE);
-    app.cursor(DOC, TEXT, 12);
-    run(SAVE);
-    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), WAIT);
+  it('PNG 는 저장한 SVG 로 하나만 만든다', async () => {
+    const drawn: string[] = [];
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload: (() => void) | null = null;
+        set src(url: string) {
+          drawn.push(decodeURIComponent(url.slice(url.indexOf(',') + 1)));
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    await save(12);
+    expect(drawn).toEqual([text('노트/내 문서-mdv-3.svg')]);
+  });
+
+  it('저장하는 동안 다른 블록을 잇따라 저장해도 빠뜨리지 않는다', async () => {
+    for (const line of [12, 3, 12]) {
+      app.cursor(DOC, TEXT, line);
+      run(SAVE);
+    }
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(3), WAIT);
     expect(
       images()
         .filter((path) => path.endsWith('.svg'))
