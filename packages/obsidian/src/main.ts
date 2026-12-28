@@ -8,15 +8,24 @@
 import MarkdownIt from 'markdown-it';
 import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import {
+  blockImageName,
   convertedPath,
   extendMarkdownIt,
+  findBlocks,
   fromAttribute,
   imageNames,
   LANGUAGE,
   linkBlockImages,
   readImageInfo,
 } from '@mdv/markdown';
-import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
+import {
+  addPngs,
+  captureDocument,
+  convertDocument,
+  convertedPage,
+  createLatestRunner,
+  type BlockFigure,
+} from '@mdv/web';
 import { HiddenBlocks } from './hidden';
 import { MdvSuggest } from './completion';
 import { mdvLint } from './lint';
@@ -82,6 +91,17 @@ export default class MdvPlugin extends Plugin {
         const file = this.app.workspace.getActiveFile();
         if (!file || file.extension !== 'md') return false;
         if (!checking) void this.convertToMarkdown(file, true);
+        return true;
+      },
+    });
+
+    // 편집 화면에서만 목록에 나온다. 읽기 화면에는 커서가 없다
+    this.addCommand({
+      id: 'save-block-image',
+      name: '커서가 있는 블록을 이미지로 저장',
+      editorCheckCallback: (checking, editor, { file }) => {
+        if (file?.extension !== 'md') return false;
+        if (!checking) void this.saveBlockImage(file, editor.getValue(), editor.getCursor().line);
         return true;
       },
     });
@@ -218,22 +238,66 @@ export default class MdvPlugin extends Plugin {
 
   private async markdownNow(file: TFile): Promise<{ target: string; figures: number; warnings: number }> {
     const text = (await this.textOf(file.path)) ?? '';
-    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
-    const html = await this.inlineImages(md.render(text), folderOf(file.path));
-    const captured = await captureDocument(document, html);
     // PNG 를 만들지 못한 블록은 SVG 만 쓰고 경고 줄로 알린다. 변환은 끝까지 간다
-    const { figures, lines } = await addPngs(captured.figures);
+    const { figures, lines } = await addPngs(await this.capture(file, text));
     const { markdown, images } = linkBlockImages(text, file.path, figures);
-    for (const { base, figure } of images) {
-      await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
-      if (!figure.pngBase64) continue;
-      const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
-      await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
-    }
+    for (const { base, figure } of images) await this.writeImage(base, figure);
     const target = convertedPath(file.path, 'md');
     await this.app.vault.adapter.write(target, markdown);
-    const warnings =
-      captured.lines.length + lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
+    const warnings = lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
     return { target, figures: images.length, warnings };
+  }
+
+  /**
+   * 커서가 있는 블록 하나를 `이름-mdv-N.svg`/`.png` 로 저장한다. 그림과 이름은 GitHub용 변환과 같고, 있던 파일은 덮어쓴다.
+   * text: 편집기의 글. 아직 저장하지 않은 편집도 들어간다. line: 커서의 줄 (0부터)
+   */
+  private async saveBlockImage(file: TFile, text: string, line: number): Promise<void> {
+    const blocks = findBlocks(text);
+    const index = blocks.findIndex((b) => line >= b.open && line <= b.close);
+    if (index < 0) {
+      new Notice('MDV: 커서가 mdv 블록 안에 있어야 함.');
+      return;
+    }
+    const base = blockImageName(file.path, index + 1);
+    try {
+      await this.latest(`${base}#image`, async () => {
+        // 정의와 설정, 이름 참조가 다른 블록에 있을 수 있어 문서의 블록을 함께 그리고, 그 블록만 파일로 만든다
+        const captured = await this.capture(file, text);
+        const figure = captured.find((f) => f.line === blocks[index]!.startLine);
+        if (!figure?.svg) {
+          const reasons = figure?.warnings.join(' / ');
+          new Notice(
+            `MDV: 이미지를 만들 수 없음. ${reasons || '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'}`,
+          );
+          return;
+        }
+        const { figures, lines } = await addPngs([figure]);
+        await this.writeImage(base, { ...figures[0]!, svg: figure.svg });
+        const name = base.split('/').pop()!;
+        const note = figure.warnings.length > 0 ? ` (경고 ${figure.warnings.length}건)` : '';
+        new Notice(
+          lines.length > 0
+            ? `MDV: ${name}.svg 저장 완료, PNG 생성 실패.${note} ${lines.join(' ')}`
+            : `MDV: ${name}.svg, ${name}.png 저장 완료.${note}`,
+        );
+      });
+    } catch (error) {
+      new Notice(`MDV: 블록 이미지 저장 실패. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** 문서의 블록마다 파일로 저장할 그림을 만든다 */
+  private async capture(file: TFile, text: string): Promise<BlockFigure[]> {
+    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
+    return captureDocument(document, await this.inlineImages(md.render(text), folderOf(file.path)));
+  }
+
+  /** 그림 하나를 SVG 와 PNG 파일로 쓴다. PNG 를 만들지 못했으면 SVG 만 쓴다 */
+  private async writeImage(base: string, figure: { svg: string; pngBase64?: string }): Promise<void> {
+    await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
+    if (!figure.pngBase64) return;
+    const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
+    await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
   }
 }

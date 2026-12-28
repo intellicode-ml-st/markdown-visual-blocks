@@ -85,6 +85,15 @@ interface Command {
   name: string;
   callback?: () => void;
   checkCallback?: (checking: boolean) => boolean | void;
+  editorCheckCallback?: (checking: boolean, editor: FakeEditor, info: EditorInfo) => boolean | void;
+}
+interface FakeEditor {
+  getValue(): string;
+  getCursor(): { line: number; ch: number };
+}
+interface EditorInfo {
+  editor: FakeEditor;
+  file: TFile | null;
 }
 type CodeBlockProcessor = (source: string, el: HTMLElement, ctx: unknown) => unknown;
 
@@ -127,6 +136,13 @@ export class Plugin extends Component {
   /** 검사용: 명령 팔레트에서 실행하듯 부른다. 실행할 수 없는 상태면 false */
   runCommand(id: string): boolean {
     const command = this.commands.find((c) => c.id === id);
+    if (command?.editorCheckCallback) {
+      // Obsidian 은 편집 중인 편집기가 있을 때만 부른다. 읽기 화면에는 없다
+      const info = this.app.workspace.activeEditor;
+      if (!info || !command.editorCheckCallback(true, info.editor, info)) return false;
+      command.editorCheckCallback(false, info.editor, info);
+      return true;
+    }
     if (command?.callback) {
       command.callback();
       return true;
@@ -193,6 +209,7 @@ export function fakeApp() {
         return () => editors.delete(listener);
       },
       getActiveFile: () => active,
+      activeEditor: null as EditorInfo | null,
       getActiveViewOfType: () => null,
       getLeavesOfType: () => [...buffers.values()].map((view) => ({ view })),
     },
@@ -201,6 +218,13 @@ export function fakeApp() {
       files.set(path, text);
       active = new TFile(path);
       return active;
+    },
+    /** 검사용: 편집기에 커서를 둔다. 줄은 0부터. text 는 아직 저장하지 않은 글, path 가 null 이면 파일이 없는 편집기 */
+    cursor(path: string | null, text: string, line: number): void {
+      app.workspace.activeEditor = {
+        editor: { getValue: () => text, getCursor: () => ({ line, ch: 0 }) },
+        file: path === null ? null : new TFile(path),
+      };
     },
     /** 검사용: 문서를 고친다 (바뀜 알림을 보낸다) */
     modify(path: string, text: string): void {

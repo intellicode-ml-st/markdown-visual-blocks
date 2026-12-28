@@ -137,6 +137,108 @@ describe('GitHub용 변환 명령', () => {
   });
 });
 
+describe('블록 이미지 저장 명령 (#72)', () => {
+  const SAVE = 'save-block-image';
+  const images = (): string[] => [...app.files.keys()].filter((path) => path !== DOC);
+  /** 0부터 세는 줄에 커서를 두고 저장한 뒤, 뜬 안내를 돌려준다 */
+  const save = async (line: number, doc = TEXT): Promise<string> => {
+    const before = Notice.shown.length;
+    app.cursor(DOC, doc, line);
+    expect(run(SAVE)).toBe(true);
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(before + 1), WAIT);
+    return Notice.shown[before]!;
+  };
+
+  it.each([
+    ['여는 울타리', 11],
+    ['내용', 12],
+    ['닫는 울타리', 13],
+  ])('커서가 %s 줄에 있으면 그 블록만 저장한다', async (_, line) => {
+    expect(await save(line)).toBe('MDV: 내 문서-mdv-3.svg, 내 문서-mdv-3.png 저장 완료.');
+    expect(images()).toEqual(['노트/내 문서-mdv-3.svg', '노트/내 문서-mdv-3.png']);
+    const png = app.files.get('노트/내 문서-mdv-3.png') as ArrayBuffer;
+    expect(Buffer.from(png).toString('base64')).toBe(STUB_PNG_BASE64);
+    expect(text(DOC)).toBe(TEXT);
+  });
+
+  it('GitHub용 변환이 만드는 그림과 글자 단위로 같다', async () => {
+    await save(12);
+    const saved = text('노트/내 문서-mdv-3.svg');
+    app.files.delete('노트/내 문서-mdv-3.svg');
+    run('convert-document-markdown');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), WAIT);
+    expect(saved).toMatch(/^<svg/);
+    expect(text('노트/내 문서-mdv-3.svg')).toBe(saved);
+  });
+
+  it('커서가 블록 밖이면 알리기만 한다', async () => {
+    for (const line of [0, 5, 10]) expect(await save(line)).toBe('MDV: 커서가 mdv 블록 안에 있어야 함.');
+    expect(images()).toEqual([]);
+  });
+
+  it.each([
+    ['설정', ['config', 'font-size: 13'], '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'],
+    ['숨긴 정의', ['define 틀', 'hide: yes', 'box 가'], '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'],
+    ['오류', ['use 없는정의'], '없는정의'],
+  ])('%s 블록이면 이유를 알리고 파일을 만들지 않는다', async (_, body, reason) => {
+    const notice = await save(1, [`${F}mdv`, ...body, F].join('\n'));
+    expect(notice).toMatch(/^MDV: 이미지를 만들 수 없음\. /);
+    expect(notice).toContain(reason);
+    expect(images()).toEqual([]);
+  });
+
+  it('아직 저장하지 않은 편집이 그림에 들어간다', async () => {
+    await save(12, TEXT.replace('box 다', 'box 방금적음'));
+    expect(text('노트/내 문서-mdv-3.svg')).toContain('방금적음');
+    expect(text(DOC)).toBe(TEXT);
+  });
+
+  it('다시 저장하면 덮어쓴다', async () => {
+    await save(12);
+    await save(12, TEXT.replace('box 다', 'box 두번째'));
+    expect(images()).toEqual(['노트/내 문서-mdv-3.svg', '노트/내 문서-mdv-3.png']);
+    expect(text('노트/내 문서-mdv-3.svg')).toContain('두번째');
+  });
+
+  it('잇따라 다른 블록을 저장해도 둘 다 저장한다', async () => {
+    app.cursor(DOC, TEXT, 3);
+    run(SAVE);
+    app.cursor(DOC, TEXT, 12);
+    run(SAVE);
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), WAIT);
+    expect(
+      images()
+        .filter((path) => path.endsWith('.svg'))
+        .sort(),
+    ).toEqual(['노트/내 문서-mdv-1.svg', '노트/내 문서-mdv-3.svg']);
+  });
+
+  it('PNG 를 만들지 못하면 SVG 만 저장하고 알린다', async () => {
+    stubCanvas('data:,');
+    expect(await save(12)).toMatch(/^MDV: 내 문서-mdv-3\.svg 저장 완료, PNG 생성 실패\. .*캔버스/);
+    expect(images()).toEqual(['노트/내 문서-mdv-3.svg']);
+  });
+
+  it('파일을 쓰지 못하면 알린다', async () => {
+    vi.spyOn(app.vault.adapter, 'write').mockRejectedValue(new Error('쓰기 금지'));
+    expect(await save(12)).toBe('MDV: 블록 이미지 저장 실패. 쓰기 금지');
+  });
+
+  it('경고는 그 블록의 것만 센다', async () => {
+    const doc = [`${F}mdv`, 'image ./없음.png', F, `${F}mdv`, 'box 가', F].join('\n');
+    expect(await save(1, doc)).toContain('(경고 1건)');
+    expect(await save(4, doc)).not.toContain('경고');
+  });
+
+  it('편집 중인 Markdown 노트가 없으면 명령을 쓸 수 없다', () => {
+    expect(run(SAVE)).toBe(false); // 읽기 화면
+    app.cursor(null, TEXT, 12);
+    expect(run(SAVE)).toBe(false);
+    app.cursor('노트/판.canvas', TEXT, 12);
+    expect(run(SAVE)).toBe(false);
+  });
+});
+
 describe('HTML 변환 명령', () => {
   it('블록을 그림으로 바꾼 HTML 파일 하나를 만든다', async () => {
     run('convert-document');
