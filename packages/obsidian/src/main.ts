@@ -1,6 +1,6 @@
 /**
  * Obsidian 어댑터. Obsidian 의 기능을 부르는 코드는 이 패키지에만 있다 (의존 규칙 6).
- * 전용 언어의 코드 블록 처리기, 편집기 문법 완성, 문서 변환 명령을 등록한다.
+ * 전용 언어의 코드 블록 처리기, 편집기 문법 완성과 진단 표시, 문서 변환 명령을 등록한다.
  *
  * Obsidian 은 블록을 하나씩, 화면에 보일 때 그린다. 한 문서의 블록이 한자리에 모여 있지 않다.
  * 그래서 블록 자리마다 그 블록과, 그 블록이 기대는 블록(문서의 설정과 정의)을 함께 놓고 그 범위만 그린다.
@@ -19,6 +19,7 @@ import {
 import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
 import { HiddenBlocks } from './hidden';
 import { MdvSuggest } from './completion';
+import { mdvLint } from './lint';
 import { folderOf, Refresh } from './refresh';
 export { UNMATCHED_ID } from './view';
 
@@ -32,6 +33,7 @@ export default class MdvPlugin extends Plugin {
 
   override onload(): void {
     this.registerEditorSuggest(new MdvSuggest(this.app));
+    this.registerEditorExtension(mdvLint());
     const refresh = new Refresh(this.app, (path, saved) => this.textOf(path, saved), new HiddenBlocks(this));
     this.registerMarkdownCodeBlockProcessor(LANGUAGE, (source, el, ctx) => refresh.add(source, el, ctx));
     this.registerEvent(

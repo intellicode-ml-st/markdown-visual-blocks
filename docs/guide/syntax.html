@@ -1526,7 +1526,7 @@ style key
 <p>속성 형식이 틀리면 그 종류에서 쓸 수 있는 속성을 제안합니다. 예를 들어 <code>circle {widths=100}</code>에는 <code>width: 100</code>을 제안합니다. 묶음에 적용할 수 있는 스타일에서는 <code>style s {widths=30% *}</code>처럼 구분자가 틀렸다면 <code>widths: 30% *</code>를 제안합니다.</p>
 <p>연결선, 조각, 문서 정의, 스타일 이름을 잘못 썼을 때도 가까운 이름을 알려 줍니다. 후보가 256개를 넘으면 이름 힌트를 생략합니다. 한 블록에서 연결선, 조각과 문서 정의, 스타일은 각각 이름을 최대 1만 회 비교합니다. 여러 정의를 펼칠 때도 조각과 문서 정의의 비교 횟수는 합산합니다. 한도에 도달해도 오류가 난 줄은 모두 알려 줍니다.</p>
 <p>종류나 속성, 색 이름, 선택할 수 있는 값에 오타가 있으면 진단 끝에 가까운 표기를 제안합니다. 아래 예제의 <code>bx</code>에는 <code>힌트: &quot;box&quot;</code>가 붙습니다. <code>skyish</code>처럼 비슷한 후보가 없거나 가장 가까운 후보가 여럿이면 힌트를 생략합니다. 원문은 그대로 두므로 제안이 맞으면 직접 고치세요.</p>
-<p>연결의 <code>#</code>이 빠진 <code>a -&gt; b</code>와 값을 콜론으로 적은 <code>이름: 값</code>은 예전 표기입니다. VS Code의 빠른 수정이나 <code>mdv fix</code>로 고칠 수 있습니다. 방법은 사용 가이드의 &quot;옛 표기 고치기&quot;에 있습니다.</p>
+<p>연결의 <code>#</code>이 빠진 <code>a -&gt; b</code>와 값을 콜론으로 적은 <code>이름: 값</code>은 예전 표기입니다. VS Code의 빠른 수정, Obsidian의 고치기 단추, <code>mdv fix</code>로 고칠 수 있습니다. 방법은 사용 가이드의 &quot;옛 표기 고치기&quot;에 있습니다.</p>
 <div class="mdv-block" data-mdv-id="b935" data-mdv-line="937" data-mdv-source="cols&#10;  box #a 요청&#10;  bx #b 처리&#10;  box #c 응답 {fill: skyish}&#10;#a -&gt; #b&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   box #a 요청
   bx #b 처리

@@ -95,6 +95,10 @@ export class Plugin extends Component {
   registerEditorSuggest(suggest: EditorSuggest): void {
     this.suggest = suggest;
   }
+  readonly editorExtensions: unknown[] = [];
+  registerEditorExtension(extension: unknown): void {
+    this.editorExtensions.push(extension);
+  }
   readonly commands: Command[] = [];
   readonly processors = new Map<string, CodeBlockProcessor>();
   constructor(
