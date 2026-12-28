@@ -5,11 +5,23 @@
 import { linter, type Action, type Diagnostic } from '@codemirror/lint';
 import { Compartment, type Extension, type Text } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
-import { diagnose, editsWith, fixText, LANGUAGE, type Diagnosis, type TextEdit } from '@mdv/markdown';
+import {
+  diagnose,
+  editsWith,
+  findBlocks,
+  fixText,
+  LANGUAGE,
+  type Diagnosis,
+  type TextEdit,
+} from '@mdv/markdown';
 
-/** 전용 블록을 여는 줄. 입력할 때마다 보므로 블록을 다 찾지 않는다. 실제 블록이 아닌 줄이 걸려도 진단만 헛돈다 */
+/** 전용 블록을 여는 것처럼 보이는 줄. 입력할 때마다 보므로 이것이 있을 때만 블록을 찾는다 */
 const OPENING = new RegExp(`(?:\`{3,}|~{3,})[ \\t]*${LANGUAGE}(?![^\\s\`])`);
-const hasBlock = (doc: Text): boolean => OPENING.test(doc.toString());
+/** 다른 코드 블록 안에 예시로 적은 것은 블록이 아니다 */
+const hasBlock = (doc: Text): boolean => {
+  const text = doc.toString();
+  return OPENING.test(text) && findBlocks(text).length > 0;
+};
 
 /** 한 번의 편집으로 넣는다. 이름을 붙이지 않으면 바로 앞의 입력과 합쳐져 함께 되돌려진다 */
 function apply(view: EditorView, edits: TextEdit[]): void {
