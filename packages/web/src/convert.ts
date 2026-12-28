@@ -8,6 +8,12 @@ import { composeSvg, FRAGMENT_CLASS, FRAGMENT_CSS } from './capture';
 import { BLOCK_SELECTOR, mountAll, releaseRoot, resultOf, type MountOptions } from './mount';
 import { svgToPngBase64 } from './png';
 
+/** 파일에 넣지 못해 자리만 남긴 이미지. 어느 블록의 것인지 함께 적는다 */
+export interface MissingImage {
+  block: Element;
+  line: string;
+}
+
 /** 늦게 읽히는 이미지가 자리를 다시 잡을 때까지 기다리는 시간 */
 const SETTLE_MS = 400;
 
@@ -20,7 +26,7 @@ export async function stageDocument(
   doc: Document,
   html: string,
   whole: boolean,
-): Promise<{ work: HTMLElement; lines: string[] }> {
+): Promise<{ work: HTMLElement; missing: MissingImage[] }> {
   if (!doc.getElementById('mdv-fragment-css')) {
     const style = doc.createElement('style');
     style.id = 'mdv-fragment-css';
@@ -36,7 +42,7 @@ export async function stageDocument(
   doc.body.appendChild(work);
   try {
     // 블록 안에서, 파일에 넣을 수 없는 이미지(웹 주소, 읽지 못한 파일)는 자리만 남긴다
-    const lines: string[] = [];
+    const missing: MissingImage[] = [];
     work.querySelectorAll<HTMLImageElement>(`${BLOCK_SELECTOR} img`).forEach((img) => {
       if ((img.getAttribute('src') ?? '').startsWith('data:')) return;
       const name = img.dataset.src ?? img.getAttribute('src') ?? '';
@@ -44,8 +50,9 @@ export async function stageDocument(
       holder.textContent = name;
       holder.style.cssText =
         'border: 1.5px dashed #999999; color: #666666; font-size: 12px; padding: 24px 8px; text-align: center;';
+      const block = img.closest(BLOCK_SELECTOR)!;
       img.replaceWith(holder);
-      lines.push(`경고: 이미지를 파일에 포함하지 못함: "${name}". 자리만 표시함.`);
+      missing.push({ block, line: `경고: 이미지를 파일에 포함하지 못함: "${name}". 자리만 표시함.` });
     });
 
     // 재는 자리만 한 문서로 보고, 이 범위에만 고정한 색을 쓴다.
@@ -60,7 +67,7 @@ export async function stageDocument(
     // 기다린 뒤에는 전부 다시 잰다. 그 사이에 읽힌 이미지의 크기가 반영된다.
     // 화면이 보이지 않는 창에서는 다음 화면 갱신 때 하는 다시 배치가 돌지 않을 수 있어, 그것에 기대지 않는다
     mountAll(doc, new Set(work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR)), work, fixed);
-    return { work, lines };
+    return { work, missing };
   } catch (error) {
     releaseRoot(work);
     work.remove();
@@ -73,11 +80,11 @@ export async function withStagedDocument<T>(
   doc: Document,
   html: string,
   whole: boolean,
-  read: (work: HTMLElement, lines: string[]) => T,
+  read: (work: HTMLElement, missing: MissingImage[]) => T,
 ): Promise<T> {
-  const { work, lines } = await stageDocument(doc, html, whole);
+  const { work, missing } = await stageDocument(doc, html, whole);
   try {
-    return read(work, lines);
+    return read(work, missing);
   } finally {
     releaseRoot(work);
     work.remove();
@@ -92,8 +99,8 @@ export async function convertDocument(
   doc: Document,
   html: string,
 ): Promise<{ html: string; warnings: number }> {
-  return withStagedDocument(doc, html, true, (work, lines) => {
-    let warnings = lines.length;
+  return withStagedDocument(doc, html, true, (work, missing) => {
+    let warnings = missing.length;
     const reserved = new Set(
       [...work.querySelectorAll('[id]')].filter((e) => !e.closest(BLOCK_SELECTOR)).map((e) => e.id),
     );
@@ -136,19 +143,16 @@ export interface BlockFigure {
   svg?: string;
   width: number;
   height: number;
+  /** 그 블록의 경고. 파일에 넣지 못한 이미지도 여기 든다 */
   warnings: string[];
 }
 
 /**
  * 문서의 전용 블록마다 그림을 만든다 (GitHub용 변환). 블록 이미지 저장과 같은 방식으로 실제 측정값으로 그린다.
  * 어느 블록을 무엇으로 바꿀지와 파일 이름은 부르는 쪽이 정한다.
- * lines: 블록 밖의 경고 (파일에 넣지 못한 이미지 등)
  */
-export async function captureDocument(
-  doc: Document,
-  html: string,
-): Promise<{ figures: BlockFigure[]; lines: string[] }> {
-  return withStagedDocument(doc, html, false, (work, lines) => {
+export async function captureDocument(doc: Document, html: string): Promise<BlockFigure[]> {
+  return withStagedDocument(doc, html, false, (work, missing) => {
     const figures: BlockFigure[] = [];
     work.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((wrapper) => {
       const result = resultOf(wrapper);
@@ -160,10 +164,13 @@ export async function captureDocument(
         ...(block.status === 'drawn' && block.svg ? { svg: composeSvg(block, slots) } : {}),
         width: block.width,
         height: block.height,
-        warnings: block.warnings.map(formatWarning),
+        warnings: [
+          ...block.warnings.map(formatWarning),
+          ...missing.filter((image) => image.block === wrapper).map((image) => image.line),
+        ],
       });
     });
-    return { figures, lines };
+    return figures;
   });
 }
 

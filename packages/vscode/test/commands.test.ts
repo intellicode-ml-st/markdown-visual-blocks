@@ -351,6 +351,18 @@ describe('블록 이미지 저장 명령', () => {
     ]);
     expect(host.text('/work/풀린이름-mdv-3.svg')).toMatch(/^<svg/);
   });
+
+  it('경고는 그 블록의 것만 센다', async () => {
+    const doc = [`${F}mdv`, 'image ./없음.png', F, `${F}mdv`, 'box 가', F].join('\n');
+    for (const line of [1, 4]) {
+      host.open(host.document('/work/그림.md', doc), { line, character: 0 });
+      await run('mdv.saveBlockImage');
+    }
+    expect(host.messages.map((m) => m.text)).toEqual([
+      'MDV: 그림-mdv-1.svg, 그림-mdv-1.png 저장 완료. (경고 1건)',
+      'MDV: 그림-mdv-2.svg, 그림-mdv-2.png 저장 완료.',
+    ]);
+  });
 });
 
 describe('이미지를 찾는 이름 (#74)', () => {

@@ -31,7 +31,7 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
   };
 
   const capture = async (html: string, line: number): Promise<void> => {
-    await withStagedDocument(doc, html, false, (work, lines) => {
+    await withStagedDocument(doc, html, false, (work, missing) => {
       const target = work.querySelector<HTMLElement>(`${BLOCK_SELECTOR}[data-mdv-line="${line}"]`);
       const result = target ? resultOf(target) : undefined;
       if (!result) throw new Error('대상 블록을 찾을 수 없음');
@@ -41,14 +41,14 @@ export function startPanel(doc: Document, post: (message: FromPanel) => void): v
         throw new Error(warnings.map(formatWarning).join(' / ') || '그림이 없는 블록임');
       }
       const svg = composeSvg(block, slots);
-      show(svg, block.width, block.height, [...warnings.map(formatWarning), ...lines]);
+      const images = missing.filter((image) => image.block === target).map((image) => image.line);
+      show(svg, block.width, block.height, [...warnings.map(formatWarning), ...images]);
     });
   };
 
   const figures = async (html: string): Promise<void> => {
-    const captured = await captureDocument(doc, html);
-    const { figures: all, lines } = await addPngs(captured.figures);
-    post({ type: 'figures', figures: all, lines: [...captured.lines, ...lines] });
+    const { figures: all, lines } = await addPngs(await captureDocument(doc, html));
+    post({ type: 'figures', figures: all, lines });
   };
 
   window.addEventListener('message', (event: MessageEvent<ToPanel>) => {
