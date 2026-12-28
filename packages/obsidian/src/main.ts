@@ -5,6 +5,7 @@
  * Obsidian 은 블록을 하나씩, 화면에 보일 때 그린다. 한 문서의 블록이 한자리에 모여 있지 않다.
  * 그래서 블록 자리마다 그 블록과, 그 블록이 기대는 블록(문서의 설정과 정의)을 함께 놓고 그 범위만 그린다.
  */
+import { describeBlock } from '@mdv/engine';
 import MarkdownIt from 'markdown-it';
 import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import {
@@ -32,6 +33,15 @@ import { mdvLint } from './lint';
 import { folderOf, Refresh } from './refresh';
 export { UNMATCHED_ID } from './view';
 
+/** 블록에 저장할 그림이 없는 까닭. 경고가 있어도 그림이 없는 까닭은 따로일 수 있다 */
+function noFigureReason(source: string, figure: BlockFigure | undefined): string {
+  if (!figure) return 'HTML 안처럼 블록으로 그려지지 않는 자리에 있음.';
+  // 설정 블록은 틀린 줄이 있으면 failed 가 되지만, 고쳐도 그림은 없다
+  if (figure.status === 'failed' && describeBlock(source).role !== 'config')
+    return figure.warnings.join(' / ');
+  return '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.';
+}
+
 export default class MdvPlugin extends Plugin {
   /**
    * 같은 문서의 같은 변환본은 한 번에 하나만 만든다. 도는 동안 들어온 요청은 하나로 모였다가
@@ -39,6 +49,8 @@ export default class MdvPlugin extends Plugin {
    */
   private latest = createLatestRunner();
   private timers = new Map<string, number>();
+  /** 노트마다, 이미지 파일을 쓰는 일 가운데 마지막 것이 끝나는 때 */
+  private turns = new Map<string, Promise<unknown>>();
 
   override onload(): void {
     this.registerEditorSuggest(new MdvSuggest(this.app));
@@ -223,7 +235,7 @@ export default class MdvPlugin extends Plugin {
   private async convertToMarkdown(file: TFile, announce: boolean): Promise<void> {
     try {
       const { target, figures, warnings } = await this.latest(`${file.path}#md`, () =>
-        this.markdownNow(file),
+        this.inTurn(file.path, () => this.markdownNow(file)),
       );
       if (announce) {
         const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
@@ -261,15 +273,12 @@ export default class MdvPlugin extends Plugin {
     }
     const base = blockImageName(file.path, index + 1);
     try {
-      await this.latest(`${base}#image`, async () => {
+      const saveNow = async (): Promise<void> => {
         // 정의와 설정, 이름 참조가 다른 블록에 있을 수 있어 문서의 블록을 함께 그리고, 그 블록만 파일로 만든다
         const captured = await this.capture(file, text);
         const figure = captured.find((f) => f.line === blocks[index]!.startLine);
         if (!figure?.svg) {
-          const reasons = figure?.warnings.join(' / ');
-          new Notice(
-            `MDV: 이미지를 만들 수 없음. ${reasons || '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'}`,
-          );
+          new Notice(`MDV: 이미지를 만들 수 없음. ${noFigureReason(blocks[index]!.source, figure)}`);
           return;
         }
         const { figures, lines } = await addPngs([figure]);
@@ -281,10 +290,27 @@ export default class MdvPlugin extends Plugin {
             ? `MDV: ${name}.svg 저장 완료, PNG 생성 실패.${note} ${lines.join(' ')}`
             : `MDV: ${name}.svg, ${name}.png 저장 완료.${note}`,
         );
-      });
+      };
+      await this.latest(`${base}#image`, () => this.inTurn(file.path, saveNow));
     } catch (error) {
       new Notice(`MDV: 블록 이미지 저장 실패. ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /**
+   * 한 노트의 이미지 파일을 쓰는 일(GitHub용 변환, 블록 이미지 저장)을 들어온 차례대로 하나씩 한다.
+   * 함께 돌면 먼저 글을 읽은 변환이, 나중에 저장한 그림을 옛 그림으로 덮는다.
+   * latest 에 같은 key 를 주면 기다리던 일이 나중 것으로 바뀌어 하나가 사라지므로 따로 둔다
+   */
+  private inTurn<T>(path: string, job: () => Promise<T>): Promise<T> {
+    const run = (this.turns.get(path) ?? Promise.resolve()).then(job);
+    const done = run
+      .catch(() => undefined) // 앞의 일이 실패해도 다음 일은 한다
+      .then(() => {
+        if (this.turns.get(path) === done) this.turns.delete(path);
+      });
+    this.turns.set(path, done);
+    return run;
   }
 
   /** 문서의 블록마다 파일로 저장할 그림을 만든다 */

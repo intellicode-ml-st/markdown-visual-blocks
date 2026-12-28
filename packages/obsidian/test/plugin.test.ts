@@ -176,14 +176,25 @@ describe('블록 이미지 저장 명령 (#72)', () => {
     expect(images()).toEqual([]);
   });
 
+  const NO_FIGURE = '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.';
   it.each([
-    ['설정', ['config', 'font-size: 13'], '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'],
-    ['숨긴 정의', ['define 틀', 'hide: yes', 'box 가'], '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.'],
-    ['오류', ['use 없는정의'], '없는정의'],
-  ])('%s 블록이면 이유를 알리고 파일을 만들지 않는다', async (_, body, reason) => {
-    const notice = await save(1, [`${F}mdv`, ...body, F].join('\n'));
-    expect(notice).toMatch(/^MDV: 이미지를 만들 수 없음\. /);
-    expect(notice).toContain(reason);
+    ['설정', [`${F}mdv`, 'config', 'font-size: 13', F], NO_FIGURE],
+    ['모르는 줄이 든 설정', [`${F}mdv`, 'config', '모름: 1', F], NO_FIGURE],
+    ['숨긴 정의', [`${F}mdv`, 'define 틀', 'hide: yes', 'box 가', F], NO_FIGURE],
+    ['이미지가 없는 숨긴 정의', [`${F}mdv`, 'define 틀', 'hide: yes', 'image ./없음.png', F], NO_FIGURE],
+    ['도움말', [`${F}mdv`, '/help', F], NO_FIGURE],
+    [
+      'HTML 안의',
+      ['<div>', `${F}mdv`, 'box 가', F, '</div>'],
+      'HTML 안처럼 블록으로 그려지지 않는 자리에 있음.',
+    ],
+    ['오류', [`${F}mdv`, 'use 없는정의', F], /^오류 MDV4006 .*없는정의/],
+  ])('%s 블록이면 이유를 알리고 파일을 만들지 않는다', async (_, doc, reason) => {
+    const head = 'MDV: 이미지를 만들 수 없음. ';
+    const notice = await save(2, doc.join('\n'));
+    expect(notice.slice(0, head.length)).toBe(head);
+    if (typeof reason === 'string') expect(notice.slice(head.length)).toBe(reason);
+    else expect(notice.slice(head.length)).toMatch(reason);
     expect(images()).toEqual([]);
   });
 
@@ -227,6 +238,34 @@ describe('블록 이미지 저장 명령 (#72)', () => {
         .filter((path) => path.endsWith('.svg'))
         .sort(),
     ).toEqual(['노트/내 문서-mdv-1.svg', '노트/내 문서-mdv-3.svg']);
+  });
+
+  it('GitHub용 변환이 도는 동안 저장한 새 그림을 변환이 옛 그림으로 덮지 않는다 (#78 리뷰)', async () => {
+    // 변환이 옛 글을 읽은 뒤, 첫 파일을 쓰려는 때에 멈춰 둔다. 저장이 기다리지 않고 끝나면 그 뒤에 풀린다
+    const write = app.vault.adapter.write;
+    let held = false;
+    vi.spyOn(app.vault.adapter, 'write').mockImplementation(async (path, data) => {
+      if (!held) {
+        held = true;
+        await new Promise((r) => setTimeout(r, 900));
+      }
+      return write(path, data);
+    });
+    run('convert-document-markdown');
+    await vi.waitFor(() => expect(held).toBe(true), { ...WAIT, interval: 5 });
+    app.cursor(DOC, TEXT.replace('box 다', 'box 새로'), 12);
+    run(SAVE);
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), WAIT);
+    expect(text('노트/내 문서-mdv-3.svg')).toContain('새로');
+    expect(text('노트/내 문서_converted.md')).toContain('-mdv-3.svg');
+  });
+
+  it('앞의 변환이 실패해도 저장은 된다', async () => {
+    vi.spyOn(app.vault.adapter, 'write').mockRejectedValueOnce(new Error('쓰기 금지'));
+    run('convert-document-markdown');
+    expect(await save(12)).toContain('변환 실패');
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(2), WAIT);
+    expect(Notice.shown[1]).toContain('저장 완료');
   });
 
   it('PNG 를 만들지 못하면 SVG 만 저장하고 알린다', async () => {
