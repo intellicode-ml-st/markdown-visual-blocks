@@ -142,26 +142,30 @@ export default class MdvPlugin extends Plugin {
     );
   }
 
-  /** 지금 문서의 글. 편집 중이면 아직 저장되지 않은 내용을 쓴다 */
+  /** 지금 문서의 글. 편집 중이면 아직 저장되지 않은 내용을 쓴다. 다른 탭이나 창에서 편집 중인 것도 본다 */
   private async textOf(path: string, saved = false): Promise<string | undefined> {
-    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    if (!saved && view?.file?.path === path) return view.editor.getValue();
+    if (!saved) {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (view?.file?.path === path) return view.editor.getValue();
+      const [typed] = this.typedIn(path);
+      if (typed !== undefined) return typed;
+    }
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return;
     const text = await this.app.vault.cachedRead(file);
-    // 다른 창에서 편집 중일 수도 있다. 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다.
-    if (saved) {
-      for (const { view } of this.app.workspace.getLeavesOfType('markdown')) {
-        if (
-          view instanceof MarkdownView &&
-          view.file?.path === path &&
-          view.getMode() === 'source' &&
-          view.editor.getValue() !== text
-        )
-          return;
-      }
-    }
+    // 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다
+    if (saved && this.typedIn(path).some((typed) => typed !== text)) return;
     return text;
+  }
+
+  /** 그 노트를 편집 화면으로 연 곳마다, 편집기의 글 */
+  private typedIn(path: string): string[] {
+    return this.app.workspace
+      .getLeavesOfType('markdown')
+      .map(({ view }) => view)
+      .filter((view): view is MarkdownView => view instanceof MarkdownView)
+      .filter((view) => view.file?.path === path && view.getMode() === 'source')
+      .map((view) => view.editor.getValue());
   }
 
   /** 문서에 적힌 이미지 경로의 파일을 읽는다. 찾지 못하면 예외가 난다 */

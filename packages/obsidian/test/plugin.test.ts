@@ -260,6 +260,38 @@ describe('블록 이미지 저장 명령 (#72)', () => {
     expect(text('노트/내 문서_converted.md')).toContain('-mdv-3.svg');
   });
 
+  it('기다리던 변환이 나중에 돌아도, 다른 탭에 열어 둔 노트의 저장하지 않은 글을 쓴다 (#78 리뷰)', async () => {
+    const edited = TEXT.replace('box 다', 'box 새로');
+    run('convert-document-markdown');
+    run('convert-document-markdown');
+    app.edit(DOC, edited); // 파일은 아직 옛 글이고, 이 노트는 활성 화면이 아니다
+    app.cursor(DOC, edited, 12);
+    run(SAVE);
+    await idle();
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(3), WAIT);
+    expect(conversions.md).toBe(2);
+    expect(text('노트/내 문서-mdv-3.svg')).toContain('새로');
+  });
+
+  it('여럿이 겹쳐도 한 노트의 그림은 한 번에 하나씩 그린다 (#78 리뷰)', async () => {
+    const inner = plugin as unknown as { capture(...args: unknown[]): Promise<unknown> };
+    const capture = inner.capture.bind(plugin);
+    let [started, now, most] = [0, 0, 0];
+    inner.capture = async (...args) => {
+      most = Math.max(most, ++now);
+      // 첫 저장이 도는 동안 변환을 하나 더 시작한다. 둘째 저장은 아직 기다린다
+      if (++started === 2) run('convert-document-markdown');
+      return capture(...args).finally(() => now--);
+    };
+    run('convert-document-markdown');
+    for (const line of [3, 12]) {
+      app.cursor(DOC, TEXT, line);
+      run(SAVE);
+    }
+    await vi.waitFor(() => expect(Notice.shown).toHaveLength(4), WAIT);
+    expect([started, most]).toEqual([4, 1]);
+  });
+
   it('앞의 변환이 실패해도 저장은 된다', async () => {
     vi.spyOn(app.vault.adapter, 'write').mockRejectedValueOnce(new Error('쓰기 금지'));
     run('convert-document-markdown');
@@ -336,8 +368,8 @@ describe('문서가 바뀔 때 다시 만들기', () => {
     const target = '노트/내 문서_converted.html';
     app.files.set(target, '이전');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    app.edit(DOC, TEXT);
-    app.modify(DOC, TEXT + '\n\n새 본문');
+    app.edit(DOC, TEXT + '\n\n새 본문');
+    app.modify(DOC, TEXT + '\n\n새 본문'); // 편집기의 글이 저장됨
     vi.advanceTimersByTime(1499);
     expect(conversions.html).toBe(0);
     vi.advanceTimersByTime(1);
