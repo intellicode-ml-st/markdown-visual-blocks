@@ -186,6 +186,18 @@ describe('꺾인 선의 모양', () => {
     expect(overlap(near.paths[0]!, near.paths[1]!)).toBeLessThanOrEqual(0);
   });
 
+  it('직선으로 둔 선과도 겹치지 않는다. 적은 차례와 상관없다', () => {
+    const [go, back] = ['#a -> #b', '#b -> #a {route: elbow}'];
+    for (const order of [
+      [go, back],
+      [back, go],
+    ]) {
+      const { paths, lines } = routed(['cols {gap: 40}\n  box #a 가\n  box #b 나', ...order].join('\n'));
+      expect(lines.filter((l) => l.bends)).toHaveLength(1);
+      expect(overlap(paths[0]!, paths[1]!)).toBeLessThanOrEqual(0);
+    }
+  });
+
   it('묶음의 테두리를 따라가지 않는다', () => {
     const { paths, boxes } = routed(
       'cols {gap: 60}\n  box #u 사용자\n  group #g 서버\n    box #a 인증\n    box #o 주문\n#u -> #o {route: elbow}\n#u -> #a {route: elbow}',

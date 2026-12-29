@@ -17,11 +17,11 @@ export const SIDES = [
 const CLEARANCES = [12, 8];
 /** 한 번 꺾을 때의 비용 */
 const BEND = 40;
-/** 앞에 그은 선이나 묶음의 테두리를 따라가는 길이의 비용 배수 */
+/** 이미 자리를 잡은 선이나 묶음의 테두리를 따라가는 길이의 비용 배수 */
 const ALONG = 3;
 /** 이보다 가까우면 따라가는 것으로 본다 */
 const NEAR = 4;
-/** 같은 두 오브젝트를 잇는 앞의 선이 쓴 변을 다시 쓸 때의 비용 */
+/** 같은 두 오브젝트를 잇는 다른 선이 쓴 변을 다시 쓸 때의 비용 */
 const REUSED_SIDE = 200;
 /** 상자 사이의 가운데가 아닌 줄의 비용 배수. 길이가 같으면 가운데로 간다 */
 const OFF_CENTER = 1.02;
@@ -36,9 +36,9 @@ export interface RouteRequest {
   to: Point[];
   /** 길이 나갈 수 없는 바깥. 늘릴 수 있는 쪽은 무한대로 준다 */
   bounds: { left: number; right: number; top: number; bottom: number };
-  /** 따라가지 않으면 좋은 선: 앞에 그은 꺾인 선, 묶음의 테두리 */
+  /** 따라가지 않으면 좋은 선: 직선, 앞에 그은 꺾인 선, 묶음의 테두리. 비스듬한 구간은 보지 않는다 */
   drawn?: Point[][];
-  /** 같은 두 오브젝트를 잇는 앞의 선이 쓴 변의 번호 */
+  /** 같은 두 오브젝트를 잇는 다른 선이 쓴 변의 번호 */
   usedFrom?: readonly number[];
   usedTo?: readonly number[];
 }

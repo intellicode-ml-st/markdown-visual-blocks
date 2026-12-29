@@ -86,7 +86,16 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry) {
     return far.indexOf(Math.min(...far));
   };
 
-  return (from: PlacedNode, to: PlacedNode): Route | undefined => {
+  /** 그은 선을 적어 둔다. 뒤의 꺾인 선이 겹치지 않게 비킨다 */
+  const record = (from: PlacedNode, to: PlacedNode, path: Point[]): void => {
+    const fromPorts = portsOf(from);
+    const toPorts = portsOf(to);
+    if (!fromPorts || !toPorts) return;
+    drawn.push(path);
+    links.push({ ends: [from, to], sides: [sideAt(fromPorts, path[0]!), sideAt(toPorts, path.at(-1)!)] });
+  };
+
+  const find = (from: PlacedNode, to: PlacedNode): Route | undefined => {
     if (holds(from, to) || holds(to, from)) return undefined;
     const fromPorts = portsOf(from);
     const toPorts = portsOf(to);
@@ -123,10 +132,10 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry) {
       usedTo: used(to),
     });
     if (!path) return undefined;
-    drawn.push(path);
-    links.push({ ends: [from, to], sides: [sideAt(fromPorts, path[0]!), sideAt(toPorts, path.at(-1)!)] });
+    record(from, to, path);
     return { path, obstacles };
   };
+  return { find, record };
 }
 
 type Label = NonNullable<ConnectorLine['label']>;
@@ -279,7 +288,18 @@ export function connect(
     pushUnique(warnings, makeWarning(code, line, arg, 'recoverable', hint)),
   );
   const usualRoute = choice(blockAttrs, 'route', ROUTES);
-  const route = routeFinder(laid, registry);
+  const bent = (conn: Connection): boolean =>
+    (choice(conn.lineAttrs ?? {}, 'route', ROUTES) ?? usualRoute) === 'elbow';
+  const routes = routeFinder(laid, registry);
+  // 직선은 자리가 정해져 있다. 뒤에 적은 것도 먼저 알려 꺾인 선이 비키게 한다
+  for (const conn of connections) {
+    const from = byName.get(conn.from);
+    const to = byName.get(conn.to);
+    if (!from || !to || bent(conn)) continue;
+    const start = registry.get(from.node.kind)?.anchor(from.box, centerOf(to));
+    const end = registry.get(to.node.kind)?.anchor(to.box, centerOf(from));
+    if (start && end) routes.record(from, to, [start, end]);
+  }
   /** 꺾인 선의 라벨. 선을 모두 그은 뒤에 놓는다 */
   const waiting: { label: Label; routed: Route; offset: number }[] = [];
   for (const conn of connections) {
@@ -293,8 +313,7 @@ export function connect(
     const fromDef = registry.get(from.node.kind);
     const toDef = registry.get(to.node.kind);
     if (!fromDef || !toDef) continue;
-    const bent = (choice(conn.lineAttrs ?? {}, 'route', ROUTES) ?? usualRoute) === 'elbow';
-    const routed = bent ? route(from, to) : undefined;
+    const routed = bent(conn) ? routes.find(from, to) : undefined;
     const start = routed?.path[0] ?? fromDef.anchor(from.box, centerOf(to));
     const end = routed?.path.at(-1) ?? toDef.anchor(to.box, centerOf(from));
     const bends = routed?.path.slice(1, -1) ?? [];
