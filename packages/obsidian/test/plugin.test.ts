@@ -364,6 +364,15 @@ describe('문서가 바뀔 때 다시 만들기', () => {
     expect(Notice.shown).toHaveLength(1);
   });
 
+  it('다른 노트를 편집 중이어도 그 노트의 글이 섞이지 않는다 (#78 리뷰)', async () => {
+    app.files.set('노트/내 문서_converted.md', '이전');
+    app.edit('노트/다른 문서.md', TEXT.replace('box 가', 'box 엉뚱'));
+    modifyAndSettle(DOC, TEXT.replace('box 가', 'box 새로'));
+    await idle();
+    expect(conversions.md).toBe(1);
+    expect(text('노트/내 문서-mdv-1.svg')).toContain('>새로<');
+  });
+
   it('저장 전 화면 갱신은 HTML 변환 타이머를 앞당기지 않는다', async () => {
     const target = '노트/내 문서_converted.html';
     app.files.set(target, '이전');
