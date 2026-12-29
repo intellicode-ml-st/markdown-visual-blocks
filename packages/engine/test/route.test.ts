@@ -198,6 +198,24 @@ describe('꺾인 선의 모양', () => {
     }
   });
 
+  it('상자 사이를 지날 때는 가운데로 간다', () => {
+    const { boxes, lines } = routed(
+      'rows {gap: 40}\n  cols {gap: 60}\n    box #a 가\n    box #b 나\n  cols {gap: 60}\n    box #c 다\n    box #d 라\n#a -> #d {route: elbow}',
+    );
+    const middle = (boxes.a!.y + boxes.a!.height + boxes.d!.y) / 2;
+    expect(lines[0]!.bends!.map((p) => p.y)).toEqual([expect.closeTo(middle, 2), expect.closeTo(middle, 2)]);
+  });
+
+  it.each([
+    ['비어 있는 영역은 지나간다', '', false],
+    ['경계선이 있는 영역은 피한다', ', divider: solid', true],
+  ])('%s', (_, divider, bent) => {
+    const { lines } = routed(
+      `cols {gap: 40}\n  box #a 가\n  rows {gap: 60${divider}}\n    box 나\n    box 다\n  box #d 라\n#a -> #d {route: elbow}`,
+    );
+    expect(lines[0]!.bends !== undefined).toBe(bent);
+  });
+
   it('묶음의 테두리를 따라가지 않는다', () => {
     const { paths, boxes } = routed(
       'cols {gap: 60}\n  box #u 사용자\n  group #g 서버\n    box #a 인증\n    box #o 주문\n#u -> #o {route: elbow}\n#u -> #a {route: elbow}',
@@ -354,20 +372,30 @@ describe('꺾인 선 그리기', () => {
   });
 });
 
-it('가까이 모인 꺾인 선의 라벨은 서로, 그리고 다른 선과 겹치지 않는다', () => {
-  const { lines, paths } = routed(
+it.each([
+  [
+    '한 변에 모인 선',
+    ['  diamond #q 재고 있음?', '  cols {gap: 80}', '    box #y 발송', '    box #n 주문 넣기'],
+    ['#q -> #y : 예', '#q -> #n : 아니오', '#n -> #q : 다시 확인'],
+  ],
+  [
+    '같은 틈을 지나는 선',
     [
-      'route: elbow',
-      'rows {gap: 40}',
-      '  diamond #q 재고 있음?',
-      '  cols {gap: 80}',
-      '    box #y 발송',
-      '    box #n 주문 넣기',
-      '#q -> #y : 예',
-      '#q -> #n : 아니오',
-      '#n -> #q : 다시 확인',
-    ].join('\n'),
-  );
+      '  cols {gap: 40}\n    box #a 가\n    box #b 나\n    box #c 다',
+      '  cols {gap: 40}\n    box #d 라\n    box #e 마\n    box #f 바',
+    ],
+    ['#d -> #f : 다시 확인', '#e -> #a : 아니오'],
+  ],
+  [
+    '곧은 선과 그것을 가로지르는 선',
+    [
+      '  cols {gap: 40}\n    box #a 가\n    box #b 나\n    box #c 다',
+      '  cols {gap: 40}\n    box #d 라\n    box #e 마\n    box #f 바',
+    ],
+    ['#b -> #e : 다시 확인', '#c -> #d : 아니오'],
+  ],
+])('가까이 모인 라벨은 서로, 그리고 다른 선과 겹치지 않는다: %s', (_, objects, connections) => {
+  const { lines, paths } = routed(['route: elbow', 'rows {gap: 40}', ...objects, ...connections].join('\n'));
   const areas = lines.map(({ label }) => {
     const { width, lineHeight } = measurer.measureText(label!.text, {
       fontSize: label!.fontSize,
@@ -395,20 +423,48 @@ describe('findRoute', () => {
     { x: b.x, y: b.y + b.height / 2 },
     { x: b.x + b.width / 2, y: b.y },
   ];
+  const from = { x: 20, y: 20, width: 40, height: 20 };
+  const to = { x: 200, y: 20, width: 40, height: 20 };
+  const ask = (walls: Box[], bounds: { top: number; bottom: number }, drawn: Point[][] = [], end = to) =>
+    findRoute({
+      obstacles: [from, end, ...walls],
+      from: sides(from),
+      to: sides(end),
+      bounds: { left: 0, right: 300, ...bounds },
+      drawn,
+    });
+
   it('좌표만으로 길을 찾고, 막혀 있으면 없다고 답한다', () => {
-    const from = { x: 20, y: 20, width: 40, height: 20 };
-    const to = { x: 200, y: 20, width: 40, height: 20 };
     const wall = { x: 100, y: 0, width: 20, height: 100 };
-    const ask = (bottom: number) =>
-      findRoute({
-        obstacles: [from, to, wall],
-        from: sides(from),
-        to: sides(to),
-        bounds: { left: 0, right: 300, top: 0, bottom },
-      });
-    const path = ask(150)!;
+    const path = ask([wall], { top: 0, bottom: 150 })!;
     expect(path[0]).toEqual({ x: 40, y: 40 });
     expect(path.some((p) => p.y >= 112)).toBe(true);
-    expect(ask(100)).toBeUndefined();
+    expect(ask([wall], { top: 0, bottom: 100 })).toBeUndefined();
+  });
+
+  it('좁은 틈은 덜 띄우고 지난다', () => {
+    const walls = [
+      { x: 100, y: 0, width: 20, height: 60 },
+      { x: 100, y: 80, width: 20, height: 60 },
+    ];
+    const path = ask(walls, { top: 0, bottom: 140 })!;
+    expect(path.filter((p) => p.y >= 68 && p.y <= 72)).toHaveLength(2);
+    // 띄울 거리(8)의 두 배보다 좁으면 지나지 않는다
+    expect(ask([walls[0]!, { ...walls[1]!, y: 75 }], { top: 0, bottom: 135 })).toBeUndefined();
+  });
+
+  it('이미 그은 선과 같은 줄을 피해 다른 쪽으로 돌아간다', () => {
+    const wall = { x: 100, y: 0, width: 20, height: 60 };
+    const open = { top: -100, bottom: 200 };
+    const first = ask([wall], open)!;
+    const second = ask([wall], open, [first])!;
+    expect(overlap(first, second)).toBe(0);
+  });
+
+  it('계산 오차만큼 어긋난 두 끝은 곧게 잇는다', () => {
+    expect(ask([], { top: 0, bottom: 100 }, [], { ...to, y: 20 + 1e-9 })).toEqual([
+      { x: 60, y: 30 },
+      { x: 200, y: 30 },
+    ]);
   });
 });

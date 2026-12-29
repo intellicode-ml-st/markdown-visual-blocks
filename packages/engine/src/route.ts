@@ -58,7 +58,7 @@ function middles(spans: [number, number][]): number[] {
   return found;
 }
 
-/** 좌표의 줄. centers 는 상자 사이의 가운데인 줄 */
+/** 범위 안의 줄을 차례로 늘어놓고, 좌표로 번호를 찾게 한다 */
 function axis(values: number[], low: number, high: number): { at: number[]; index: Map<number, number> } {
   const at = [...new Set(values)].filter((v) => v >= low && v <= high).sort((a, b) => a - b);
   return { at, index: new Map(at.map((v, i) => [v, i])) };

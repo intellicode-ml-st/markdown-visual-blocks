@@ -177,7 +177,7 @@ const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
- * 꺾인 선의 라벨 자리. 긴 구간부터 양옆을 보고, 오브젝트와 다른 선, 라벨을 모두 비킨 첫 자리를 고른다.
+ * 길을 찾아 이은 선의 라벨 자리. 긴 구간부터 가운데, 앞 절반, 뒤 절반의 양옆을 보고, 오브젝트와 다른 선, 라벨을 모두 비킨 첫 자리를 고른다.
  * 그런 자리가 없으면 오브젝트만 비킨 자리, 그것도 없으면 가장 긴 구간의 위쪽이다
  */
 function clearSpot(
@@ -190,6 +190,14 @@ function clearSpot(
   const lengthOf = ([a, b]: [Point, Point]): number => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
   const spots = segmentsOf(path)
     .sort((a, b) => lengthOf(b) - lengthOf(a))
+    .flatMap(([a, b]) => {
+      const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      return [
+        [a, b],
+        [a, middle],
+        [middle, b],
+      ] as const;
+    })
     .flatMap(([a, b]) => [beside(a, b, offset), beside(a, b, offset, true)]);
   const open = spots.filter((spot) => {
     const area = labelArea(spot, text);
@@ -201,7 +209,7 @@ function clearSpot(
   return open.find((spot) => !taken.some((t) => overlaps(labelArea(spot, text), t))) ?? open[0] ?? spots[0]!;
 }
 
-/** 꺾인 선의 라벨을 차례로 놓는다. 비스듬한 직선은 비킬 것으로 세지 않는다 */
+/** 길을 찾아 이은 선의 라벨을 차례로 놓는다. 비스듬한 직선은 비킬 것으로 세지 않는다 */
 function placeLabels(
   laid: LaidOutBlock,
   lines: ConnectorLine[],
@@ -300,7 +308,7 @@ export function connect(
     const end = registry.get(to.node.kind)?.anchor(to.box, centerOf(from));
     if (start && end) routes.record(from, to, [start, end]);
   }
-  /** 꺾인 선의 라벨. 선을 모두 그은 뒤에 놓는다 */
+  /** 길을 찾아 이은 선의 라벨. 선을 모두 그은 뒤에 놓는다 */
   const waiting: { label: Label; routed: Route; offset: number }[] = [];
   for (const conn of connections) {
     const from = byName.get(conn.from);
@@ -343,7 +351,7 @@ export function connect(
         text: conn.label,
         ...beside(start, end, offset),
       };
-      if (routed && bends.length > 0) waiting.push({ label: line.label, routed, offset });
+      if (routed) waiting.push({ label: line.label, routed, offset });
     }
     lines.push(line);
   }
