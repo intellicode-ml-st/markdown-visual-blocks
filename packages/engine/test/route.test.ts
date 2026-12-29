@@ -231,6 +231,22 @@ describe('꺾인 선의 모양', () => {
     }
   });
 
+  it.each([
+    ...[24, 32, 40, 47].map((gap) => [
+      `반씩 나눈 두 칸, 간격 ${gap}`,
+      `cols {gap: ${gap}}\n  box #a 요청 @50%\n  box #b 검사 @50%\n`,
+    ]),
+    ...[400, 2000].map((height) => [
+      `위아래로 놓은 높이 ${height}`,
+      `rows\n  box #a 요청 {height: ${height}}\n  box #b 검사 {height: ${height}}\n`,
+    ]),
+  ])('상자가 커서 멀리 돌아가도 가는 선과 겹치지 않는다: %s', (_, boxes) => {
+    for (const way of ['', ' {route: elbow}']) {
+      const { paths } = routed(`${boxes}#a -> #b${way}\n#b -> #a {route: elbow}`);
+      expect(overlap(paths[0]!, paths[1]!), way).toBeLessThanOrEqual(0);
+    }
+  });
+
   it('상자 사이를 지날 때는 가운데로 간다', () => {
     const { boxes, lines } = routed(
       'rows {gap: 40}\n  cols {gap: 60}\n    box #a 가\n    box #b 나\n  cols {gap: 60}\n    box #c 다\n    box #d 라\n#a -> #d {route: elbow}',
@@ -337,13 +353,17 @@ describe('묶음 안의 꺾인 선', () => {
         [`${kind}${title} 세로`, `${kind} #g${title}${stacked}`],
         [`${kind}${title} 가로`, `${kind} #g${title}${lined}`],
         // 폭을 꽉 채워 바깥의 자리가 좁다
-        [`${kind}${title} 나눈 칸`, `${kind} #g${title}${stacked.replace('인증', '인증 {width: 100%}')}`],
+        [
+          `${kind}${title} 꽉 찬 폭`,
+          `${kind} #g${title}${stacked.replace(/(인증|주문|결제)/g, '$1 {width: 744}')}`,
+        ],
       ]),
     ),
-  )('묶음의 테두리에 얹히지 않는다: %s', (_, source) => {
+  )('묶음의 테두리에 얹히지 않는다: %s', (name, source) => {
     for (const line of [back, '#a -> #c {route: elbow}']) {
       const { paths, boxes, laid } = routed(source + line);
       const g = boxes.g!;
+      if (name.endsWith('꽉 찬 폭')) expect(g.width).toBeCloseTo(laid.size.width - 32);
       // 테두리와 나란히 가는 구간은 테두리에서 8 이상 떨어진다
       for (const [p, q] of segments(paths[0]!)) {
         const far = p.x === q.x ? [p.x - g.x, p.x - g.x - g.width] : [p.y - g.y, p.y - g.y - g.height];
@@ -371,10 +391,12 @@ describe('묶음 안의 꺾인 선', () => {
       `group #g 서버 구성 요소와 흐름${align}${lined}#a -> #c {route: elbow} : 바로`,
       `rows {gap: 40}\n  box #u 사용자\n  group #g 서버 이름${align}\n    box #a 인증\n    box #o 주문\n#u -> #a {route: elbow} : 요청`,
     ]) {
-      const { paths, lines, nodes } = routed(source);
-      const title = titleOf(nodes.find((p) => p.node.name === 'g')!);
-      expect(crosses(paths[0]!, title), source).toBe(false);
-      expect(overlaps(areaOf(lines[0]!.label!), title), source).toBe(false);
+      for (const kind of kinds) {
+        const { paths, lines, nodes } = routed(source.replace('group', kind));
+        const title = titleOf(nodes.find((p) => p.node.name === 'g')!);
+        expect(crosses(paths[0]!, title), kind).toBe(false);
+        expect(overlaps(areaOf(lines[0]!.label!), title), kind).toBe(false);
+      }
     }
   });
 
@@ -395,6 +417,29 @@ describe('묶음 안의 꺾인 선', () => {
   ])('라벨이 묶음의 테두리에 걸치지 않는다: %s', (_, source) => {
     const { lines, boxes } = routed(source);
     expect(crosses(outline(boxes.g!), areaOf(lines.at(-1)!.label!))).toBe(false);
+  });
+
+  it('라벨이 칸 사이의 경계선에 걸치지 않는다', () => {
+    const row = (...names: string[]) => ['  cols {gap: 60}', ...names.map((n) => `    box #${n} 글자`)];
+    for (const line of ['#a -> #f', '#c -> #d', '#a -> #e']) {
+      const { lines, nodes } = routed(
+        ['rows {gap: 60, divider: solid}', ...row('a', 'b', 'c'), ...row('d', 'e', 'f')]
+          .concat(`${line} {route: elbow} : 라벨`)
+          .join('\n'),
+      );
+      const [divider] = nodes.flatMap((p) => p.dividers ?? []);
+      const { x1, y1, x2, y2 } = divider!;
+      expect(
+        crosses(
+          [
+            { x: x1, y: y1 },
+            { x: x2, y: y2 },
+          ],
+          areaOf(lines[0]!.label!),
+        ),
+        line,
+      ).toBe(false);
+    }
   });
 
   it.each([24, 40])('칸 사이의 경계선에 얹히지 않는다: 간격 %s', (gap) => {
@@ -706,6 +751,17 @@ describe('findRoute', () => {
     const first = ask([wall], open)!;
     const second = ask([wall], open, [first])!;
     expect(overlap(first, second)).toBe(0);
+  });
+
+  it('띄우는 거리를 줄여도 다른 선에 얹히면 넉넉히 띄운 길을 쓴다', () => {
+    const wall = { x: 100, y: 0, width: 20, height: 60 };
+    // 12 띄운 줄(-12)과 8 띄운 줄(-8)에 모두 가깝다
+    const line = [
+      { x: 0, y: -10 },
+      { x: 300, y: -10 },
+    ];
+    const path = ask([wall], { top: -14, bottom: 60 }, [line])!;
+    expect(Math.min(...path.map((p) => p.y))).toBe(-12);
   });
 
   it('계산 오차만큼 어긋난 두 끝은 곧게 잇는다', () => {
