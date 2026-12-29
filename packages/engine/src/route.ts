@@ -17,7 +17,7 @@ export const SIDES = [
 const CLEARANCES = [12, 8];
 /** 한 번 꺾을 때의 비용 */
 const BEND = 40;
-/** 이미 자리를 잡은 선이나 묶음의 테두리를 따라가는 길이의 비용 배수 */
+/** 이미 자리를 잡은 선이나 테두리를 따라가는 길이의 비용 배수 */
 const ALONG = 3;
 /** 이보다 가까우면 따라가는 것으로 본다 */
 const NEAR = 4;
@@ -36,7 +36,9 @@ export interface RouteRequest {
   to: Point[];
   /** 길이 나갈 수 없는 바깥. 늘릴 수 있는 쪽은 무한대로 준다 */
   bounds: { left: number; right: number; top: number; bottom: number };
-  /** 따라가지 않으면 좋은 선: 직선, 앞에 그은 꺾인 선, 묶음의 테두리. 비스듬한 구간은 보지 않는다 */
+  /** 지나갈 수 있지만 테두리가 보이는 상자. 두 끝을 품은 묶음이다. 테두리를 따라가지 않게 그 바깥으로도 길을 낸다 */
+  frames?: Box[];
+  /** 따라가지 않으면 좋은 선: 직선, 앞에 그은 꺾인 선, 칸 사이의 경계선. 비스듬한 구간은 보지 않는다 */
   drawn?: Point[][];
   /** 같은 두 오브젝트를 잇는 다른 선이 쓴 변의 번호 */
   usedFrom?: readonly number[];
@@ -45,6 +47,34 @@ export interface RouteRequest {
 
 /** 소수점 아래 셋째 자리로 맞춘다. 같은 자리가 계산 오차로 두 줄이 되지 않게 한다 */
 const snap = (v: number): number => Math.round(v * 1000) / 1000;
+
+const outline = ({ x, y, width, height }: Box): Point[] => [
+  { x, y },
+  { x: x + width, y },
+  { x: x + width, y: y + height },
+  { x, y: y + height },
+  { x, y },
+];
+
+/** 길이 이미 있는 선에 얹혀 가는가. 엇갈리는 것은 세지 않는다 */
+function follows(path: Point[], lines: Point[][]): boolean {
+  const pairs = (line: Point[]) => line.slice(1).map((q, i) => [line[i]!, q] as const);
+  const marks = lines.flatMap(pairs);
+  return pairs(path).some(([a, b]) =>
+    marks.some(([p, q]) =>
+      (['x', 'y'] as const).some((along) => {
+        const across = along === 'x' ? 'y' : 'x';
+        return (
+          a[across] === b[across] &&
+          p[across] === q[across] &&
+          Math.abs(a[across] - p[across]) < NEAR - SLACK &&
+          Math.min(Math.max(a[along], b[along]), Math.max(p[along], q[along])) >
+            Math.max(Math.min(a[along], b[along]), Math.min(p[along], q[along])) + SLACK
+        );
+      }),
+    ),
+  );
+}
 
 /** 겹치지 않게 늘어놓은 구간들 사이 빈틈의 가운데 */
 function middles(spans: [number, number][]): number[] {
@@ -127,8 +157,14 @@ function facing(request: RouteRequest, from: Point[], to: Point[]): Point[] | un
   return undefined;
 }
 
-function search(request: RouteRequest, from: Point[], to: Point[], gap: number): Point[] | undefined {
-  const { obstacles, bounds } = request;
+function search(
+  request: RouteRequest,
+  from: Point[],
+  to: Point[],
+  gap: number,
+  drawn: Point[][],
+): Point[] | undefined {
+  const { obstacles, bounds, frames = [] } = request;
   const out = (p: Point, side: number): Point => ({
     x: snap(p.x + SIDES[side]![0] * gap),
     y: snap(p.y + SIDES[side]![1] * gap),
@@ -150,12 +186,14 @@ function search(request: RouteRequest, from: Point[], to: Point[], gap: number):
   ] as const)
     if (a.y < b.y) centerY.push(snap((a.y + b.y) / 2));
 
+  // 묶음의 안쪽 여백이 띄우는 거리와 같으면 안쪽 줄은 테두리에 얹힌다. 바깥 줄도 둔다
+  const boxes = [...obstacles, ...frames];
   const ports = [...starts, ...ends];
   const xs = axis(
     [
       ...centerX,
       ...ports.map((p) => p.x),
-      ...obstacles.flatMap((o) => [snap(o.x - gap), snap(o.x + o.width + gap)]),
+      ...boxes.flatMap((o) => [snap(o.x - gap), snap(o.x + o.width + gap)]),
     ],
     bounds.left,
     bounds.right,
@@ -164,7 +202,7 @@ function search(request: RouteRequest, from: Point[], to: Point[], gap: number):
     [
       ...centerY,
       ...ports.map((p) => p.y),
-      ...obstacles.flatMap((o) => [snap(o.y - gap), snap(o.y + o.height + gap)]),
+      ...boxes.flatMap((o) => [snap(o.y - gap), snap(o.y + o.height + gap)]),
     ],
     bounds.top,
     bounds.bottom,
@@ -208,7 +246,7 @@ function search(request: RouteRequest, from: Point[], to: Point[], gap: number):
     for (let i = i0; i < W && X[i]! < right; i++)
       for (let j = Math.max(0, j0 - 1); j < H && Y[j]! < bottom; j++) down[j * W + i] = 0;
   }
-  for (const line of request.drawn ?? []) {
+  for (const line of drawn) {
     for (let k = 1; k < line.length; k++) {
       const p = line[k - 1]!;
       const q = line[k]!;
@@ -310,9 +348,13 @@ export function findRoute(request: RouteRequest): Point[] | undefined {
   const to = request.to.map(at);
   const direct = facing(request, from, to);
   if (direct) return direct;
+  const drawn = [...(request.drawn ?? []), ...(request.frames ?? []).map(outline)];
+  let usable: Point[] | undefined;
   for (const gap of CLEARANCES) {
-    const path = search(request, from, to, gap);
-    if (path) return path;
+    const path = search(request, from, to, gap, drawn);
+    // 다른 선에 얹힌 길은 덜 띄운 길도 그럴 때만 쓴다
+    if (path && !follows(path, drawn)) return path;
+    usable ??= path;
   }
-  return undefined;
+  return usable;
 }

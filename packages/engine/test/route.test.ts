@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { createEstimator, render } from '../src';
 import { createDefaultRegistry } from '../src/kinds';
-import type { Box, PlacedNode, Point } from '../src/model';
+import type { Box, ConnectorLine, PlacedNode, Point } from '../src/model';
 import { findRoute } from '../src/route';
 import { connect } from '../src/stages/connect';
 import { layout } from '../src/stages/layout';
@@ -17,13 +17,15 @@ function routed(source: string) {
   const laid = layout(parsed, { registry, measurer, mode: 'embedded', defaults: DEFAULTS });
   const { lines, warnings } = connect(laid, parsed.connections, registry, measurer, parsed.attrs);
   const boxes: Record<string, Box> = {};
+  const nodes: PlacedNode[] = [];
   const walk = (p: PlacedNode): void => {
+    nodes.push(p);
     if (p.node.name) boxes[p.node.name] = p.box;
     p.children.forEach(walk);
   };
   laid.roots.forEach(walk);
   const paths = lines.map((l) => [l.from, ...(l.bends ?? []), l.to]);
-  return { laid, lines, warnings, boxes, paths };
+  return { laid, lines, warnings, boxes, nodes, paths };
 }
 
 const segments = (path: Point[]): [Point, Point][] => path.slice(1).map((p, i) => [path[i]!, p]);
@@ -52,6 +54,37 @@ const overlap = (a: Point[], b: Point[]): number =>
       }),
     ),
   );
+
+const outline = ({ x, y, width, height }: Box): Point[] => [
+  { x, y },
+  { x: x + width, y },
+  { x: x + width, y: y + height },
+  { x, y: y + height },
+  { x, y },
+];
+/** 자식을 담은 도형의 제목 글자가 놓이는 자리 */
+const titleOf = ({ box, style, lines = [], lineHeight = 0 }: PlacedNode): Box => {
+  const width = Math.max(
+    ...lines.map((l) => measurer.measureText(l, { fontSize: style.fontSize, bold: style.bold }).width),
+  );
+  const x = {
+    left: box.x + style.padding.left,
+    center: box.x + (box.width - width) / 2,
+    right: box.x + box.width - style.padding.right - width,
+  }[style.align];
+  return { x, y: box.y + style.padding.top, width, height: lines.length * lineHeight };
+};
+/** 라벨 글자가 놓이는 자리 */
+const areaOf = (label: NonNullable<ConnectorLine['label']>): Box => {
+  const { width, lineHeight } = measurer.measureText(label.text, {
+    fontSize: label.fontSize,
+    bold: label.bold,
+  });
+  const x = label.at.x - { start: 0, middle: width / 2, end: width }[label.anchor];
+  return { x, y: label.at.y - lineHeight / 2, width, height: lineHeight };
+};
+const overlaps = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const three = 'cols {gap: 40}\n  box #a 요청\n  box #b 검사\n  box #c 저장\n';
 
@@ -132,7 +165,7 @@ describe('꺾인 선이 다른 오브젝트를 피한다', () => {
     for (const p of paths[0]!) expect(p.y).toBeGreaterThan(title.y + title.lines.length * title.lineHeight);
   });
 
-  it('무작위 배치에서 구간은 모두 가로나 세로이고, 상자를 지나지 않으며, 거꾸로 그려도 같다', () => {
+  it('무작위 배치에서 구간은 모두 가로나 세로이고, 상자를 지나지 않으며, 다시 그려도 같다', () => {
     const scene = fc.tuple(
       fc.array(
         fc.array(fc.constantFrom('box', 'circle', 'diamond', 'text'), { minLength: 1, maxLength: 4 }),
@@ -209,6 +242,10 @@ describe('꺾인 선의 모양', () => {
   it.each([
     ['비어 있는 영역은 지나간다', '', false],
     ['경계선이 있는 영역은 피한다', ', divider: solid', true],
+    ['테두리가 있는 영역은 피한다', ', stroke: red', true],
+    ['stroke: none 이면 테두리가 없다', ', stroke: none', false],
+    ['stroke: none 이면 border 를 적어도 없다', ', border: solid, stroke: none', false],
+    ['stroke: none 이면 경계선도 없다', ', divider: solid, stroke: none', false],
   ])('%s', (_, divider, bent) => {
     const { lines } = routed(
       `cols {gap: 40}\n  box #a 가\n  rows {gap: 60${divider}}\n    box 나\n    box 다\n  box #d 라\n#a -> #d {route: elbow}`,
@@ -220,15 +257,7 @@ describe('꺾인 선의 모양', () => {
     const { paths, boxes } = routed(
       'cols {gap: 60}\n  box #u 사용자\n  group #g 서버\n    box #a 인증\n    box #o 주문\n#u -> #o {route: elbow}\n#u -> #a {route: elbow}',
     );
-    const g = boxes['g']!;
-    const corners = [
-      { x: g.x, y: g.y },
-      { x: g.x + g.width, y: g.y },
-      { x: g.x + g.width, y: g.y + g.height },
-      { x: g.x, y: g.y + g.height },
-      { x: g.x, y: g.y },
-    ];
-    for (const path of paths) expect(overlap(path, corners)).toBeLessThanOrEqual(0);
+    for (const path of paths) expect(overlap(path, outline(boxes['g']!))).toBeLessThanOrEqual(0);
   });
 
   it('한쪽이 다른 쪽을 품거나 같은 오브젝트면 직선으로 둔다', () => {
@@ -259,6 +288,237 @@ describe('꺾인 선의 모양', () => {
     expect(paths[0]![0]!.y).toBeCloseTo(boxes['a']!.y, 2);
     expect(paths[0]!.at(-1)!.y).toBeCloseTo(boxes['c']!.y, 2);
     expect(crosses(paths[0]!, boxes['b']!)).toBe(false);
+  });
+});
+
+describe('그림의 가장자리', () => {
+  const inside = (area: Box, { width, height }: { width: number; height: number }, top = 0) => {
+    expect(area.x).toBeGreaterThanOrEqual(0);
+    expect(area.x + area.width).toBeLessThanOrEqual(width);
+    expect(area.y).toBeGreaterThanOrEqual(top);
+    expect(area.y + area.height).toBeLessThanOrEqual(height + 0.01);
+  };
+  const rows = (first: string, last: string) =>
+    `rows\n  box #a 요청 @30% ${first}\n  box #b 검사 @40%\n  box #c 저장 @30% ${last}\n#a -> #c {route: elbow} : 아주 긴 이름의 라벨`;
+
+  it('라벨은 그림의 폭 밖으로 나가지 않는다', () => {
+    const { lines, laid } = routed('ratio: 16:9\npadding: 40\n' + rows('', ''));
+    inside(areaOf(lines[0]!.label!), laid.size);
+  });
+
+  it.each(['', 'title: 제목\n'])('높이를 고정하면 선과 라벨이 위아래와 제목을 넘지 않는다: %j', (title) => {
+    const { paths, lines, laid } = routed(
+      `${title}ratio: 16:9\ncols\n  box #a 요청 @30%\n  box #b 검사 @40%\n  box #c 저장 @30%\n#a -> #c {route: elbow} : 바로`,
+    );
+    const top = laid.title ? laid.title.y + laid.title.lines.length * laid.title.lineHeight : 0;
+    inside(areaOf(lines[0]!.label!), laid.size, top);
+    for (const p of paths[0]!) {
+      expect(p.y).toBeGreaterThanOrEqual(top + 4);
+      expect(p.y).toBeLessThanOrEqual(laid.size.height - 4);
+    }
+  });
+
+  it('아래로 돌아간 선의 라벨이 들어가게 그림을 늘린다', () => {
+    const { lines, laid } = routed(`${three}#a -> #c {route: elbow}\n#c -> #a {route: elbow} : 다시`);
+    expect(laid.size.height).toBeGreaterThan(routed(three).laid.size.height);
+    inside(areaOf(lines[1]!.label!), laid.size);
+  });
+});
+
+describe('묶음 안의 꺾인 선', () => {
+  const kinds = ['group', 'box', 'round'];
+  const back = '#c -> #a {route: elbow}';
+  const stacked = '\n  box #a 인증\n  box #b 주문\n  box #c 결제\n';
+  const lined = '\n  cols {gap: 40}\n    box #a 인증\n    box #b 주문\n    box #c 결제\n';
+
+  it.each(
+    kinds.flatMap((kind) =>
+      ['', ' 서버'].flatMap((title) => [
+        [`${kind}${title} 세로`, `${kind} #g${title}${stacked}`],
+        [`${kind}${title} 가로`, `${kind} #g${title}${lined}`],
+        // 폭을 꽉 채워 바깥의 자리가 좁다
+        [`${kind}${title} 나눈 칸`, `${kind} #g${title}${stacked.replace('인증', '인증 {width: 100%}')}`],
+      ]),
+    ),
+  )('묶음의 테두리에 얹히지 않는다: %s', (_, source) => {
+    for (const line of [back, '#a -> #c {route: elbow}']) {
+      const { paths, boxes, laid } = routed(source + line);
+      const g = boxes.g!;
+      // 테두리와 나란히 가는 구간은 테두리에서 8 이상 떨어진다
+      for (const [p, q] of segments(paths[0]!)) {
+        const far = p.x === q.x ? [p.x - g.x, p.x - g.x - g.width] : [p.y - g.y, p.y - g.y - g.height];
+        for (const d of far) expect(Math.abs(d), line).toBeGreaterThanOrEqual(8);
+      }
+      expect(crosses(paths[0]!, boxes.b!)).toBe(false);
+      for (const p of paths[0]!) {
+        expect(p.x).toBeGreaterThan(0);
+        expect(p.x).toBeLessThan(laid.size.width);
+      }
+    }
+  });
+
+  it('되돌아가는 선이 가는 선과도 겹치지 않는다', () => {
+    const { paths } = routed(`group #g 서버${stacked}#a -> #b\n#b -> #c\n${back} : 다시`);
+    for (const path of paths.slice(0, 2)) expect(overlap(path, paths[2]!)).toBeLessThanOrEqual(0);
+  });
+
+  it.each([
+    ['가운데 맞춤', ''],
+    ['왼쪽 맞춤', ' {align: left}'],
+    ['오른쪽 맞춤', ' {align: right}'],
+  ])('선과 라벨이 묶음의 제목을 지나지 않는다: %s', (_, align) => {
+    for (const source of [
+      `group #g 서버 구성 요소와 흐름${align}${lined}#a -> #c {route: elbow} : 바로`,
+      `rows {gap: 40}\n  box #u 사용자\n  group #g 서버 이름${align}\n    box #a 인증\n    box #o 주문\n#u -> #a {route: elbow} : 요청`,
+    ]) {
+      const { paths, lines, nodes } = routed(source);
+      const title = titleOf(nodes.find((p) => p.node.name === 'g')!);
+      expect(crosses(paths[0]!, title), source).toBe(false);
+      expect(overlaps(areaOf(lines[0]!.label!), title), source).toBe(false);
+    }
+  });
+
+  it.each(['left', 'right'])('제목이 있어도 비켜 지날 자리가 있으면 위로 드나든다: %s', (align) => {
+    const { paths, boxes } = routed(
+      `rows {gap: 40}\n  box #u 사용자\n  group #g 이름 {align: ${align}, width: 400}\n    box #a 인증\n#u -> #a {route: elbow}`,
+    );
+    expect(paths[0]).toHaveLength(2);
+    expect(paths[0]!.at(-1)!.y).toBeCloseTo(boxes.a!.y, 2);
+  });
+
+  it.each([
+    [
+      '바깥으로 나가는 선',
+      'cols {gap: 60}\n  group #g 묶음\n    box #a 글자\n    box #b 글\n    box #c 글\n  box #d 바깥\n  box #e 바깥\n#b -> #d {route: elbow} : 라벨',
+    ],
+    ['되돌아가는 선', `group #g 서버${stacked}#a -> #b\n#b -> #c\n${back} : 다시`],
+  ])('라벨이 묶음의 테두리에 걸치지 않는다: %s', (_, source) => {
+    const { lines, boxes } = routed(source);
+    expect(crosses(outline(boxes.g!), areaOf(lines.at(-1)!.label!))).toBe(false);
+  });
+
+  it.each([24, 40])('칸 사이의 경계선에 얹히지 않는다: 간격 %s', (gap) => {
+    const row = (...names: string[]) => [`  cols {gap: ${gap}}`, ...names.map((n) => `    box #${n} 글자`)];
+    for (const line of ['#a -> #f', '#c -> #d', '#a -> #c', '#a -> #e']) {
+      const { paths, nodes } = routed(
+        [`rows {gap: ${gap}, divider: solid}`, ...row('a', 'b', 'c'), ...row('d', 'e', 'f')]
+          .concat(`${line} {route: elbow}`)
+          .join('\n'),
+      );
+      for (const { x1, y1, x2, y2 } of nodes.flatMap((p) => p.dividers ?? []))
+        expect(
+          overlap(paths[0]!, [
+            { x: x1, y: y1 },
+            { x: x2, y: y2 },
+          ]),
+          line,
+        ).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+it('겹친 묶음의 두 테두리에 모두 얹히지 않는다', () => {
+  const { paths, nodes } = routed(
+    'group #o\n  group #g\n    box #a 가\n    box #b 나\n    box #c 다\n  box #d 라\n#a -> #c {route: elbow}',
+  );
+  for (const p of nodes.filter((p) => p.children.length > 0))
+    expect(overlap(paths[0]!, outline(p.box)), p.node.name).toBeLessThanOrEqual(0);
+});
+
+it('무작위로 겹친 묶음과 칸에서 오브젝트와 제목을 지나지 않고, 테두리와 경계선에 얹히지 않는다', () => {
+  type Item = { kind: string; text: string; items?: Item[] };
+  const leaf = fc.record({
+    kind: fc.constantFrom('box', 'box', 'circle', 'diamond', 'text'),
+    text: fc.constantFrom('글', '글자', '긴 글자입니다'),
+  });
+  const holder = (items: fc.Arbitrary<Item>): fc.Arbitrary<Item> =>
+    fc.record({
+      kind: fc.constantFrom(
+        'group',
+        'round',
+        'rows {gap: 32}',
+        'cols {gap: 32}',
+        'rows {gap: 32, divider: solid}',
+      ),
+      text: fc.constantFrom('', '제목', '긴 묶음 제목입니다'),
+      items: fc.array(items, { minLength: 2, maxLength: 3 }),
+    });
+  const scene = fc.record({
+    head: fc.constantFrom('', 'title: 제목', 'ratio: 16:9'),
+    way: fc.constantFrom('rows', 'cols'),
+    items: fc.array(fc.oneof(leaf, holder(leaf), holder(fc.oneof(leaf, holder(leaf)))), {
+      minLength: 2,
+      maxLength: 3,
+    }),
+    pair: fc.tuple(fc.nat(), fc.nat()),
+  });
+  let bent = 0;
+  fc.assert(
+    fc.property(scene, ({ head, way, items, pair }) => {
+      let n = 0;
+      const write = (list: Item[], indent: string): string[] =>
+        list.flatMap(({ kind, text, items: inner }) =>
+          inner
+            ? [`${indent}${kind}${kind.includes('{') ? '' : ` ${text}`}`, ...write(inner, indent + '  ')]
+            : [`${indent}${kind} #n${n++} ${text}`],
+        );
+      const body = write(items, '  ');
+      const [a, b] = pair.map((v) => `n${v % n}`);
+      fc.pre(a !== b);
+      const source = [
+        ...(head ? [head] : []),
+        `${way} {gap: 40}`,
+        ...body,
+        `#${a} -> #${b} {route: elbow}`,
+      ].join('\n');
+      const { paths, lines, nodes, boxes } = routed(source);
+      if (!lines[0]!.bends) return;
+      bent++;
+      const path = paths[0]!;
+      const holds = (p: PlacedNode, name: string): boolean =>
+        p.node.name === name || p.children.some((c) => holds(c, name));
+      for (const p of nodes) {
+        const shape = registry.get(p.node.kind)!.shape;
+        if (p.children.length === 0) expect(crosses(path, p.box), source).toBe(false);
+        else if (shape && (holds(p, a!) || holds(p, b!))) {
+          expect(overlap(path, outline(p.box)), source).toBeLessThanOrEqual(8);
+          if (p.lines?.some(Boolean)) expect(crosses(path, titleOf(p)), source).toBe(false);
+        } else if (shape) expect(crosses(path, p.box), source).toBe(false);
+      }
+      expect(Object.keys(boxes)).toHaveLength(n);
+    }),
+    { seed: 79, numRuns: 400 },
+  );
+  expect(bent).toBeGreaterThan(200);
+});
+
+describe('나눈 칸의 오브젝트', () => {
+  const near = (path: Point[], b: Box): boolean =>
+    path.every(
+      (p) => p.x > b.x - 20 && p.x < b.x + b.width + 20 && p.y > b.y - 20 && p.y < b.y + b.height + 20,
+    );
+  it.each([
+    ['원', 'circle #b 검사 @50%'],
+    ['높이를 적은 도형', 'box #b 검사 @50% {height: 60}'],
+    ['배경 없는 md', 'md #b @50%\n    본문 한 줄'],
+  ])('그려진 자리만 피하고 칸 전체를 돌지 않는다: %s', (_, middle) => {
+    const { paths, boxes } = routed(
+      `ratio: 16:9\ncols {gap: 20}\n  box #a 요청 @25% {height: 40}\n  ${middle}\n  box #c 저장 @25% {height: 40}\n#a -> #c {route: elbow}`,
+    );
+    const { a, b, c } = boxes as Record<'a' | 'b' | 'c', Box>;
+    expect(crosses(paths[0]!, b)).toBe(false);
+    const top = Math.min(a.y, b.y);
+    const height = Math.max(a.y + a.height, b.y + b.height) - top;
+    expect(near(paths[0]!, { x: a.x, y: top, width: c.x + c.width - a.x, height })).toBe(true);
+  });
+
+  it('배경을 그린 칸은 칸 전체를 피한다', () => {
+    const { paths, nodes } = routed(
+      'ratio: 16:9\ncols {gap: 40}\n  box #a 요청 @25%\n  md #b @50% {fill: lightblue}\n    본문 한 줄\n  box #c 저장 @25%\n#a -> #c {route: elbow}',
+    );
+    const b = nodes.find((p) => p.node.name === 'b')!;
+    expect(b.frame!.height).toBeGreaterThan(b.box.height + 40);
+    expect(crosses(paths[0]!, b.frame!)).toBe(false);
   });
 });
 
@@ -396,23 +656,10 @@ it.each([
   ],
 ])('가까이 모인 라벨은 서로, 그리고 다른 선과 겹치지 않는다: %s', (_, objects, connections) => {
   const { lines, paths } = routed(['route: elbow', 'rows {gap: 40}', ...objects, ...connections].join('\n'));
-  const areas = lines.map(({ label }) => {
-    const { width, lineHeight } = measurer.measureText(label!.text, {
-      fontSize: label!.fontSize,
-      bold: false,
-    });
-    const x = label!.at.x - { start: 0, middle: width / 2, end: width }[label!.anchor];
-    return { x, y: label!.at.y - lineHeight / 2, width, height: lineHeight };
-  });
+  const areas = lines.map(({ label }) => areaOf(label!));
   areas.forEach((area, i) => {
     for (const path of paths) expect(crosses(path, area), lines[i]!.label!.text).toBe(false);
-    for (const b of areas.slice(i + 1))
-      expect(
-        area.x < b.x + b.width &&
-          b.x < area.x + area.width &&
-          area.y < b.y + b.height &&
-          b.y < area.y + area.height,
-      ).toBe(false);
+    for (const b of areas.slice(i + 1)) expect(overlaps(area, b)).toBe(false);
   });
 });
 

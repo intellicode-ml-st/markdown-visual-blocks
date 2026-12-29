@@ -15,6 +15,7 @@ import type {
   LaidOutBlock,
   PlacedNode,
   Point,
+  Segment,
   SourceValue,
   Warning,
 } from '../model';
@@ -41,36 +42,35 @@ interface Route {
   path: Point[];
   /** 길이 피한 상자. 라벨도 가리지 않게 한다 */
   obstacles: Box[];
+  /** 길이 지나간 묶음의 테두리와 칸 사이의 경계선. 라벨이 걸치지 않게 한다 */
+  edges: Box[];
 }
 
 /** 배치 결과에서 길 찾기에 필요한 것을 꺼낸다. 피할 것은 종류의 이름이 아니라 성질로 가른다 */
-function routeFinder(laid: LaidOutBlock, registry: KindRegistry) {
+function routeFinder(laid: LaidOutBlock, registry: KindRegistry, measurer: Measurer) {
   const drawn: Point[][] = [];
   /** 이미 이은 두 오브젝트와 그때 쓴 변 */
   const links: { ends: [PlacedNode, PlacedNode]; sides: [number, number] }[] = [];
 
   const holds = (outer: PlacedNode, inner: PlacedNode): boolean =>
     outer === inner || outer.children.some((child) => holds(child, inner));
-  /** 자신이 그려지는 것인가. 자식을 놓기만 하는 영역은 비어 있어 지나갈 수 있다 */
-  const solid = (placed: PlacedNode): boolean => {
+  /** 영역에 배경이나 테두리가 보이는가 */
+  const painted = ({ style: { paint } }: PlacedNode): boolean =>
+    (paint.fill !== undefined && paint.fill !== 'none') ||
+    (paint.stroke !== 'none' && (paint.border ?? (paint.stroke ? 'solid' : 'none')) !== 'none');
+  const dividersOf = ({ style, dividers = [] }: PlacedNode): Segment[] =>
+    style.paint.stroke === 'none' ? [] : dividers;
+  /**
+   * 그려지는 자리. 도형과 내용은 box 에, 영역의 배경과 테두리는 나눈 칸 전체(frame)에 그린다.
+   * 자식을 놓기만 하는 영역은 비어 있어 undefined 다
+   */
+  const visible = (placed: PlacedNode): Box | undefined => {
     const def = registry.get(placed.node.kind);
-    const { fill, stroke, border } = placed.style.paint;
-    return (
-      !def ||
-      def.shape ||
-      def.children !== 'objects' ||
-      (fill !== undefined && fill !== 'none') ||
-      (border ?? (stroke ? 'solid' : 'none')) !== 'none' ||
-      (placed.dividers?.length ?? 0) > 0
-    );
+    if (def && !def.shape && painted(placed)) return placed.frame ?? placed.box;
+    return !def || def.shape || def.children !== 'objects' ? placed.box : undefined;
   };
-  const outline = ({ x, y, width, height }: Box): Point[] => [
-    { x, y },
-    { x: x + width, y },
-    { x: x + width, y: y + height },
-    { x, y: y + height },
-    { x, y },
-  ];
+  const titleOf = (placed: PlacedNode): Box | undefined =>
+    registry.get(placed.node.kind)?.titleArea?.(placed, measurer);
   const portsOf = (placed: PlacedNode): Point[] | undefined => {
     const def = registry.get(placed.node.kind);
     const { x, y, width, height } = placed.box;
@@ -101,15 +101,20 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry) {
     const toPorts = portsOf(to);
     if (!fromPorts || !toPorts) return undefined;
     const obstacles: Box[] = [];
-    const around: Point[][] = [];
+    const frames: Box[] = [];
+    const dividers: Segment[] = [];
     const walk = (placed: PlacedNode): void => {
-      const box = placed.frame ?? placed.box;
+      const box = visible(placed);
+      const inner = dividersOf(placed);
       if (placed === from || placed === to) obstacles.push(placed.box);
       else if (holds(placed, from) || holds(placed, to)) {
-        // 끝을 품은 것은 지나되 그 테두리를 따라가지는 않는다
-        if (solid(placed)) around.push(outline(box));
+        // 끝을 품은 것은 지나되 제목은 비키고, 테두리와 경계선을 따라가지는 않는다
+        if (box) frames.push(box);
+        dividers.push(...inner);
+        const title = placed.children.length > 0 && titleOf(placed);
+        if (title) obstacles.push(title);
         placed.children.forEach(walk);
-      } else if (solid(placed)) obstacles.push(box);
+      } else if (box || inner.length > 0) obstacles.push(box ?? placed.box);
       else placed.children.forEach(walk);
     };
     laid.roots.forEach(walk);
@@ -127,13 +132,29 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry) {
         top: laid.fixedHeight ? titleBottom(laid) + EDGE : -Infinity,
         bottom: laid.fixedHeight ? laid.size.height - EDGE : Infinity,
       },
-      drawn: [...drawn, ...around],
+      frames,
+      drawn: [
+        ...drawn,
+        ...dividers.map(({ x1, y1, x2, y2 }) => [
+          { x: x1, y: y1 },
+          { x: x2, y: y2 },
+        ]),
+      ],
       usedFrom: used(from),
       usedTo: used(to),
     });
     if (!path) return undefined;
     record(from, to, path);
-    return { path, obstacles };
+    const edges = [
+      ...frames.flatMap(({ x, y, width, height }) => [
+        { x, y, width, height: 0 },
+        { x, y: y + height, width, height: 0 },
+        { x, y, width: 0, height },
+        { x: x + width, y, width: 0, height },
+      ]),
+      ...dividers.map(({ x1, y1, x2, y2 }) => ({ x: x1, y: y1, width: x2 - x1, height: y2 - y1 })),
+    ];
+    return { path, obstacles, edges };
   };
   return { find, record };
 }
@@ -177,8 +198,8 @@ const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
- * 길을 찾아 이은 선의 라벨 자리. 긴 구간부터 가운데, 앞 절반, 뒤 절반의 양옆을 보고, 오브젝트와 다른 선, 라벨을 모두 비킨 첫 자리를 고른다.
- * 그런 자리가 없으면 오브젝트만 비킨 자리, 그것도 없으면 가장 긴 구간의 위쪽이다
+ * 길을 찾아 이은 선의 라벨 자리. 긴 구간부터 가운데, 앞 절반, 뒤 절반의 양옆을 보고, 오브젝트와 다른 선, 라벨, 묶음의 테두리를 모두 비킨 첫 자리를 고른다.
+ * 그런 자리가 없으면 오브젝트만 비킨 자리, 그것도 없으면 그림 안의 자리, 끝으로 가장 긴 구간의 위쪽이다
  */
 function clearSpot(
   laid: LaidOutBlock,
@@ -199,14 +220,15 @@ function clearSpot(
       ] as const;
     })
     .flatMap(([a, b]) => [beside(a, b, offset), beside(a, b, offset, true)]);
-  const open = spots.filter((spot) => {
+  const inside = spots.filter((spot) => {
     const area = labelArea(spot, text);
     if (area.x < 0 || area.x + area.width > laid.size.width) return false;
-    if (laid.fixedHeight && (area.y < titleBottom(laid) || area.y + area.height > laid.size.height))
-      return false;
-    return !obstacles.some((o) => overlaps(area, o));
+    return !laid.fixedHeight || (area.y >= titleBottom(laid) && area.y + area.height <= laid.size.height);
   });
-  return open.find((spot) => !taken.some((t) => overlaps(labelArea(spot, text), t))) ?? open[0] ?? spots[0]!;
+  const clear = (among: LabelSpot[], blocks: Box[]): LabelSpot[] =>
+    among.filter((spot) => !blocks.some((b) => overlaps(labelArea(spot, text), b)));
+  const open = clear(inside, obstacles);
+  return clear(open, taken)[0] ?? open[0] ?? inside[0] ?? spots[0]!;
 }
 
 /** 길을 찾아 이은 선의 라벨을 차례로 놓는다. 비스듬한 직선은 비킬 것으로 세지 않는다 */
@@ -234,7 +256,7 @@ function placeLabels(
   }
   for (const { label, routed, offset } of waiting) {
     const size = sizeOf(label);
-    Object.assign(label, clearSpot(laid, routed, taken, offset, size));
+    Object.assign(label, clearSpot(laid, routed, [...taken, ...routed.edges], offset, size));
     taken.push(labelArea(label, size));
   }
 }
@@ -298,7 +320,7 @@ export function connect(
   const usualRoute = choice(blockAttrs, 'route', ROUTES);
   const bent = (conn: Connection): boolean =>
     (choice(conn.lineAttrs ?? {}, 'route', ROUTES) ?? usualRoute) === 'elbow';
-  const routes = routeFinder(laid, registry);
+  const routes = routeFinder(laid, registry, measurer);
   // 직선은 자리가 정해져 있다. 뒤에 적은 것도 먼저 알려 꺾인 선이 비키게 한다
   for (const conn of connections) {
     const from = byName.get(conn.from);
