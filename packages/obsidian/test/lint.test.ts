@@ -139,6 +139,13 @@ describe('Obsidian 편집 중 진단 표시', () => {
     expect((await lint(view)).map((d) => d.message)).toEqual(['남의 표시']);
   });
 
+  it('다른 코드 블록 안에 예시만 적은 노트에서도 지우지 않는다 (#77 리뷰)', async () => {
+    const view = open('# 적는 법', '', `${F}${F}`, `${F}mdv`, 'bax', F, `${F}${F}`);
+    view.dispatch(setDiagnostics(view.state, [{ from: 0, to: 1, severity: 'info', message: '남의 표시' }]));
+    view.dispatch({ changes: { from: 0, insert: '글 ' } });
+    expect((await lint(view)).map((d) => d.message)).toEqual(['남의 표시']);
+  });
+
   it('편집하다가 전용 블록이 생기면 그때부터 진단하고, 없어지면 밑줄을 지운다', async () => {
     const view = open('# 글', '', 'rows', '  bax 나', '~~~');
     expect(await lint(view)).toEqual([]);

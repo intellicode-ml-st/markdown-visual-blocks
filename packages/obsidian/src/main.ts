@@ -5,23 +5,42 @@
  * Obsidian 은 블록을 하나씩, 화면에 보일 때 그린다. 한 문서의 블록이 한자리에 모여 있지 않다.
  * 그래서 블록 자리마다 그 블록과, 그 블록이 기대는 블록(문서의 설정과 정의)을 함께 놓고 그 범위만 그린다.
  */
+import { describeBlock } from '@mdv/engine';
 import MarkdownIt from 'markdown-it';
 import { MarkdownView, Notice, Plugin, TFile, normalizePath } from 'obsidian';
 import {
+  blockImageName,
   convertedPath,
   extendMarkdownIt,
+  findBlocks,
   fromAttribute,
   imageNames,
   LANGUAGE,
   linkBlockImages,
   readImageInfo,
 } from '@mdv/markdown';
-import { addPngs, captureDocument, convertDocument, convertedPage, createLatestRunner } from '@mdv/web';
+import {
+  addPngs,
+  captureDocument,
+  convertDocument,
+  convertedPage,
+  createLatestRunner,
+  type BlockFigure,
+} from '@mdv/web';
 import { HiddenBlocks } from './hidden';
 import { MdvSuggest } from './completion';
 import { mdvLint } from './lint';
 import { folderOf, Refresh } from './refresh';
 export { UNMATCHED_ID } from './view';
+
+/** 블록에 저장할 그림이 없는 까닭. 경고가 있어도 그림이 없는 까닭은 따로일 수 있다 */
+function noFigureReason(source: string, figure: BlockFigure | undefined): string {
+  if (!figure) return 'HTML 안처럼 블록으로 그려지지 않는 자리에 있음.';
+  // 설정 블록은 틀린 줄이 있으면 failed 가 되지만, 고쳐도 그림은 없다
+  if (figure.status === 'failed' && describeBlock(source).role !== 'config')
+    return figure.warnings.join(' / ');
+  return '설정, 숨긴 정의, 도움말 블록에는 그림이 없음.';
+}
 
 export default class MdvPlugin extends Plugin {
   /**
@@ -30,6 +49,8 @@ export default class MdvPlugin extends Plugin {
    */
   private latest = createLatestRunner();
   private timers = new Map<string, number>();
+  /** 노트마다, 이미지 파일을 쓰는 일 가운데 마지막 것이 끝나는 때 */
+  private turns = new Map<string, Promise<unknown>>();
 
   override onload(): void {
     this.registerEditorSuggest(new MdvSuggest(this.app));
@@ -86,6 +107,17 @@ export default class MdvPlugin extends Plugin {
       },
     });
 
+    // 편집 화면에서만 목록에 나온다. 읽기 화면에는 커서가 없다
+    this.addCommand({
+      id: 'save-block-image',
+      name: '커서가 있는 블록을 이미지로 저장',
+      editorCheckCallback: (checking, editor, { file }) => {
+        if (file?.extension !== 'md') return false;
+        if (!checking) void this.saveBlockImage(file, editor.getValue(), editor.getCursor().line);
+        return true;
+      },
+    });
+
     // 변환본이 이미 있는 문서는 바뀔 때 변환본을 다시 만든다. Obsidian 은 적는 동안 계속 저장하므로 잠잠해진 뒤에 한다
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
@@ -110,26 +142,30 @@ export default class MdvPlugin extends Plugin {
     );
   }
 
-  /** 지금 문서의 글. 편집 중이면 아직 저장되지 않은 내용을 쓴다 */
+  /** 지금 문서의 글. 편집 중이면 아직 저장되지 않은 내용을 쓴다. 다른 탭이나 창에서 편집 중인 것도 본다 */
   private async textOf(path: string, saved = false): Promise<string | undefined> {
-    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
-    if (!saved && view?.file?.path === path) return view.editor.getValue();
+    if (!saved) {
+      const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (view?.file?.path === path) return view.editor.getValue();
+      const [typed] = this.typedIn(path);
+      if (typed !== undefined) return typed;
+    }
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return;
     const text = await this.app.vault.cachedRead(file);
-    // 다른 창에서 편집 중일 수도 있다. 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다.
-    if (saved) {
-      for (const { view } of this.app.workspace.getLeavesOfType('markdown')) {
-        if (
-          view instanceof MarkdownView &&
-          view.file?.path === path &&
-          view.getMode() === 'source' &&
-          view.editor.getValue() !== text
-        )
-          return;
-      }
-    }
+    // 늦게 끝난 저장으로 아직 저장하지 않은 입력을 덮지 않는다
+    if (saved && this.typedIn(path).some((typed) => typed !== text)) return;
     return text;
+  }
+
+  /** 그 노트를 편집 화면으로 연 곳마다, 편집기의 글 */
+  private typedIn(path: string): string[] {
+    return this.app.workspace
+      .getLeavesOfType('markdown')
+      .map(({ view }) => view)
+      .filter((view): view is MarkdownView => view instanceof MarkdownView)
+      .filter((view) => view.file?.path === path && view.getMode() === 'source')
+      .map((view) => view.editor.getValue());
   }
 
   /** 문서에 적힌 이미지 경로의 파일을 읽는다. 찾지 못하면 예외가 난다 */
@@ -203,7 +239,7 @@ export default class MdvPlugin extends Plugin {
   private async convertToMarkdown(file: TFile, announce: boolean): Promise<void> {
     try {
       const { target, figures, warnings } = await this.latest(`${file.path}#md`, () =>
-        this.markdownNow(file),
+        this.inTurn(file.path, () => this.markdownNow(file)),
       );
       if (announce) {
         const note = warnings > 0 ? ` (경고 ${warnings}건)` : '';
@@ -218,22 +254,80 @@ export default class MdvPlugin extends Plugin {
 
   private async markdownNow(file: TFile): Promise<{ target: string; figures: number; warnings: number }> {
     const text = (await this.textOf(file.path)) ?? '';
-    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
-    const html = await this.inlineImages(md.render(text), folderOf(file.path));
-    const captured = await captureDocument(document, html);
     // PNG 를 만들지 못한 블록은 SVG 만 쓰고 경고 줄로 알린다. 변환은 끝까지 간다
-    const { figures, lines } = await addPngs(captured.figures);
+    const { figures, lines } = await addPngs(await this.capture(file, text));
     const { markdown, images } = linkBlockImages(text, file.path, figures);
-    for (const { base, figure } of images) {
-      await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
-      if (!figure.pngBase64) continue;
-      const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
-      await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
-    }
+    for (const { base, figure } of images) await this.writeImage(base, figure);
     const target = convertedPath(file.path, 'md');
     await this.app.vault.adapter.write(target, markdown);
-    const warnings =
-      captured.lines.length + lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
+    const warnings = lines.length + figures.reduce((n, f) => n + f.warnings.length, 0);
     return { target, figures: images.length, warnings };
+  }
+
+  /**
+   * 커서가 있는 블록 하나를 `이름-mdv-N.svg`/`.png` 로 저장한다. 그림과 이름은 GitHub용 변환과 같고, 있던 파일은 덮어쓴다.
+   * text: 편집기의 글. 아직 저장하지 않은 편집도 들어간다. line: 커서의 줄 (0부터)
+   */
+  private async saveBlockImage(file: TFile, text: string, line: number): Promise<void> {
+    const blocks = findBlocks(text);
+    const index = blocks.findIndex((b) => line >= b.open && line <= b.close);
+    if (index < 0) {
+      new Notice('MDV: 커서가 mdv 블록 안에 있어야 함.');
+      return;
+    }
+    const base = blockImageName(file.path, index + 1);
+    try {
+      const saveNow = async (): Promise<void> => {
+        // 정의와 설정, 이름 참조가 다른 블록에 있을 수 있어 문서의 블록을 함께 그리고, 그 블록만 파일로 만든다
+        const captured = await this.capture(file, text);
+        const figure = captured.find((f) => f.line === blocks[index]!.startLine);
+        if (!figure?.svg) {
+          new Notice(`MDV: 이미지를 만들 수 없음. ${noFigureReason(blocks[index]!.source, figure)}`);
+          return;
+        }
+        const { figures, lines } = await addPngs([figure]);
+        await this.writeImage(base, { ...figures[0]!, svg: figure.svg });
+        const name = base.split('/').pop()!;
+        const note = figure.warnings.length > 0 ? ` (경고 ${figure.warnings.length}건)` : '';
+        new Notice(
+          lines.length > 0
+            ? `MDV: ${name}.svg 저장 완료, PNG 생성 실패.${note} ${lines.join(' ')}`
+            : `MDV: ${name}.svg, ${name}.png 저장 완료.${note}`,
+        );
+      };
+      await this.latest(`${base}#image`, () => this.inTurn(file.path, saveNow));
+    } catch (error) {
+      new Notice(`MDV: 블록 이미지 저장 실패. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /**
+   * 한 노트의 이미지 파일을 쓰는 일(GitHub용 변환, 블록 이미지 저장)을 들어온 차례대로 하나씩 한다.
+   * 함께 돌면 먼저 글을 읽은 변환이, 나중에 저장한 그림을 옛 그림으로 덮는다.
+   * latest 에 같은 key 를 주면 기다리던 일이 나중 것으로 바뀌어 하나가 사라지므로 따로 둔다
+   */
+  private inTurn<T>(path: string, job: () => Promise<T>): Promise<T> {
+    const run = (this.turns.get(path) ?? Promise.resolve()).then(job);
+    const done = run
+      .catch(() => undefined) // 앞의 일이 실패해도 다음 일은 한다
+      .then(() => {
+        if (this.turns.get(path) === done) this.turns.delete(path);
+      });
+    this.turns.set(path, done);
+    return run;
+  }
+
+  /** 문서의 블록마다 파일로 저장할 그림을 만든다 */
+  private async capture(file: TFile, text: string): Promise<BlockFigure[]> {
+    const md = extendMarkdownIt(new MarkdownIt({ html: true, linkify: true }));
+    return captureDocument(document, await this.inlineImages(md.render(text), folderOf(file.path)));
+  }
+
+  /** 그림 하나를 SVG 와 PNG 파일로 쓴다. PNG 를 만들지 못했으면 SVG 만 쓴다 */
+  private async writeImage(base: string, figure: { svg: string; pngBase64?: string }): Promise<void> {
+    await this.app.vault.adapter.write(`${base}.svg`, figure.svg);
+    if (!figure.pngBase64) return;
+    const bytes = Uint8Array.from(atob(figure.pngBase64), (c) => c.charCodeAt(0));
+    await this.app.vault.adapter.writeBinary(`${base}.png`, bytes.buffer);
   }
 }

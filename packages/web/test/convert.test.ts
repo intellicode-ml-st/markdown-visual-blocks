@@ -123,7 +123,7 @@ describe('블록마다 그림 만들기 (GitHub용 변환)', () => {
       `<p>글</p>` +
       blockHtml('b13', 14, 'config\nfill: lightyellow') +
       blockHtml('b17', 18, 'box 가\n없는종류 나');
-    const { figures } = await captureDocument(document, page);
+    const figures = await captureDocument(document, page);
     expect(figures.map((f) => [f.line, f.status, Boolean(f.svg)])).toEqual([
       [3, 'hidden', false],
       [9, 'drawn', true],
@@ -160,7 +160,7 @@ it('같은 문서를 거듭 저장하거나 미리보기를 함께 열어도 칸
     '<h2 id="t">제목</h2><a href="#t">이동</a>',
   );
   const first = await convertDocument(document, page);
-  const svg = (await captureDocument(document, page)).figures[0]!.svg!;
+  const svg = (await captureDocument(document, page))[0]!.svg!;
   expect(svg).toContain('mdv-heading-');
   document.body.innerHTML = page;
   mountAll(document);
@@ -169,7 +169,7 @@ it('같은 문서를 거듭 저장하거나 미리보기를 함께 열어도 칸
     convertDocument(document, page),
     captureDocument(document, page),
   ]);
-  expect(saved.figures[0]!.svg).toBe(svg);
+  expect(saved[0]!.svg).toBe(svg);
   expect(second.html).toBe(first.html);
   expect(third.html).toBe(first.html);
   const id = first.html.match(/<h2 id="([^"]+)"/)![1]!;
