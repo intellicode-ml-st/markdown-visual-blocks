@@ -46,6 +46,7 @@ const examples: Record<string, string> = {
   size: '30%',
   each: 'accent',
   widths: '30% *',
+  route: 'elbow',
 };
 
 /** 실제 해석처럼 첫 설정 블록만 다른 그림에 스타일을 제공한다. */

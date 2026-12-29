@@ -74,7 +74,9 @@ export const ALIGNS = ['left', 'center', 'right'] as const;
 export const OVERFLOWS = ['clip', 'grow'] as const;
 export const ARRANGES = ['pack', 'split'] as const;
 export const WEIGHTS = ['normal', 'bold'] as const;
-export const LINE_KEYS = ['stroke', 'border'];
+/** 연결선이 가는 길. straight 는 직선, elbow 는 다른 오브젝트를 피해 가로와 세로로 꺾인다 (ADR-034) */
+export const ROUTES = ['straight', 'elbow'] as const;
+export const LINE_KEYS = ['stroke', 'border', 'route'];
 export const LABEL_KEYS = ['color', 'font-size', 'font-weight'];
 export const BORDERS = ['solid', 'dashed', 'dotted', 'none'] as const;
 /** 어느 오브젝트에나 적을 수 있는 속성 */
@@ -95,9 +97,9 @@ export const COMMON_ATTRS = new Set([
   'font-weight',
 ]);
 /** 묶음의 widths는 스타일로 줄 수 있지만 each는 묶음에 직접 적어야 한다. */
-export const STYLE_ATTRS = new Set([...COMMON_ATTRS, 'widths']);
+export const STYLE_ATTRS = new Set([...COMMON_ATTRS, 'widths', 'route']);
 /** 블록 전체에만 적는 속성 */
-export const BLOCK_ATTRS = ['title', 'ratio', 'background', 'hide'];
+export const BLOCK_ATTRS = ['title', 'ratio', 'background', 'hide', 'route'];
 
 /** 설정 블록에 적을 수 있는 키. 문서의 모든 블록에 기본으로 깔린다 */
 export const CONFIG_KEYS = new Set([
@@ -114,6 +116,7 @@ export const CONFIG_KEYS = new Set([
   'arrange',
   'background',
   'font-weight',
+  'route',
 ]);
 
 export const HIDE_VALUES = ['yes', 'true', 'no', 'false'];
@@ -126,6 +129,7 @@ export const ATTRIBUTE_CHOICES: Readonly<Record<string, readonly string[]>> = {
   'font-weight': WEIGHTS,
   border: BORDERS,
   divider: BORDERS,
+  route: ROUTES,
   hide: HIDE_VALUES,
   color: COLOR_VALUES,
   background: COLOR_VALUES,
@@ -304,6 +308,7 @@ export const HELP_SUMMARY = [
   '  키: 값                                  속성 (들여쓰면 위 오브젝트의, 아니면 블록의)',
   '  #a -> #b : 라벨   #a -- #b   #a <-> #b      연결 (#이름끼리. 들여쓰지 않음)',
   '  .선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}    선과 라벨 꾸미기',
+  '  #a -> #b {route: elbow}                    다른 오브젝트를 피해 꺾이는 선',
   '',
   '놓기      rows(위아래)  cols(좌우)   들여쓴 줄은 위 오브젝트의 자식',
   '          자식이 모두 도형이면 모으고, md/image 나 @크기가 있으면 칸으로 나눔',
@@ -316,7 +321,7 @@ export const HELP_SUMMARY = [
   '',
   '속성      width height padding gap font-size font-weight align overflow arrange widths',
   '          fill stroke border color divider      색: 이름 또는 #rrggbb',
-  '블록      title  ratio(16:9)  background',
+  '블록      title  ratio(16:9)  background  route',
   '스타일    style 이름 {속성}   →   종류 .이름 내용   /   부모에 each: 이름',
   '문장      text "안녕 $이름"   text "${이름}입니다"   글자로 표시할 기호는 \\" 또는 \\$ 또는 \\\\',
   '양식      $이름 자리 + --- 아래 "$이름 = 값"   /   define 이름, use 이름',

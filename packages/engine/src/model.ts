@@ -264,6 +264,8 @@ export interface LaidOutBlock {
 export interface ConnectorLine {
   from: Point;
   to: Point;
+  /** 꺾인 자리들. from 에서 to 의 차례. 직선이면 칸이 없다 */
+  bends?: Point[];
   kind: ConnectionKind;
   stroke?: string;
   border?: Border;
@@ -273,7 +275,7 @@ export interface ConnectorLine {
     bold: boolean;
     text: string;
     at: Point;
-    anchor: 'start' | 'middle';
+    anchor: 'start' | 'middle' | 'end';
   };
 }
 

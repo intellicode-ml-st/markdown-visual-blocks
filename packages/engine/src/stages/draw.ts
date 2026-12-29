@@ -19,29 +19,43 @@ function head(tip: Point, ux: number, uy: number, size: number, color: string): 
   return `<polygon points="${points}" fill="${color}"/>`;
 }
 
+/** 한 구간의 길이와, 길이가 1인 방향 */
+function direction(a: Point, b: Point): { x: number; y: number; length: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  return { x: dx / length, y: dy / length, length };
+}
+
 /** 연결선 하나. 화살촉이 있는 끝은 선을 화살촉의 밑변까지만 긋는다 */
 function connector(line: ConnectorLine, ctx: DrawContext): string {
   const d = ctx.defaults;
   const { from, to } = line;
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return '';
-  const ux = dx / length;
-  const uy = dy / length;
+  const bends = line.bends ?? [];
+  // 화살촉은 닿는 구간의 방향을 따른다. 직선이면 두 구간이 같다
+  const first = direction(from, bends[0] ?? to);
+  const last = direction(bends.at(-1) ?? from, to);
+  if (first.length === 0) return '';
   const heads = line.kind === '--' ? 0 : line.kind === '<->' ? 2 : 1;
-  const size = Math.min(d.arrowSize, heads > 0 ? length / heads : length);
+  const room = bends.length > 0 ? Math.min(first.length, last.length) : last.length / Math.max(1, heads);
+  const size = Math.min(d.arrowSize, room);
   const endTrim = heads >= 1 ? size : 0;
   const startTrim = heads === 2 ? size : 0;
   const color = line.stroke ?? ctx.palette.stroke;
   let out = '';
   if (line.border !== 'none' && color !== 'none') {
     const dash = own(DASHES, line.border ?? 'solid') ?? '';
-    out =
-      `<line x1="${num(from.x + ux * startTrim)}" y1="${num(from.y + uy * startTrim)}" ` +
-      `x2="${num(to.x - ux * endTrim)}" y2="${num(to.y - uy * endTrim)}" stroke="${color}" stroke-width="${num(d.strokeWidth)}"${dash}/>`;
-    if (heads >= 1) out += head(to, ux, uy, size, color);
-    if (heads === 2) out += head(from, -ux, -uy, size, color);
+    const start = { x: from.x + first.x * startTrim, y: from.y + first.y * startTrim };
+    const end = { x: to.x - last.x * endTrim, y: to.y - last.y * endTrim };
+    const stroke = `stroke="${color}" stroke-width="${num(d.strokeWidth)}"${dash}`;
+    if (bends.length > 0) {
+      const points = [start, ...bends, end].map((p) => `${num(p.x)},${num(p.y)}`).join(' ');
+      out = `<polyline points="${points}" fill="none" ${stroke}/>`;
+    } else {
+      out = `<line x1="${num(start.x)}" y1="${num(start.y)}" x2="${num(end.x)}" y2="${num(end.y)}" ${stroke}/>`;
+    }
+    if (heads >= 1) out += head(to, last.x, last.y, size, color);
+    if (heads === 2) out += head(from, -first.x, -first.y, size, color);
   }
   if (line.label) {
     const weight = line.label.bold ? ' font-weight="bold"' : '';

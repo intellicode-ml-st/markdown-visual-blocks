@@ -124,7 +124,7 @@ it('큰따옴표 안에서 제안을 멈추고 닫으면 기존 제안을 재개
 });
 
 it('연결선과 라벨에서 해당 위치의 속성만 제안한다', () => {
-  expect(at('.점 #a -> #b {¦}', true)?.items.map((x) => x.label)).toEqual(['stroke', 'border']);
+  expect(at('.점 #a -> #b {¦}', true)?.items.map((x) => x.label)).toEqual(['stroke', 'border', 'route']);
   expect(at('#a->#b {stroke:red} : .글 "{기호}" {¦}', true)?.items.map((x) => x.label)).toEqual([
     'color',
     'font-size',
