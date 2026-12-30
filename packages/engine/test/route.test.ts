@@ -236,7 +236,7 @@ describe('꺾인 선의 모양', () => {
       `반씩 나눈 두 칸, 간격 ${gap}`,
       `cols {gap: ${gap}}\n  box #a 요청 @50%\n  box #b 검사 @50%\n`,
     ]),
-    ...[400, 2000].map((height) => [
+    ...[400, 2000, 30000].map((height) => [
       `위아래로 놓은 높이 ${height}`,
       `rows\n  box #a 요청 {height: ${height}}\n  box #b 검사 {height: ${height}}\n`,
     ]),
@@ -245,6 +245,15 @@ describe('꺾인 선의 모양', () => {
       const { paths } = routed(`${boxes}#a -> #b${way}\n#b -> #a {route: elbow}`);
       expect(overlap(paths[0]!, paths[1]!), way).toBeLessThanOrEqual(0);
     }
+  });
+
+  it('다른 선이 자리를 차지해 돌아가는 길이 비싸도 가는 선과 겹치지 않는다', () => {
+    const boxes = ['a', 'b', 'c'].map((name) => `  box #${name} 글 {height: 8000}`);
+    const links = ['#a -> #c', '#c -> #a', '#a -> #c', '#a -> #b', '#b -> #a'].map(
+      (link) => `${link} {route: elbow}`,
+    );
+    const { paths } = routed(['rows', ...boxes, ...links].join('\n'));
+    expect(overlap(paths[3]!, paths[4]!)).toBeLessThanOrEqual(0);
   });
 
   it('상자 사이를 지날 때는 가운데로 간다', () => {
