@@ -178,7 +178,7 @@ export const MESSAGES = {
   'define-has-errors': (arg: string) => `정의 "${arg}" 에 오류가 있음. 정의 블록의 진단을 확인할 것.`,
   'define-broken': (arg: string) => `정의 "${arg}" 의 렌더링 실패로 이 블록을 렌더링할 수 없음.`,
   'no-ref-standalone': () =>
-    '단독 파일에서 참조할 정의가 없음. 같은 파일에 "define 이름"을 적고 그 아래에 내용을 들여쓸 것.',
+    '단독 파일에서 참조할 정의가 없음. 같은 파일에 "define 이름"을 적고 그 아래에 내용을 들여쓸 것. "$이름 = 값" 줄은 use 아래에 들여쓸 것.',
   'not-supported-yet': (arg: string) => `미지원 기능: ${arg}`,
   'no-children': (arg: string) => `"${arg}" 는 하위 오브젝트를 가질 수 없음. 해당 줄과 하위 줄을 무시함.`,
   'unknown-name': (arg: string) => `연결선의 대상 "${arg}" 를 찾을 수 없음.`,

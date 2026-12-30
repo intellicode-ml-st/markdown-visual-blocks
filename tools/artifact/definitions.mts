@@ -12,6 +12,8 @@ import { fenced, isDocument } from './fences.mts';
 
 /** 블록의 역할을 정하는 첫 줄 (엔진의 ROLE). 이름은 줄 끝까지 */
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
+/** 조각을 쓰는 줄에서 조각 이름 뒤에 오는 것: #이름 .스타일 @크기 {속성} */
+const AFTER_PART = /\s+[#.@{].*$/;
 /** 조각을 쓰는 줄의 첫 낱말. repeat 은 표의 행마다 조각을 쓴다(0.1.0-rc.1 뒤의 엔진) */
 const USING = new Set(['use', 'repeat']);
 /** 새 판의 $이름 = 값과 예전 태그의 이름: 값 모두 여러 줄 글을 열 수 있다. */
@@ -63,7 +65,7 @@ function inspect(lines: Line[]): Inspected {
   const name = (match?.[2] ?? '').trim();
   let role: Inspected['role'] = 'other';
   if (match?.[1] === 'define' && !partLines.has(first)) role = 'define';
-  if (match?.[1] === 'use' && !parts.has(name)) role = 'use';
+  if (match?.[1] === 'use' && !parts.has(name.replace(AFTER_PART, ''))) role = 'use';
   return { role, name, first, parts };
 }
 
