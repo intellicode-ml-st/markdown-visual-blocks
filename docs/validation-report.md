@@ -1269,7 +1269,7 @@ ADR-017의 스타일 적용을 연결선과 라벨에 각각 적용한다. 공�
 | PNG 변환 | 화면의 canvas, 명령줄의 `@resvg/resvg-js` | ADR-011, ADR-024. 명령줄 도구가 변환기를 실행할 때 불러온다 | 변환 라이브러리 내장 |
 | 격리 경계 | Shadow DOM | 호스트와 다른 확장의 스타일이 그림에 닿지 않는다 | iframe(크기 연동과 조각 배치가 번거롭다) |
 | VS Code 연동 | `markdown.markdownItPlugins`(코드 블록 처리), `markdown.previewScripts`(화면 실행부), Webview 패널(결과 창) | 기본 미리보기 위에서 동작한다(AD-CON003). 공식 확장 지점이다 | 자체 미리보기 제작 |
-| Obsidian 연동 | `registerMarkdownCodeBlockProcessor`, `MarkdownRenderer`, `registerEditorExtension`과 Obsidian이 제공하는 `@codemirror/lint`·`@codemirror/view` | ADR-025, ADR-033. 편집기 모듈은 Obsidian이 주는 것을 쓰고 배포물에 묶지 않는다 | 밑줄과 설명 창을 직접 그리기 |
+| Obsidian 연동 | `registerMarkdownCodeBlockProcessor`, `MarkdownRenderer`, `registerEditorSuggest`, `registerEditorExtension`과 Obsidian이 제공하는 `@codemirror/lint`·`@codemirror/state`·`@codemirror/view` | ADR-025, ADR-033. 편집기 모듈은 Obsidian이 주는 것을 쓰고 배포물에 묶지 않는다 | 밑줄과 설명 창을 직접 그리기 |
 
 ### 개발과 빌드에 쓰는 것
 

@@ -1628,7 +1628,7 @@ style key
 <tr>
 <td>MDV1010</td>
 <td>그릴 오브젝트가 없음 (오류)</td>
-<td>블록이 비었거나 속성 줄이나 연결 줄만 있습니다</td>
+<td>도형, 칸, 글자, 표처럼 그릴 줄이 하나도 없습니다. <code>MDV1001</code> 같은 경고가 함께 나면 그 줄부터 고치세요. 문서 전체에 쓸 스타일은 <code>config</code> 블록에 적으세요</td>
 </tr>
 <tr>
 <td>MDV1011</td>
@@ -1767,8 +1767,8 @@ style key
 </tr>
 <tr>
 <td>MDV4003</td>
-<td><code>define</code>이나 <code>use</code> 뒤에 이름이 없음</td>
-<td><code>define 이름</code>, <code>use 이름</code>처럼 적으세요. 블록의 첫 줄이면 오류이고 그리지 못합니다</td>
+<td><code>define</code>, <code>use</code>, <code>repeat</code> 뒤에 이름이 없음</td>
+<td><code>define 이름</code>처럼 뒤에 이름을 적으세요. 블록 전체가 정의나 사용이면 오류이고 그리지 못합니다</td>
 </tr>
 <tr>
 <td>MDV4004</td>
@@ -1838,7 +1838,7 @@ style key
 <tr>
 <td>MDV5002</td>
 <td>단독 파일에서 <code>use</code>를 씀 (오류)</td>
-<td><code>.mdv</code> 파일이 <code>use</code>로 시작합니다. 정의를 찾을 문서가 없어 그리지 못합니다</td>
+<td><code>.mdv</code> 파일이 <code>use</code>로 시작하는데 그 이름의 조각이 파일 안에 없습니다. 조각을 같은 파일에 <code>define</code>으로 적거나, Markdown 문서의 블록으로 만드세요</td>
 </tr>
 <tr>
 <td>MDV5003</td>
@@ -1847,13 +1847,13 @@ style key
 </tr>
 <tr>
 <td>MDV5004</td>
-<td>단독 파일의 <code>md</code>를 서식 없이 표시함</td>
-<td>서식이 필요하면 Markdown 문서의 블록으로 만드세요. <code>mdv check</code>에서는 <code>참고</code>로 보이고 실패로 세지 않습니다</td>
+<td><code>md</code>를 서식 없이 표시함</td>
+<td>단독 파일과 명령줄 변환에서 납니다. 서식이 필요하면 Markdown 문서의 블록으로 두고 VS Code나 Obsidian에서 변환하거나 저장하세요. <code>mdv check</code>에서는 <code>참고</code>로 보이고 실패로 세지 않습니다</td>
 </tr>
 <tr>
 <td>MDV5005</td>
 <td>이미지를 불러올 수 없음</td>
-<td>경로의 이미지를 불러오지 못했습니다. 미리보기에서도, 이미지 파일로 만들 때도 납니다</td>
+<td>경로의 이미지를 불러오지 못했습니다. 미리보기, 변환과 이미지 저장, <code>mdv check</code>에서 납니다</td>
 </tr>
 <tr>
 <td>MDV5006</td>

@@ -476,7 +476,7 @@ nav .pages {
 <li>문서 안에 언어 이름이 <code>mdv</code>인 코드 블록을 두면, VS Code의 Markdown 미리보기에서 그 자리에 그림이 그려집니다.</li>
 <li>좌표와 크기를 적지 않습니다. 구조만 적으면 배치는 도구가 합니다.</li>
 <li>두 가지에 씁니다. 상자와 화살표로 그리는 <strong>개념 도식</strong>, 그리고 화면을 칸으로 나눠 글과 그림을 넣는 <strong>영역 배치</strong>입니다.</li>
-<li>확장이 없는 곳(GitHub, 다른 편집기)에서는 블록이 평범한 코드 블록으로 보입니다. 문서가 깨지지 않습니다. 그런 곳에서 그림으로 보이려면 변환본을 만듭니다(5절의 &quot;문서를 HTML로 변환&quot;).</li>
+<li>확장이 없는 곳(GitHub, 다른 편집기)에서는 블록이 평범한 코드 블록으로 보입니다. 문서가 깨지지 않습니다. 그런 곳에서 그림으로 보이려면 변환본을 만듭니다. GitHub에 올릴 때는 5절의 &quot;문서를 GitHub용 Markdown으로 변환&quot;을, 그 밖에는 &quot;문서를 HTML로 변환&quot;을 보세요.</li>
 </ul>
 <div class="mdv-block" data-mdv-id="b13" data-mdv-line="15" data-mdv-source="title: 한 문서 안에서&#10;cols&#10;  round #w 구조를 적는다&#10;  round #p 미리보기에서 본다&#10;  round #e 이미지로 내보낸다&#10;#w -&gt; #p&#10;#p -&gt; #e&#10;"><div class="mdv-source"><pre><code class="language-mdv">title: 한 문서 안에서
 cols
@@ -790,6 +790,8 @@ node packages/cli/dist/mdv.mjs fix --dry-run 문서.md   # 바뀔 줄만 보임.
 </table>
 <ul>
 <li>고칠 글이 하나로 정해지는 이 두 가지만 바꿉니다. 오타처럼 짐작해야 하는 것은 바꾸지 않습니다.</li>
+<li>글 일부에 글자로 쓴 <code>$</code>와 큰따옴표는 바꾸지 않고 알립니다. <code>box 가격 $5</code>는 <code>box &quot;가격 \$5&quot;</code>로, <code>a -&gt; b : &quot;예&quot; 누름</code>은 <code>#a -&gt; #b : &quot;\&quot;예\&quot; 누름&quot;</code>으로 직접 고치세요. 연결선은 고칠 때까지 나오지 않습니다.</li>
+<li>글이나 라벨 전체를 감싼 큰따옴표는 이제 그려지지 않으며 <strong>경고도 없습니다</strong>. <code>box &quot;중요&quot;</code>에서 따옴표를 보이려면 <code>box &quot;\&quot;중요\&quot;&quot;</code>로 적으세요.</li>
 <li>바꿔도 진단이 남는 줄은 그대로 두고 알립니다. 없는 이름을 잇는 연결, 쓰이지 않는 값, 라벨이나 속성도 틀린 줄이 그렇습니다. 손으로 고치세요. 탭이나 연결 줄의 들여쓰기 경고만 남는 줄은 고칩니다.</li>
 <li>같은 자리에 <code>$이름 = 값</code>이 먼저 있으면 그 아래의 <code>이름: 값</code>은 그대로 둡니다. 고치면 지금 보이는 값이 바뀌기 때문입니다. 둘 중 쓸 것을 남기세요.</li>
 <li>고친 뒤의 검사 결과를 이어서 보입니다. 종료 코드는 0 남은 것 없음, 1 손으로 고칠 것이 남음, 2 읽거나 쓰지 못함입니다. <code>--dry-run</code>도 고친 뒤를 기준으로 하므로, 파일의 지금 상태는 <code>check</code>로 보세요.</li>
@@ -806,6 +808,7 @@ node packages/cli/dist/mdv.mjs fix --dry-run 문서.md   # 바뀔 줄만 보임.
 </code></pre>
 <h4 id="h-19">명령줄에서 변환</h4>
 <p>편집기 없이 돌립니다. git 훅이나 자동화에 씁니다. 화면이 없으므로 글자 폭을 추정하고, 대신 어느 PC에서나 글자 단위로 같은 결과가 나옵니다.</p>
+<p>실행 방법은 위의 &quot;명령줄에서 검사&quot;와 같습니다. 명령줄 꾸러미를 설치했다면 이 절과 아래 두 절의 <code>node packages/cli/dist/mdv.mjs</code> 대신 <code>mdv</code>로 실행합니다. 저장소에서 바로 돌릴 때는 <code>npm run build</code>를 먼저 한 번 실행합니다.</p>
 <pre><code>node packages/cli/dist/mdv.mjs convert 문서.md           # 문서_converted.html
 node packages/cli/dist/mdv.mjs convert 문서.md --md      # 문서_converted.md
 node packages/cli/dist/mdv.mjs convert 문서.md --watch   # 바뀔 때마다 다시 만듦
@@ -918,7 +921,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 <p>블록 이미지 저장의 SVG는 <code>md</code> 영역을 <code>foreignObject</code>로 담습니다. 브라우저에서는 그대로 보이지만 일부 문서 편집기와 벡터 편집기는 그 부분을 그리지 못합니다. 그런 곳에는 PNG를 씁니다.</p>
 <h2 id="h-25">6. 자주 쓰는 모양</h2>
 <h3 id="h-26">흐름도</h3>
-<div class="mdv-block" data-mdv-id="b374" data-mdv-line="376" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;#s -&gt; #w&#10;#w -&gt; #q&#10;#q -&gt; #e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
+<div class="mdv-block" data-mdv-id="b378" data-mdv-line="380" data-mdv-source="cols&#10;  round #s 시작&#10;  box #w 작업&#10;  diamond #q 끝났는가&#10;  round #e 종료&#10;#s -&gt; #w&#10;#w -&gt; #q&#10;#q -&gt; #e : 예&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols
   round #s 시작
   box #w 작업
   diamond #q 끝났는가
@@ -929,7 +932,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-27">좌우 설명</h3>
-<div class="mdv-block" data-mdv-id="b387" data-mdv-line="389" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
+<div class="mdv-block" data-mdv-id="b391" data-mdv-line="393" data-mdv-source="cols {divider: solid}&#10;  md {padding: 4 12}&#10;    **지금**&#10;    - 좌표를 직접 적는다&#10;    - 고칠 때마다 다시 맞춘다&#10;  md {padding: 4 12}&#10;    **이 도구**&#10;    - 구조만 적는다&#10;    - 배치는 자동이다&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {divider: solid}
   md {padding: 4 12}
     **지금**
     - 좌표를 직접 적는다
@@ -939,26 +942,26 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
     - 구조만 적는다
     - 배치는 자동이다
 </code></pre>
-</div><div class="mdv-fragments" hidden><div data-mdv-slot="b387:0" data-mdv-kind="md"><p><strong>지금</strong></p>
+</div><div class="mdv-fragments" hidden><div data-mdv-slot="b391:0" data-mdv-kind="md"><p><strong>지금</strong></p>
 <ul>
 <li>좌표를 직접 적는다</li>
 <li>고칠 때마다 다시 맞춘다</li>
 </ul>
-</div><div data-mdv-slot="b387:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
+</div><div data-mdv-slot="b391:1" data-mdv-kind="md"><p><strong>이 도구</strong></p>
 <ul>
 <li>구조만 적는다</li>
 <li>배치는 자동이다</li>
 </ul>
 </div></div></div>
 <h3 id="h-28">층 구조</h3>
-<div class="mdv-block" data-mdv-id="b401" data-mdv-line="403" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
+<div class="mdv-block" data-mdv-id="b405" data-mdv-line="407" data-mdv-source="rows {gap: 6}&#10;  box 화면 {width: 360, fill: lightblue}&#10;  box 서비스 {width: 360, fill: lightgreen}&#10;  box 저장소 {width: 360, fill: lightyellow}&#10;"><div class="mdv-source"><pre><code class="language-mdv">rows {gap: 6}
   box 화면 {width: 360, fill: lightblue}
   box 서비스 {width: 360, fill: lightgreen}
   box 저장소 {width: 360, fill: lightyellow}
 </code></pre>
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-29">묶음과 연결</h3>
-<div class="mdv-block" data-mdv-id="b410" data-mdv-line="412" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;#web -&gt; #api&#10;#app -&gt; #api&#10;#api -&gt; #db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
+<div class="mdv-block" data-mdv-id="b414" data-mdv-line="416" data-mdv-source="cols {gap: 48}&#10;  group 앞단&#10;    box #web 웹&#10;    box #app 앱&#10;  group 뒷단&#10;    box #api API&#10;    circle #db DB&#10;#web -&gt; #api&#10;#app -&gt; #api&#10;#api -&gt; #db&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 48}
   group 앞단
     box #web 웹
     box #app 앱
@@ -972,7 +975,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </div><div class="mdv-fragments" hidden></div></div>
 <h3 id="h-30">되돌아가는 흐름</h3>
 <p>되돌아가는 선에만 <code>route: elbow</code>를 적으면 가는 선과 겹치지 않고, 사이에 있는 도형을 돌아갑니다.</p>
-<div class="mdv-block" data-mdv-id="b427" data-mdv-line="429" data-mdv-source="cols {gap: 60}&#10;  round #write 작성&#10;  box #review 검토&#10;  round #done 승인&#10;#write -&gt; #review&#10;#review -&gt; #done : 통과&#10;#done -&gt; #write {route: elbow, border: dashed} : 다음 문서&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 60}
+<div class="mdv-block" data-mdv-id="b431" data-mdv-line="433" data-mdv-source="cols {gap: 60}&#10;  round #write 작성&#10;  box #review 검토&#10;  round #done 승인&#10;#write -&gt; #review&#10;#review -&gt; #done : 통과&#10;#done -&gt; #write {route: elbow, border: dashed} : 다음 문서&#10;"><div class="mdv-source"><pre><code class="language-mdv">cols {gap: 60}
   round #write 작성
   box #review 검토
   round #done 승인
@@ -1036,7 +1039,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </tr>
 <tr>
 <td><code>route: elbow</code>를 적었는데 직선으로 나온다</td>
-<td>마주 보는 두 도형 사이가 비어 있으면 직선으로 잇습니다. 돌아갈 자리가 없을 때도 직선입니다. 이때는 <code>gap</code>을 16 이상으로 두세요</td>
+<td>마주 보는 두 도형 사이가 비어 있거나, 묶음과 그 안의 도형을 이으면 직선입니다. 돌아갈 자리가 없을 때도 직선입니다. 이때는 <code>gap</code>을 16 이상으로 두세요</td>
 </tr>
 <tr>
 <td>Markdown의 긴 단어가 말줄임표 없이 잘린다</td>
@@ -1063,7 +1066,7 @@ node packages/cli/dist/mdv.mjs convert 그림.mdv --image              # 단독 
 </tr>
 <tr>
 <td>다른 미리보기 확장, GitHub</td>
-<td>블록이 평범한 코드 블록으로 보입니다. 문서는 깨지지 않습니다. 그림으로 보이려면 변환본(<code>_converted.html</code>, <code>_converted.md</code>)을 엽니다</td>
+<td>블록이 평범한 코드 블록으로 보입니다. 문서는 깨지지 않습니다. 그림으로 보이려면 HTML 변환본(<code>_converted.html</code>)을 브라우저로 엽니다. GitHub에는 GitHub용 변환본(<code>_converted.md</code>)과 그 이미지 파일을 함께 올립니다(5절)</td>
 </tr>
 <tr>
 <td>터미널의 Markdown 뷰어(cmux 등)</td>

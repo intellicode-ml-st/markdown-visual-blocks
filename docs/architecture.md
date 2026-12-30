@@ -920,6 +920,7 @@ graph TD
 | 중간 결과와 경고 | 변경 | 경고에 고칠 글(`fix`), 선에 꺾인 자리(`bends`)가 더해졌다. 빈자리 목록(`findSlots`)에는 `$이름`에 채운 값을 적은 줄(`valueLine`)이 더해졌다 |
 | 문서 공통부 - 고치기 (`markdown/fix.ts`) | 추가 | 진단을 다시 돌려 가며 고칠 줄을 고른다. 파일과 편집기는 모른다 (ADR-032) |
 | 문서 공통부 - 이미지 이름 (`markdown/imageNames.ts`) | 추가 | 문서에 적힌 경로로 찾아볼 파일 이름의 순서다. 검사와 변환, 세 어댑터가 같은 순서를 써서 검사를 통과한 이미지가 그림에서 빠지지 않게 한다 (ADR-031) |
+| 화면 공통부 - 변환과 결과 창 (`web/convert.ts`, `web/panel.ts`) | 변경 | 이미지로 저장할 때, 넣지 못한 이미지를 그 이미지가 든 블록의 경고로 알린다 (ADR-011) |
 | VS Code 어댑터 - 빠른 수정 (`vscode/quickfix.ts`) | 추가 | `fixText`의 결과를 편집기의 빠른 수정으로 바꾼다 (ADR-032) |
 | Obsidian 어댑터 - 편집 중 진단 (`obsidian/lint.ts`) | 추가 | 같은 진단을 Obsidian이 제공하는 `@codemirror/lint`에 싣고, 설명에 고치는 단추를 둔다 (ADR-033) |
 | Obsidian 어댑터 - 블록 이미지 저장 | 추가 | 커서가 있는 블록을 문서 변환과 같은 길로 그려 SVG와 PNG로 저장한다 (ADR-011) |

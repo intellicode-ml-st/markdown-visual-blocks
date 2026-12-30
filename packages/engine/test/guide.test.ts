@@ -131,6 +131,27 @@ describe('가이드의 진단과 칸 크기, 속성 우선순위', () => {
     expect(listed).toEqual(Object.values(MESSAGE_NUMBERS).sort((a, b) => a - b));
   });
 
+  it('11절의 표에서 (오류)라고 적은 번호는 실제로 그림을 그리지 못한다', () => {
+    const open = 'text\n  """\n  닫지 않은 글자';
+    const cases: [ref: string, mode: 'embedded' | 'standalone', ...sources: string[]][] = [
+      ['MDV1004', 'embedded', open],
+      ['MDV1010', 'embedded', 'style 강조 {fill: lightblue}'],
+      ['MDV4006', 'embedded', 'use 카드'],
+      ['MDV4009', 'embedded', `define 카드\n${open}`, 'use 카드'],
+      ['MDV5002', 'standalone', 'use 카드'],
+    ];
+    for (const [ref, mode, ...sources] of cases) {
+      const blocks = sources.map((source, i) => ({ source, id: String(i), startLine: 1 }));
+      const block = render({ mode, blocks }).blocks.at(-1)!;
+      expect(block.status, ref).toBe('failed');
+      expect(block.warnings.filter((w) => w.severity === 'fatal').map((w) => w.ref)).toEqual([ref]);
+    }
+    const guide = readFileSync(new URL('../../../docs/guide/syntax.md', import.meta.url), 'utf8');
+    const marked = [...guide.matchAll(/^\| (MDV\d{4}) \|[^|]*\(오류\) \|/gm)].map((row) => row[1]);
+    // 내부 오류(MDV9001)는 문서로 낼 수 없다
+    expect(marked).toEqual([...cases.map(([ref]) => ref), 'MDV9001']);
+  });
+
   const last = (...sources: string[]) =>
     render({
       mode: 'embedded',
