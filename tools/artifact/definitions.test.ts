@@ -33,6 +33,14 @@ describe.each(IMPLEMENTATIONS)(
       expect(withDefinitions(FRAGMENT, [FRAGMENT, MEETING])).toBe(FRAGMENT);
     });
 
+    it('첫 줄의 조각 이름 뒤에 이름, 스타일, 크기, 속성이 와도 같은 블록의 조각이다 (엔진과 같게)', () => {
+      for (const rest of ['#a', '.강조', '@120', '{width: 200}']) {
+        const block = `use 칸 ${rest}\n  $이름 = 김\ndefine 칸\n  use 명함`;
+        expect(describeBlock(block)).toMatchObject({ role: 'draw', refers: true });
+        expect(withDefinitions(block, [CARD, block]), rest).toContain(CARD);
+      }
+    });
+
     it('문서의 정의 블록을 쓰면 정의 블록과 사용 블록을 각각 울타리로 감싼 Markdown 문서로', () => {
       const doc = withDefinitions(USE_MEETING, [MEETING, USE_MEETING, CARD, USE_CARD]);
       expect(doc).toBe(`\`\`\`mdv\n${MEETING}\n\`\`\`\n\n\`\`\`mdv\n${USE_MEETING}\n\`\`\`\n`);

@@ -17,7 +17,7 @@ export const SIDES = [
 
 /** 상자에서 띄우는 거리. 자리가 없으면 다음 값으로 다시 찾는다. 화살촉(8)보다 짧은 끝 구간은 만들지 않는다 */
 const CLEARANCES = [12, 8];
-/** 한 번 꺾을 때의 비용 */
+/** 한 번 꺾을 때의 비용. 다른 선이 이미 닿은 변으로 드나들 때도 그 선마다 더한다. 한 번 더 꺾고 더 멀기까지 하면 비키지 않는다 */
 const BEND = 40;
 /** 이미 자리를 잡은 선이나 테두리를 따라가는 길이의 비용 배수. 여러 선이 겹친 자리는 선마다 거듭 곱한다 */
 const ALONG = 3;
@@ -38,7 +38,7 @@ export interface RouteRequest {
   bounds: { left: number; right: number; top: number; bottom: number };
   /** 지나갈 수 있지만 테두리가 보이는 상자. 두 끝을 품은 묶음이다. 테두리를 따라가지 않게 그 바깥으로도 길을 낸다 */
   frames?: Box[];
-  /** 따라가지 않으면 좋은 선: 직선, 앞에 그은 꺾인 선, 칸 사이의 경계선. 비스듬한 구간은 보지 않는다 */
+  /** 따라가지 않으면 좋은 선: 직선, 바로 이어진 꺾인 선, 앞에 그은 꺾인 선, 칸 사이의 경계선. 비스듬한 구간은 보지 않는다 */
   drawn?: Point[][];
   /** 같은 두 오브젝트를 잇는 다른 선이 쓴 변의 번호 */
   usedFrom?: readonly number[];
@@ -56,24 +56,22 @@ const outline = ({ x, y, width, height }: Box): Point[] => [
   { x, y },
 ];
 
-/** 길이 이미 있는 선에 얹혀 가는가. 엇갈리는 것은 세지 않는다 */
-function follows(path: Point[], lines: Point[][]): boolean {
-  const pairs = (line: Point[]) => line.slice(1).map((q, i) => [line[i]!, q] as const);
-  const marks = lines.flatMap(pairs);
-  return pairs(path).some(([a, b]) =>
-    marks.some(([p, q]) =>
-      (['x', 'y'] as const).some((along) => {
-        const across = along === 'x' ? 'y' : 'x';
-        return (
-          a[across] === b[across] &&
-          p[across] === q[across] &&
-          Math.abs(a[across] - p[across]) < NEAR - SLACK &&
-          Math.min(Math.max(a[along], b[along]), Math.max(p[along], q[along])) >
-            Math.max(Math.min(a[along], b[along]), Math.min(p[along], q[along])) + SLACK
-        );
-      }),
-    ),
-  );
+/** 두 구간 ab 와 pq 가 along 방향으로 나란히 얹히는가 */
+const rides = (a: Point, b: Point, p: Point, q: Point, along: 'x' | 'y', across: 'x' | 'y'): boolean =>
+  a[across] === b[across] &&
+  p[across] === q[across] &&
+  Math.abs(a[across] - p[across]) < NEAR - SLACK &&
+  Math.min(Math.max(a[along], b[along]), Math.max(p[along], q[along])) >
+    Math.max(Math.min(a[along], b[along]), Math.min(p[along], q[along])) + SLACK;
+
+/** 길이 이미 있는 선에 얹혀 가는가. 엇갈리는 것은 세지 않는다. 변마다 모든 선과 견주므로 구간의 목록을 새로 만들지 않는다 */
+function follows(path: Point[], line: Point[]): boolean {
+  for (let i = 1; i < path.length; i++)
+    for (let k = 1; k < line.length; k++) {
+      const [a, b, p, q] = [path[i - 1]!, path[i]!, line[k - 1]!, line[k]!];
+      if (rides(a, b, p, q, 'x', 'y') || rides(a, b, p, q, 'y', 'x')) return true;
+    }
+  return false;
 }
 
 /** 겹치지 않게 늘어놓은 구간들 사이 빈틈의 가운데 */
@@ -292,17 +290,27 @@ function search(
     came[state] = previous;
     queue.push(step);
   };
+  /** 변에서 띄운 점까지는 격자에 없어 따라가는 비용이 들지 않는다. 그 구간에 얹힌 선을 따로 센다 */
+  const shared = (port: Point, p: Point): number =>
+    BEND * drawn.filter((line) => follows([port, p], line)).length;
   const again = (used: readonly number[] | undefined, side: number) => Number(used?.includes(side) ?? false);
   starts.forEach((p, side) => {
     const cell = cellOf(p);
     if (cell !== undefined)
-      reach({ reused: again(request.usedFrom, side), cost: 0, state: cell * 4 + side }, -1);
+      reach(
+        { reused: again(request.usedFrom, side), cost: shared(from[side]!, p), state: cell * 4 + side },
+        -1,
+      );
   });
-  /** 끝에 닿는 상태마다 마지막으로 더할, 다시 쓴 변의 수 */
-  const goals = new Map<number, number>();
+  /** 끝에 닿는 상태마다 마지막으로 더할, 다시 쓴 변의 수와 비용 */
+  const goals = new Map<number, { reused: number; cost: number }>();
   ends.forEach((p, side) => {
     const cell = cellOf(p);
-    if (cell !== undefined) goals.set(cell * 4 + ((side + 2) % 4), again(request.usedTo, side));
+    if (cell !== undefined)
+      goals.set(cell * 4 + ((side + 2) % 4), {
+        reused: again(request.usedTo, side),
+        cost: shared(to[side]!, p),
+      });
   });
   if (goals.size === 0) return undefined;
 
@@ -313,7 +321,8 @@ function search(
     const { reused, cost, state } = next;
     if (reused > least[state]! || cost > best[state]!) continue;
     const last = goals.get(state);
-    if (last !== undefined && beats(reused + last, cost)) goal = { reused: reused + last, cost, state };
+    if (last && beats(reused + last.reused, cost + last.cost))
+      goal = { reused: reused + last.reused, cost: cost + last.cost, state };
     const side = state % 4;
     const cell = (state - side) / 4;
     const i = cell % W;
@@ -351,11 +360,16 @@ function search(
   return { path: kept, reused: goal.reused };
 }
 
+const snapped = ({ x, y }: Point): Point => ({ x: snap(x), y: snap(y) });
+
+/** 마주 보고 사이가 비어 바로 잇는 길. 다른 짝을 잇는 선이 어디에 있든 달라지지 않는다. 바로 이을 수 없으면 undefined */
+export const directRoute = (request: RouteRequest): Point[] | undefined =>
+  facing(request, request.from.map(snapped), request.to.map(snapped));
+
 /** 두 끝을 잇는 가로와 세로의 길. 첫 점과 마지막 점은 두 끝의 변 위에 있다. 길이 없으면 undefined */
 export function findRoute(request: RouteRequest): Point[] | undefined {
-  const at = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
-  const from = request.from.map(at);
-  const to = request.to.map(at);
+  const from = request.from.map(snapped);
+  const to = request.to.map(snapped);
   const direct = facing(request, from, to);
   if (direct) return direct;
   const drawn = [...(request.drawn ?? []), ...(request.frames ?? []).map(outline)];
@@ -364,7 +378,7 @@ export function findRoute(request: RouteRequest): Point[] | undefined {
     const found = search(request, from, to, gap, drawn);
     if (!found) continue;
     // 쓴 변을 다시 쓰거나 다른 선에 얹힌 길은 덜 띄운 길이 더 낫지 않을 때만 쓴다
-    const next = { ...found, along: Number(follows(found.path, drawn)) };
+    const next = { ...found, along: Number(drawn.some((line) => follows(found.path, line))) };
     if (!usable || (next.reused - usable.reused || next.along - usable.along) < 0) usable = next;
     if (usable.reused + usable.along === 0) break;
   }

@@ -280,6 +280,34 @@ describe('꺾인 선의 모양', () => {
     }
   });
 
+  const steps =
+    'cols\n  round #w 구조를 적는다\n  round #p 미리보기에서 본다\n  round #e 이미지로 내보낸다\n';
+  const grid = 'rows\n  cols\n    box #a 가\n    box #b 나\n  cols\n    box #c 다\n    box #d 라\n';
+  it.each([
+    ['들어오는 변', steps + '#w -> #p\n#p -> #e\n#w -> #e {route: elbow}'],
+    ['나가는 변', grid + '#b -> #d\n#b -> #c {route: elbow}'],
+    ['한 선이 들어온 변으로 다른 선이 나감', grid + '#d -> #a {route: elbow}\n#b -> #d'],
+    ['바로 잇는 선을 뒤에 적음', 'route: elbow\n' + steps + '#w -> #e\n#w -> #p\n#p -> #e'],
+    [
+      '비키는 길이 조금 더 멂',
+      'cols\n  box #a 가\n  box #b 나\n  box #c 다 {width: 200}\n#b -> #c\n#a -> #c {route: elbow}',
+    ],
+  ])('다른 오브젝트로 가는 선이 닿은 변을 비킨다: %s', (_, source) => {
+    const { paths } = routed(source);
+    paths.forEach((path, i) => {
+      for (const other of paths.slice(i + 1)) expect(overlap(path, other)).toBe(0);
+    });
+  });
+
+  it('비키는 길이 훨씬 멀면 다른 선이 닿은 변을 함께 쓴다', () => {
+    const { paths, boxes } = routed(
+      'cols\n  box #a 가 {width: 80}\n  box #b 나 {width: 80}\n  box #c 다 {width: 600}\n#b -> #c\n#a -> #c {route: elbow}',
+    );
+    expect(paths[1]!.length).toBeGreaterThan(2);
+    expect(paths[1]!.at(-1)).toEqual(paths[0]!.at(-1));
+    expect(paths[1]!.at(-1)!.x).toBeCloseTo(boxes.c!.x);
+  });
+
   it('상자 사이를 지날 때는 가운데로 간다', () => {
     const { boxes, lines } = routed(
       'rows {gap: 40}\n  cols {gap: 60}\n    box #a 가\n    box #b 나\n  cols {gap: 60}\n    box #c 다\n    box #d 라\n#a -> #d {route: elbow}',
@@ -876,6 +904,48 @@ describe('findRoute', () => {
       }),
       { seed: 80, numRuns: 300 },
     );
+  });
+
+  describe('다른 선이 닿은 변의 비용은 선마다 한 번 꺾는 비용과 같다', () => {
+    // 벽의 위로도 아래로도 두 번 꺾어 갈 수 있고, 아래로 가면 farther 만큼 더 멀다. 옆의 변은 벽이 막는다
+    const around = (farther: number, above: number, below: number, back = false) => {
+      const wall = { x: 70, y: -20, width: 120, height: 100 + farther / 2 };
+      const touch = (y: number, away: number) => [
+        { x: 220, y },
+        { x: 220, y: y + away },
+      ];
+      const [a, b] = back ? [to, from] : [from, to];
+      const path = findRoute({
+        obstacles: [from, to, wall],
+        from: sides(a),
+        to: sides(b),
+        bounds: { left: 0, right: 260, top: -100, bottom: 300 },
+        drawn: [
+          ...Array.from({ length: above }, () => touch(20, -8)),
+          ...Array.from({ length: below }, () => touch(40, 8)),
+        ],
+      })!;
+      expect(path).toHaveLength(4);
+      return path[1]!.y < wall.y ? '위' : '아래';
+    };
+
+    it.each([
+      ['들어가는 변', false],
+      ['나가는 변', true],
+    ])('%s', (_, back) => {
+      expect(around(36, 0, 0, back)).toBe('위');
+      expect(around(36, 1, 0, back)).toBe('아래');
+      expect(around(44, 1, 0, back)).toBe('위');
+      expect(around(76, 2, 0, back)).toBe('아래');
+      expect(around(84, 2, 0, back)).toBe('위');
+    });
+
+    it('두 변에 모두 닿았으면 비용을 더한 뒤에도 가까운 쪽으로 간다', () => {
+      for (const back of [false, true]) {
+        expect(around(20, 1, 1, back)).toBe('위');
+        expect(around(20, 2, 1, back)).toBe('아래');
+      }
+    });
   });
 
   it('계산 오차만큼 어긋난 두 끝은 곧게 잇는다', () => {

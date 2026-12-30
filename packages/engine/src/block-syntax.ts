@@ -7,6 +7,8 @@ export const ATTRIBUTE = /^([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.*)$/;
 export const TEXT_FENCE = '"""';
 
 const ROLE = /^(define|use)(?:\s+(.*))?$/;
+/** 조각을 쓰는 줄에서 조각 이름 뒤에 오는 것: #이름 .스타일 @크기 {속성} */
+const AFTER_PART = /\s+[#.@{].*$/;
 
 interface SourceLine {
   indent: number;
@@ -61,7 +63,7 @@ export function inspectBlock(lines: SourceLine[], registry: KindRegistry, fragme
       if (match && !registry.get(match[1]!)) {
         name = (match[2] ?? '').trim();
         if (match[1] === 'define' && !parts.has(start)) role = 'define';
-        if (match[1] === 'use' && ![...parts.values()].includes(name)) role = 'use';
+        if (match[1] === 'use' && ![...parts.values()].includes(name.replace(AFTER_PART, ''))) role = 'use';
       }
     }
   }

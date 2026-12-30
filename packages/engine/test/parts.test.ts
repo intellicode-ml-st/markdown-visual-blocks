@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSlots, render, type SourceBlock } from '../src/index';
+import { describeBlock, findSlots, render, type SourceBlock } from '../src/index';
 
 const doc = (...sources: string[]): SourceBlock[] =>
   sources.map((source, i) => ({ id: `b${i}`, source, startLine: i * 100 + 1 }));
@@ -33,6 +33,19 @@ describe('블록 안의 조각 (define 아래에 들여쓴 것, use 줄)', () =>
       codes: [],
     });
   });
+
+  it.each(['#a', '.강조', '@120', '{width: 200}', '#a .강조 @120 {fill: lightblue}'])(
+    '첫 줄의 조각 이름 뒤에 %s 가 와도 이 블록의 조각을 쓴다',
+    (rest) => {
+      const source = `use 칸 ${rest}\n  $글 = 가\ndefine 칸\n  box $글\nstyle 강조 {font-weight: bold}`;
+      const [block] = drawAll(doc(source), 'standalone');
+      expect(block).toMatchObject({ status: 'drawn', codes: [] });
+      expect(block!.svg).toContain('>가</text>');
+      expect(describeBlock(source)).toMatchObject({ role: 'draw', refers: false });
+      // 그 이름의 조각이 없으면 앞에서처럼 사용 블록이다
+      expect(describeBlock(source.replace('define 칸', 'define 줄')).role).toBe('use');
+    },
+  );
 
   it('use 줄의 이름, 크기, 속성은 조각의 맨 위 오브젝트가 갖는다. 안쪽 이름은 바깥에서 가리킬 수 없다', () => {
     const block = draw(

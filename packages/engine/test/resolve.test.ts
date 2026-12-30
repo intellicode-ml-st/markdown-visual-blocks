@@ -192,9 +192,21 @@ describe('블록 간 참조 (define, use)', () => {
     expect(use!.codes).toEqual([]);
   });
 
-  it('단독 파일에서는 use 를 쓸 수 없다고 알린다', () => {
+  it('단독 파일에서 정의를 찾을 수 없으면 같은 파일에 적는 방법을 알린다', () => {
     const [block] = draw(doc('use 회의록\n$제목 = 가'), 'standalone');
-    expect(block!.warnings.at(-1)).toMatchObject({ code: 'no-ref-standalone', severity: 'fatal' });
+    expect(block!.warnings.at(-1)).toMatchObject({
+      code: 'no-ref-standalone',
+      severity: 'fatal',
+      message:
+        '단독 파일에서 참조할 정의가 없음. 같은 파일에 "define 이름"을 적고 그 아래에 내용을 들여쓸 것. "$이름 = 값" 줄은 use 아래에 들여쓸 것.',
+    });
+    // 같은 원문을 알린 대로 고치면 값까지 들어간다. 정의는 앞에 두어도 뒤에 두어도 된다
+    const [use, define] = ['use 회의록\n  $제목 = 가', 'define 회의록\n  box $제목'];
+    for (const source of [`${use}\n${define}`, `${define}\n${use}`]) {
+      const [fixed] = draw(doc(source), 'standalone');
+      expect([fixed!.status, fixed!.codes]).toEqual(['drawn', []]);
+      expect(fixed!.svg).toContain('>가</text>');
+    }
   });
 });
 
