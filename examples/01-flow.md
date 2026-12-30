@@ -52,3 +52,21 @@ cols {gap: 60}
 그려진 모습:
 
 ![01. 흐름도 3](images/01-flow-3.svg)
+
+## 다른 상자를 피하는 선
+
+선은 보통 직선이라 사이에 있는 상자를 지나갑니다. `{route: elbow}`를 적으면 꺾여서 피해 갑니다. 블록 맨 위에 `route: elbow`를 적으면 그 블록의 모든 선에 적용됩니다.
+
+```mdv
+cols {gap: 40}
+  box #a 요청
+  box #b 검사
+  box #c 저장
+#a -> #b
+#b -> #c
+#a -> #c {route: elbow} : 바로 저장
+```
+
+그려진 모습:
+
+![01. 흐름도 4](images/01-flow-4.svg)

@@ -1,5 +1,5 @@
 import { num } from '../svg';
-import { drawFrameLabel, titleInset } from './frame';
+import { drawFrameLabel, titleArea, titleInset } from './frame';
 import { measureLabel } from './label';
 import type { KindDefinition } from './registry';
 import { rectAnchor, shapePaint } from './shapes';
@@ -12,6 +12,7 @@ export const box: KindDefinition = {
   shape: true,
   flow: 'column',
   inset: titleInset,
+  titleArea,
   measure: (node, request, ctx) => measureLabel(node.text, request, ctx),
   anchor: rectAnchor,
   draw(placed, ctx) {

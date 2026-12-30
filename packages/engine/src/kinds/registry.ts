@@ -84,6 +84,8 @@ export interface KindDefinition {
     request: SizeRequest,
     ctx: LayoutContext,
   ): Insets & { minWidth: number; lines?: string[]; lineHeight?: number };
+  /** 자식이 있을 때 제목 글자가 놓인 자리. 연결선이 비킨다 */
+  titleArea?(placed: PlacedNode, measurer: Measurer): Box | undefined;
   /** 주어진 조건에서의 크기. 자식을 놓는 종류에서는 자식이 없을 때 쓴다 */
   measure?(node: AstNode, request: SizeRequest, ctx: LayoutContext): Measured;
   /** 연결선이 닿는 가장자리 위의 점 */
