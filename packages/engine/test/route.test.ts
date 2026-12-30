@@ -236,7 +236,7 @@ describe('꺾인 선의 모양', () => {
       `반씩 나눈 두 칸, 간격 ${gap}`,
       `cols {gap: ${gap}}\n  box #a 요청 @50%\n  box #b 검사 @50%\n`,
     ]),
-    ...[400, 2000].map((height) => [
+    ...[400, 2000, 30000, 3_000_000].map((height) => [
       `위아래로 놓은 높이 ${height}`,
       `rows\n  box #a 요청 {height: ${height}}\n  box #b 검사 {height: ${height}}\n`,
     ]),
@@ -244,6 +244,39 @@ describe('꺾인 선의 모양', () => {
     for (const way of ['', ' {route: elbow}']) {
       const { paths } = routed(`${boxes}#a -> #b${way}\n#b -> #a {route: elbow}`);
       expect(overlap(paths[0]!, paths[1]!), way).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('다른 선이 자리를 차지해 돌아가는 길이 비싸도 가는 선과 겹치지 않는다', () => {
+    const boxes = ['a', 'b', 'c'].map((name) => `  box #${name} 글 {height: 8000}`);
+    const links = ['#a -> #c', '#c -> #a', '#a -> #c', '#a -> #b', '#b -> #a'].map(
+      (link) => `${link} {route: elbow}`,
+    );
+    const { paths } = routed(['rows', ...boxes, ...links].join('\n'));
+    expect(overlap(paths[3]!, paths[4]!)).toBeLessThanOrEqual(0);
+  });
+
+  it.each([
+    [
+      '선이 많아 돌아가는 길이 비싼 그림',
+      'rows',
+      '40 14 04 05 14 03 03 51 41 31 15 40 51 31 40 03 31 50 03 15 24 42',
+    ],
+    ['간격이 좁아 덜 띄워야 남은 변에 닿는 그림', 'rows {gap: 16}', '01 20 02 02 34 45'],
+  ])('남은 변으로 갈 길이 있으면 같은 짝이 쓴 변을 다시 쓰지 않는다: %s', (_, head, links) => {
+    const pairs = links.split(' ');
+    const { paths } = routed(
+      [
+        head,
+        ...[0, 1, 2, 3, 4, 5].map((i) => `  box #n${i} 글`),
+        ...pairs.map(([a, b]) => `#n${a} -> #n${b} {route: elbow}`),
+      ].join('\n'),
+    );
+    for (const pair of ['24', '02']) {
+      const ends = paths.flatMap((path, i) =>
+        [...pairs[i]!].sort().join('') === pair ? [path[0]!, path.at(-1)!] : [],
+      );
+      expect(new Set(ends.map((p) => `${p.x} ${p.y}`)).size, pair).toBe(ends.length);
     }
   });
 
@@ -762,6 +795,87 @@ describe('findRoute', () => {
     ];
     const path = ask([wall], { top: -14, bottom: 60 }, [line])!;
     expect(Math.min(...path.map((p) => p.y))).toBe(-12);
+  });
+
+  it('이미 그은 선이 아무리 쌓여도 남은 변으로 돌아간다', () => {
+    const [a, b] = [0, 100].map((y) => ({ x: 100, y, width: 60, height: 40 }));
+    // 두 상자를 둘러싼 통로에 선을 거듭 긋는다. 지나는 비용이 선마다 몇 배씩 늘어난다
+    const around = [8, 12].map((gap) =>
+      outline({ x: 100 - gap, y: -gap, width: 60 + 2 * gap, height: 140 + 2 * gap }),
+    );
+    const path = findRoute({
+      obstacles: [a!, b!],
+      from: sides(a!),
+      to: sides(b!),
+      bounds: { left: 0, right: 300, top: -100, bottom: 300 },
+      drawn: Array.from({ length: 60 }, () => around).flat(),
+      usedFrom: [1],
+      usedTo: [3],
+    })!;
+    expect(path[0]).not.toEqual(sides(a!)[1]);
+    expect(path.at(-1)).not.toEqual(sides(b!)[3]);
+  });
+
+  it('무작위 요청에서 다시 쓴 변의 수는 갈 수 있는 길 가운데 가장 적다', () => {
+    const used = fc.subarray([0, 1, 2, 3], { maxLength: 3 });
+    const request = fc.record({
+      gap: fc.constantFrom(16, 20, 24, 40),
+      margin: fc.constantFrom(4, 8, 12, 60),
+      ends: fc.tuple(fc.nat(8), fc.nat(8)).filter(([a, b]) => a !== b),
+      usedFrom: used,
+      usedTo: used,
+      stacked: fc.array(fc.tuple(fc.nat(8), fc.constantFrom(8, 12), fc.nat(40)), { maxLength: 6 }),
+    });
+    fc.assert(
+      fc.property(request, ({ gap, margin, ends, usedFrom, usedTo, stacked }) => {
+        const boxes = Array.from({ length: 9 }, (_, i) => ({
+          x: (i % 3) * (60 + gap),
+          y: Math.floor(i / 3) * (40 + gap),
+          width: 60,
+          height: 40,
+        }));
+        const [a, b] = ends.map((i) => boxes[i]!) as [Box, Box];
+        // 막은 변은 상자 안으로 옮겨 나갈 수 없게 한다
+        const open = (box: Box, closed: number[]): Point[] =>
+          sides(box).map((p, i) =>
+            closed.includes(i) ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : p,
+          );
+        const go = (
+          closedFrom: number[],
+          closedTo: number[],
+          more: Partial<Parameters<typeof findRoute>[0]>,
+        ) =>
+          findRoute({
+            obstacles: boxes,
+            from: open(a, closedFrom),
+            to: open(b, closedTo),
+            bounds: {
+              left: -margin,
+              right: 180 + 2 * gap + margin,
+              top: -margin,
+              bottom: 120 + 2 * gap + margin,
+            },
+            usedFrom: closedFrom,
+            usedTo: closedTo,
+            ...more,
+          });
+        const path = go([], [], {
+          usedFrom,
+          usedTo,
+          drawn: stacked.flatMap(([i, far, times]) => {
+            const { x, y, width, height } = boxes[i]!;
+            const ring = { x: x - far, y: y - far, width: width + 2 * far, height: height + 2 * far };
+            return Array.from({ length: times }, () => outline(ring));
+          }),
+        });
+        const least = go(usedFrom, usedTo, {}) ? 0 : go(usedFrom, [], {}) || go([], usedTo, {}) ? 1 : 2;
+        const again = (box: Box, sidesUsed: number[], end: Point) =>
+          Number(sidesUsed.some((i) => sides(box)[i]!.x === end.x && sides(box)[i]!.y === end.y));
+        if (path) expect(again(a, usedFrom, path[0]!) + again(b, usedTo, path.at(-1)!)).toBe(least);
+        else expect(go([], [], {})).toBeUndefined();
+      }),
+      { seed: 80, numRuns: 300 },
+    );
   });
 
   it('계산 오차만큼 어긋난 두 끝은 곧게 잇는다', () => {
