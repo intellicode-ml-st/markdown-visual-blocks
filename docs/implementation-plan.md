@@ -110,7 +110,7 @@ cols
 
 ### 인터페이스
 
-아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `completion.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다. 그 뒤에 더해진 것(`RenderInput.includeLayout`, `BlockResult.layout`과 `LayoutNode`, `completeSyntax`, 종류 정의의 `attributeExamples`)은 2026-12-18에 넣었다.
+아래는 지금 코드(`packages/engine/src/index.ts`, `measurer.ts`, `model.ts`, `completion.ts`, `kinds/registry.ts`)의 모양이다. 처음 계획과 달라진 것(`findSlots`의 인자, `status`의 값, `RenderInput`의 `colors`·`document`·`images`, `Warning.ref`, `SlotPlacement.color`, 종류 정의의 항목)은 2026-12-11에 코드에 맞춰 고쳤다. 그 뒤에 더해진 것(`RenderInput.includeLayout`, `BlockResult.layout`과 `LayoutNode`, `completeSyntax`, 종류 정의의 `attributeExamples`)은 2026-12-18에 넣었다. `Warning.fix`와 `LineFix`, `SlotSource.valueLine`, 종류 정의의 `titleArea`는 2026-12-30까지 넣었다.
 
 **측정기 인터페이스** (엔진 → 바깥)
 
@@ -157,6 +157,7 @@ export interface SyntaxItem {
   insert: string;                   // 넣을 글자
   example: string;                  // 후보 옆에 보이는 예시
   kind: 'keyword' | 'attribute' | 'value';
+  replace?: string;                 // 오타를 고치는 후보일 때만. 커서 뒤까지 포함해 바꿀 기존 낱말
 }
 
 export interface SlotSource {
@@ -165,6 +166,7 @@ export interface SlotSource {
   kind: 'md' | 'image';
   source: string;
   line: number;
+  valueLine?: number;               // 원문이 $이름 하나에 채운 값일 때, 그 값을 적은 줄. mdv check가 이미지 경로의 줄을 알릴 때 쓴다
 }
 
 export type RenderMode = 'embedded' | 'standalone';
@@ -244,6 +246,14 @@ export interface Warning {
   message: string;
   line: number;                     // 문서 기준 줄 번호
   origin?: { blockId: string; line: number };  // 정의 블록에서 온 경우 그 위치
+  fix?: LineFix;                    // 고칠 글이 하나로 정해질 때만 있다. 엔진은 원문을 바꾸지 않는다 (ADR-032)
+}
+
+/** 줄 하나의 고침. 앞뒤 공백을 뺀 줄 전체를 바꾼다 */
+export interface LineFix {
+  from: string;
+  to: string;
+  overrides?: number;               // 같은 자리에 같은 이름을 먼저 적은 줄 (블록의 startLine 기준). 고치면 그 값을 덮는다
 }
 ```
 
@@ -369,7 +379,10 @@ export interface KindDefinition {
 | Obsidian 어댑터 | 가정 A5 확인 | 기준 예제 세 개가 VS Code와 같은 구조로 그려진다 | 구현함 (`packages/obsidian`, ADR-025) |
 | 터미널 빌드 | PNG 변환 수단의 재조사 (R011) | 화면 없이 SVG를 만든다. PNG는 조사 결과에 따른다 | 구현함 (`packages/cli`의 `mdv convert`. PNG는 `@resvg/resvg-js`) |
 | 저장할 때 자동 재빌드, 단독 방식의 저장 선택지 | Phase 1 완료 | 단독 파일을 저장하면 결과 창이 갱신된다 | 일부. 변환본 다시 만들기만 구현함. 단독 파일의 자동 빌드는 없음 |
-| 편집기의 오류 표시 | Phase 1 완료 | 경고가 편집기의 해당 줄에 표시된다 | 구현함 (VS Code, Obsidian) |
+| 편집기의 오류 표시 | Phase 1 완료 | 경고가 편집기의 해당 줄에 표시된다 | 구현함 (VS Code, Obsidian. ADR-033) |
+| 명령줄 검사와 에이전트용 안내 (2026-12-24 추가, #69) | 편집기의 오류 표시 | 편집기와 같은 진단이 파일을 만들지 않고 나온다. 진단이 있으면 종료 코드가 0이 아니다. 안내의 예제가 진단 없이 그려진다 | 구현함 (`mdv check`, `mdv guide`, ADR-031) |
+| 옛 표기 고치기 (2026-12-25 추가, #70) | 편집기의 오류 표시 | 옛 판이 옛 문서로 그린 그림과 새 판이 고친 문서로 그린 그림이 같다 | 구현함 (`mdv fix`, VS Code의 빠른 수정, Obsidian의 단추. ADR-032, ADR-033) |
+| Obsidian의 블록 이미지 저장 (2026-12-28 추가, #72) | Obsidian 어댑터 | 커서가 있는 블록이 SVG와 PNG로 저장된다 | 구현함 (ADR-011) |
 | 꺾이는 연결선 | Phase 1 완료 | 이슈 #71의 예에서 선이 사이의 상자를 지나지 않는다. 직선만 쓴 그림은 글자 단위로 그대로다 | 구현함 (`route: elbow`, ADR-034) |
 | 계산된 크기 표시 옵션, 단독 파일의 Markdown 서식 | Phase 1 완료 | 각 예제 검사 통과 | 하지 않음 |
 | 화면 자동 검사 | 확인 지점에서 반복되는 점검 항목이 쌓였을 때 | 지점 3의 점검 목록이 자동으로 돈다 | 정하지 않음 |
