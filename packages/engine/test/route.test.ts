@@ -280,6 +280,30 @@ describe('꺾인 선의 모양', () => {
     }
   });
 
+  const steps =
+    'cols\n  round #w 구조를 적는다\n  round #p 미리보기에서 본다\n  round #e 이미지로 내보낸다\n';
+  const grid = 'rows\n  cols\n    box #a 가\n    box #b 나\n  cols\n    box #c 다\n    box #d 라\n';
+  it.each([
+    ['들어오는 변', steps + '#w -> #p\n#p -> #e\n#w -> #e {route: elbow}'],
+    ['나가는 변', grid + '#b -> #d\n#b -> #c {route: elbow}'],
+    ['한 선이 들어온 변으로 다른 선이 나감', grid + '#d -> #a {route: elbow}\n#b -> #d'],
+    ['바로 잇는 선을 뒤에 적음', 'route: elbow\n' + steps + '#w -> #e\n#w -> #p\n#p -> #e'],
+  ])('다른 오브젝트로 가는 선이 닿은 변을 비킨다: %s', (_, source) => {
+    const { paths } = routed(source);
+    paths.forEach((path, i) => {
+      for (const other of paths.slice(i + 1)) expect(overlap(path, other)).toBe(0);
+    });
+  });
+
+  it('비키는 길이 훨씬 멀면 다른 선이 닿은 변을 함께 쓴다', () => {
+    const { paths, boxes } = routed(
+      'cols\n  box #a 가 {width: 80}\n  box #b 나 {width: 80}\n  box #c 다 {width: 600}\n#b -> #c\n#a -> #c {route: elbow}',
+    );
+    expect(paths[1]!.length).toBeGreaterThan(2);
+    expect(paths[1]!.at(-1)).toEqual(paths[0]!.at(-1));
+    expect(paths[1]!.at(-1)!.x).toBeCloseTo(boxes.c!.x);
+  });
+
   it('상자 사이를 지날 때는 가운데로 간다', () => {
     const { boxes, lines } = routed(
       'rows {gap: 40}\n  cols {gap: 60}\n    box #a 가\n    box #b 나\n  cols {gap: 60}\n    box #c 다\n    box #d 라\n#a -> #d {route: elbow}',

@@ -5,7 +5,7 @@
 import { attributeReaders } from '../attrs';
 import { shift } from '../geometry';
 import type { Measurer } from '../measurer';
-import { findRoute, SIDES } from '../route';
+import { directRoute, findRoute, SIDES } from '../route';
 import { BORDERS, DEFAULTS, ROUTES, WEIGHTS } from '../tables';
 import type { KindRegistry } from '../kinds/registry';
 import type {
@@ -95,7 +95,7 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry, measurer: Measu
     links.push({ ends: [from, to], sides: [sideAt(fromPorts, path[0]!), sideAt(toPorts, path.at(-1)!)] });
   };
 
-  const find = (from: PlacedNode, to: PlacedNode): Route | undefined => {
+  const find = (from: PlacedNode, to: PlacedNode, search = findRoute): Route | undefined => {
     if (holds(from, to) || holds(to, from)) return undefined;
     const fromPorts = portsOf(from);
     const toPorts = portsOf(to);
@@ -121,7 +121,7 @@ function routeFinder(laid: LaidOutBlock, registry: KindRegistry, measurer: Measu
 
     const same = links.filter(({ ends }) => ends.includes(from) && ends.includes(to));
     const used = (end: PlacedNode): number[] => same.map(({ ends, sides }) => sides[ends.indexOf(end)]!);
-    const path = findRoute({
+    const path = search({
       obstacles,
       from: fromPorts,
       to: toPorts,
@@ -330,6 +330,14 @@ export function connect(
     const end = registry.get(to.node.kind)?.anchor(to.box, centerOf(from));
     if (start && end) routes.record(from, to, [start, end]);
   }
+  // 바로 잇는 꺾인 선도 자리가 정해져 있다. 돌아가는 선보다 먼저 알린다
+  const direct = new Map<Connection, Route>();
+  for (const conn of connections) {
+    const from = byName.get(conn.from);
+    const to = byName.get(conn.to);
+    const route = from && to && bent(conn) && routes.find(from, to, directRoute);
+    if (route) direct.set(conn, route);
+  }
   /** 길을 찾아 이은 선의 라벨. 선을 모두 그은 뒤에 놓는다 */
   const waiting: { label: Label; routed: Route; offset: number }[] = [];
   for (const conn of connections) {
@@ -343,7 +351,7 @@ export function connect(
     const fromDef = registry.get(from.node.kind);
     const toDef = registry.get(to.node.kind);
     if (!fromDef || !toDef) continue;
-    const routed = bent(conn) ? routes.find(from, to) : undefined;
+    const routed = bent(conn) ? (direct.get(conn) ?? routes.find(from, to)) : undefined;
     const start = routed?.path[0] ?? fromDef.anchor(from.box, centerOf(to));
     const end = routed?.path.at(-1) ?? toDef.anchor(to.box, centerOf(from));
     const bends = routed?.path.slice(1, -1) ?? [];

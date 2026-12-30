@@ -17,7 +17,7 @@ export const SIDES = [
 
 /** 상자에서 띄우는 거리. 자리가 없으면 다음 값으로 다시 찾는다. 화살촉(8)보다 짧은 끝 구간은 만들지 않는다 */
 const CLEARANCES = [12, 8];
-/** 한 번 꺾을 때의 비용 */
+/** 한 번 꺾을 때의 비용. 다른 선이 이미 닿은 변으로 드나들 때도 그 선마다 더한다. 겹치느니 한 번 더 꺾는다 */
 const BEND = 40;
 /** 이미 자리를 잡은 선이나 테두리를 따라가는 길이의 비용 배수. 여러 선이 겹친 자리는 선마다 거듭 곱한다 */
 const ALONG = 3;
@@ -292,17 +292,27 @@ function search(
     came[state] = previous;
     queue.push(step);
   };
+  /** 변에서 띄운 점까지는 격자에 없어 따라가는 비용이 들지 않는다. 그 구간에 얹힌 선을 따로 센다 */
+  const shared = (port: Point, p: Point): number =>
+    BEND * drawn.filter((line) => follows([port, p], [line])).length;
   const again = (used: readonly number[] | undefined, side: number) => Number(used?.includes(side) ?? false);
   starts.forEach((p, side) => {
     const cell = cellOf(p);
     if (cell !== undefined)
-      reach({ reused: again(request.usedFrom, side), cost: 0, state: cell * 4 + side }, -1);
+      reach(
+        { reused: again(request.usedFrom, side), cost: shared(from[side]!, p), state: cell * 4 + side },
+        -1,
+      );
   });
-  /** 끝에 닿는 상태마다 마지막으로 더할, 다시 쓴 변의 수 */
-  const goals = new Map<number, number>();
+  /** 끝에 닿는 상태마다 마지막으로 더할, 다시 쓴 변의 수와 비용 */
+  const goals = new Map<number, { reused: number; cost: number }>();
   ends.forEach((p, side) => {
     const cell = cellOf(p);
-    if (cell !== undefined) goals.set(cell * 4 + ((side + 2) % 4), again(request.usedTo, side));
+    if (cell !== undefined)
+      goals.set(cell * 4 + ((side + 2) % 4), {
+        reused: again(request.usedTo, side),
+        cost: shared(to[side]!, p),
+      });
   });
   if (goals.size === 0) return undefined;
 
@@ -313,7 +323,8 @@ function search(
     const { reused, cost, state } = next;
     if (reused > least[state]! || cost > best[state]!) continue;
     const last = goals.get(state);
-    if (last !== undefined && beats(reused + last, cost)) goal = { reused: reused + last, cost, state };
+    if (last && beats(reused + last.reused, cost + last.cost))
+      goal = { reused: reused + last.reused, cost: cost + last.cost, state };
     const side = state % 4;
     const cell = (state - side) / 4;
     const i = cell % W;
@@ -351,11 +362,16 @@ function search(
   return { path: kept, reused: goal.reused };
 }
 
+const snapped = ({ x, y }: Point): Point => ({ x: snap(x), y: snap(y) });
+
+/** 마주 보고 사이가 비어 바로 잇는 길. 다른 짝을 잇는 선이 어디에 있든 달라지지 않는다. 바로 이을 수 없으면 undefined */
+export const directRoute = (request: RouteRequest): Point[] | undefined =>
+  facing(request, request.from.map(snapped), request.to.map(snapped));
+
 /** 두 끝을 잇는 가로와 세로의 길. 첫 점과 마지막 점은 두 끝의 변 위에 있다. 길이 없으면 undefined */
 export function findRoute(request: RouteRequest): Point[] | undefined {
-  const at = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
-  const from = request.from.map(at);
-  const to = request.to.map(at);
+  const from = request.from.map(snapped);
+  const to = request.to.map(snapped);
   const direct = facing(request, from, to);
   if (direct) return direct;
   const drawn = [...(request.drawn ?? []), ...(request.frames ?? []).map(outline)];

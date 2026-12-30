@@ -59,7 +59,13 @@ describe('뼈대 경로: 해석부터 SVG 까지', () => {
     expect(block.slots).toEqual([]);
     expect(block.svg).toContain('**굵은 글자**와 수식 $x^2$');
     expect(block.warnings).toEqual([
-      expect.objectContaining({ code: 'md-plain', line: 4, severity: 'recoverable' }),
+      expect.objectContaining({
+        code: 'md-plain',
+        line: 4,
+        severity: 'recoverable',
+        // 문서를 명령줄로 변환할 때도 나므로 단독 파일이라고 하지 않는다
+        message: 'md 영역을 서식 없이 글자로 표시함.',
+      }),
     ]);
   });
 });
