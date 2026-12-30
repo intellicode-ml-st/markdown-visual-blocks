@@ -1,6 +1,8 @@
 /**
  * 가로와 세로로만 가는 길 찾기. 좌표만 다루고 오브젝트의 종류와 배치를 모른다 (ADR-034).
  * 상자의 모서리에서 나온 좌표로 성긴 격자를 만들고, 비용(길이, 꺾임, 겹침)이 가장 적은 길을 고른다.
+ * 같은 두 오브젝트를 잇는 다른 선이 쓴 변을 다시 쓰는 것은 비용에 더하지 않고, 그 수를 비용보다 먼저 견준다.
+ * 비용은 상자의 크기와 이미 그은 선의 수만큼 늘어나, 정한 값을 더하면 언젠가 그 값을 넘는다.
  * 비용이 같으면 격자의 번호가 앞선 쪽을 골라, 같은 입력에는 늘 같은 길을 낸다.
  */
 import type { Box, Point } from './model';
@@ -17,16 +19,10 @@ export const SIDES = [
 const CLEARANCES = [12, 8];
 /** 한 번 꺾을 때의 비용 */
 const BEND = 40;
-/** 이미 자리를 잡은 선이나 테두리를 따라가는 길이의 비용 배수 */
+/** 이미 자리를 잡은 선이나 테두리를 따라가는 길이의 비용 배수. 여러 선이 겹친 자리는 선마다 거듭 곱한다 */
 const ALONG = 3;
 /** 이보다 가까우면 따라가는 것으로 본다 */
 const NEAR = 4;
-/**
- * 같은 두 오브젝트를 잇는 다른 선이 쓴 변을 다시 쓸 때의 비용.
- * 큰 상자를 돌아가는 길보다 커야 선이 겹치지 않는다. 그림의 폭은 정해져 있지만 높이는 내용만큼 늘어나고,
- * 돌아가는 길이 다른 선을 따라가면 ALONG 배가 된다
- */
-const REUSED_SIDE = 1_000_000;
 /** 상자 사이의 가운데가 아닌 줄의 비용 배수. 길이가 같으면 가운데로 간다 */
 const OFF_CENTER = 1.02;
 /** 좌표 계산의 오차로 가장자리에 닿은 선을 막힌 것으로 보지 않게 한다 */
@@ -98,22 +94,29 @@ function axis(values: number[], low: number, high: number): { at: number[]; inde
   return { at, index: new Map(at.map((v, i) => [v, i])) };
 }
 
-/** 비용이 작은 것부터 꺼낸다. 비용이 같으면 번호가 앞선 것 */
+/** 찾는 중인 길. reused 는 다시 쓴 변의 수다 */
+interface Step {
+  reused: number;
+  cost: number;
+  state: number;
+}
+
+/** 다시 쓴 변이 적은 것, 비용이 작은 것, 번호가 앞선 것부터 꺼낸다 */
 class Queue {
-  private readonly items: { cost: number; state: number }[] = [];
+  private readonly items: Step[] = [];
 
   private before(a: number, b: number): boolean {
     const x = this.items[a]!;
     const y = this.items[b]!;
-    return x.cost < y.cost || (x.cost === y.cost && x.state < y.state);
+    return (x.reused - y.reused || x.cost - y.cost || x.state - y.state) < 0;
   }
 
   private swap(a: number, b: number): void {
     [this.items[a], this.items[b]] = [this.items[b]!, this.items[a]!];
   }
 
-  push(cost: number, state: number): void {
-    let i = this.items.push({ cost, state }) - 1;
+  push(step: Step): void {
+    let i = this.items.push(step) - 1;
     while (i > 0) {
       const parent = (i - 1) >> 1;
       if (!this.before(i, parent)) break;
@@ -122,7 +125,7 @@ class Queue {
     }
   }
 
-  pop(): { cost: number; state: number } | undefined {
+  pop(): Step | undefined {
     const top = this.items[0];
     const last = this.items.pop();
     if (top && last && this.items.length > 0) {
@@ -167,7 +170,7 @@ function search(
   to: Point[],
   gap: number,
   drawn: Point[][],
-): Point[] | undefined {
+): { path: Point[]; reused: number } | undefined {
   const { obstacles, bounds, frames = [] } = request;
   const out = (p: Point, side: number): Point => ({
     x: snap(p.x + SIDES[side]![0] * gap),
@@ -277,38 +280,40 @@ function search(
     return j * W + i;
   };
   const best = new Float64Array(W * H * 4).fill(Infinity);
+  /** 상태마다 best 의 길이 다시 쓴 변의 수. 닿지 않은 상태는 있을 수 있는 수(2)보다 크다 */
+  const least = new Uint8Array(W * H * 4).fill(3);
   const came = new Int32Array(W * H * 4).fill(-1);
   const queue = new Queue();
-  const reach = (state: number, cost: number, previous: number): void => {
-    if (cost >= best[state]!) return;
+  const reach = (step: Step, previous: number): void => {
+    const { reused, cost, state } = step;
+    if (reused > least[state]! || (reused === least[state] && cost >= best[state]!)) return;
+    least[state] = reused;
     best[state] = cost;
     came[state] = previous;
-    queue.push(cost, state);
+    queue.push(step);
   };
-  const sideCost = (used: readonly number[] | undefined, side: number) =>
-    used?.includes(side) ? REUSED_SIDE : 0;
+  const again = (used: readonly number[] | undefined, side: number) => Number(used?.includes(side) ?? false);
   starts.forEach((p, side) => {
     const cell = cellOf(p);
-    if (cell !== undefined) reach(cell * 4 + side, sideCost(request.usedFrom, side), -1);
+    if (cell !== undefined)
+      reach({ reused: again(request.usedFrom, side), cost: 0, state: cell * 4 + side }, -1);
   });
-  /** 끝에 닿는 상태마다 마지막으로 더할 비용 */
+  /** 끝에 닿는 상태마다 마지막으로 더할, 다시 쓴 변의 수 */
   const goals = new Map<number, number>();
   ends.forEach((p, side) => {
     const cell = cellOf(p);
-    if (cell !== undefined) goals.set(cell * 4 + ((side + 2) % 4), sideCost(request.usedTo, side));
+    if (cell !== undefined) goals.set(cell * 4 + ((side + 2) % 4), again(request.usedTo, side));
   });
   if (goals.size === 0) return undefined;
 
-  let goal: number | undefined;
-  let goalCost = Infinity;
-  for (let next = queue.pop(); next && next.cost < goalCost; next = queue.pop()) {
-    const { cost, state } = next;
-    if (cost > best[state]!) continue;
+  let goal: Step | undefined;
+  const beats = (reused: number, cost: number): boolean =>
+    !goal || reused < goal.reused || (reused === goal.reused && cost < goal.cost);
+  for (let next = queue.pop(); next && beats(next.reused, next.cost); next = queue.pop()) {
+    const { reused, cost, state } = next;
+    if (reused > least[state]! || cost > best[state]!) continue;
     const last = goals.get(state);
-    if (last !== undefined && cost + last < goalCost) {
-      goal = state;
-      goalCost = cost + last;
-    }
+    if (last !== undefined && beats(reused + last, cost)) goal = { reused: reused + last, cost, state };
     const side = state % 4;
     const cell = (state - side) / 4;
     const i = cell % W;
@@ -319,15 +324,16 @@ function search(
     if (ni >= 0 && ni < W && nj >= 0 && nj < H) {
       const rate = dx !== 0 ? across[j * W + Math.min(i, ni)]! : down[Math.min(j, nj) * W + i]!;
       const length = dx !== 0 ? Math.abs(X[ni]! - X[i]!) : Math.abs(Y[nj]! - Y[j]!);
-      if (rate > 0) reach((nj * W + ni) * 4 + side, cost + length * rate, state);
+      if (rate > 0) reach({ reused, cost: cost + length * rate, state: (nj * W + ni) * 4 + side }, state);
     }
-    for (const turn of [1, 3]) reach(cell * 4 + ((side + turn) % 4), cost + BEND, state);
+    for (const turn of [1, 3])
+      reach({ reused, cost: cost + BEND, state: cell * 4 + ((side + turn) % 4) }, state);
   }
-  if (goal === undefined) return undefined;
+  if (!goal) return undefined;
 
-  const path: Point[] = [to[((goal % 4) + 2) % 4]!];
-  let first = goal;
-  for (let state = goal; state !== -1; state = came[state]!) {
+  const path: Point[] = [to[((goal.state % 4) + 2) % 4]!];
+  let first = goal.state;
+  for (let state = goal.state; state !== -1; state = came[state]!) {
     const cell = (state - (state % 4)) / 4;
     path.unshift({ x: X[cell % W]!, y: Y[Math.floor(cell / W)]! });
     first = state;
@@ -342,7 +348,7 @@ function search(
     if (a && b && ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y))) kept.pop();
     kept.push(p);
   }
-  return kept;
+  return { path: kept, reused: goal.reused };
 }
 
 /** 두 끝을 잇는 가로와 세로의 길. 첫 점과 마지막 점은 두 끝의 변 위에 있다. 길이 없으면 undefined */
@@ -353,12 +359,14 @@ export function findRoute(request: RouteRequest): Point[] | undefined {
   const direct = facing(request, from, to);
   if (direct) return direct;
   const drawn = [...(request.drawn ?? []), ...(request.frames ?? []).map(outline)];
-  let usable: Point[] | undefined;
+  let usable: { path: Point[]; reused: number; along: number } | undefined;
   for (const gap of CLEARANCES) {
-    const path = search(request, from, to, gap, drawn);
-    // 다른 선에 얹힌 길은 덜 띄운 길도 그럴 때만 쓴다
-    if (path && !follows(path, drawn)) return path;
-    usable ??= path;
+    const found = search(request, from, to, gap, drawn);
+    if (!found) continue;
+    // 쓴 변을 다시 쓰거나 다른 선에 얹힌 길은 덜 띄운 길이 더 낫지 않을 때만 쓴다
+    const next = { ...found, along: Number(follows(found.path, drawn)) };
+    if (!usable || (next.reused - usable.reused || next.along - usable.along) < 0) usable = next;
+    if (usable.reused + usable.along === 0) break;
   }
-  return usable;
+  return usable?.path;
 }
