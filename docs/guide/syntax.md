@@ -14,6 +14,7 @@ Markdown 문서 안에 언어 이름이 `mdv`인 코드 블록을 두면 그 자
 | 칸 안 도형만 줄이기 | `box 글자 @40% {width:120}` | 6절 |
 | 모양 겹치기 | 아래 속성 줄 > `{속성}` > 오른쪽 스타일 > 왼쪽 스타일 > 부모 `each` | 2절, 8절 |
 | 연결선과 라벨 꾸미기 | `.선 #a -> #b : .강조 "오류 $코드"` | 9절 |
+| 다른 도형을 피해 선 꺾기 | `#a -> #c {route: elbow}` | 9절 |
 | 이름 끼워 넣기 | `text "${이름}님"`을 쓰고 `---` 아래에 `$이름 = 지민` | 10절 |
 
 전체 표기와 속성 이름은 13절 **표기 모음**에서 찾을 수 있습니다.
@@ -976,6 +977,8 @@ cols
 #a -> #b
 ```
 
+자주 만나는 번호입니다. 표에 없는 번호도 진단의 내용에 이유가 나옵니다.
+
 | 번호 | 내용 | 원인 |
 |---|---|---|
 | MDV1001 | 알 수 없는 종류 | 종류 이름이 틀렸습니다. 그 줄과 하위 줄을 무시합니다 |
@@ -1093,6 +1096,7 @@ title: 제목
 ratio: 16:9
 background: 색
 gap: 12                 // 블록 전체의 기본
+route: elbow            // 이 블록의 선을 모두 꺾기
 
 // 놓기
 rows / cols             // 위아래 / 좌우
@@ -1115,6 +1119,7 @@ image 경로
 width height padding gap font-size font-weight align overflow
 size: auto              // @auto와 같은 내용 크기
 widths: 30% * *         // 열 폭을 한 번에 (rows, cols, table)
+head side aligns head-style   // 표(table)에만
 fill stroke border color
 arrange: pack | split
 divider: solid | dashed | dotted | none
@@ -1122,6 +1127,7 @@ divider: solid | dashed | dotted | none
 // 연결
 #a -> #b    #a -- #b    #a <-> #b : 라벨
 .선 #a -> #b {stroke:red} : .강조 "오류 $코드" {color:navy}
+#a -> #c {route: elbow}      // 다른 도형을 피해 꺾기. 직선은 straight
 
 // 스타일
 style 이름 {속성}       // 정의
