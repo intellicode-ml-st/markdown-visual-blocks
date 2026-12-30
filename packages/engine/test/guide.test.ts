@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { findSlots, render, type SourceBlock } from '../src/index';
+import { MESSAGE_NUMBERS } from '../src/tables';
 
 /**
  * 가이드의 예제는 문법이 바뀌면 함께 바뀌어야 한다.
@@ -124,6 +125,12 @@ describe('문법 명세의 예제', () => {
 });
 
 describe('가이드의 진단과 칸 크기, 속성 우선순위', () => {
+  it('11절의 표에 모든 진단 번호가 한 번씩 차례대로 있다', () => {
+    const guide = readFileSync(new URL('../../../docs/guide/syntax.md', import.meta.url), 'utf8');
+    const listed = [...guide.matchAll(/^\| MDV(\d{4}) \|/gm)].map((row) => Number(row[1]));
+    expect(listed).toEqual(Object.values(MESSAGE_NUMBERS).sort((a, b) => a - b));
+  });
+
   const last = (...sources: string[]) =>
     render({
       mode: 'embedded',
